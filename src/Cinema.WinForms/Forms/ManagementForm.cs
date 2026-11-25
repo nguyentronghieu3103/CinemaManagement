@@ -55,6 +55,24 @@ namespace Cinema.WinForms.Forms
             Controls.SetChildIndex(contentHost, 0);  // Fill docks last (front)
 
             ShowView(new UcDashboard(), btnMenu1);
+            LoadStorylineLogo();
+        }
+
+        private void LoadStorylineLogo()
+        {
+            try
+            {
+                string logoPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "storyline_logo.png");
+                if (System.IO.File.Exists(logoPath))
+                {
+                    using (var temp = Image.FromFile(logoPath))
+                    {
+                        picBrand.Image = new Bitmap(temp);
+                        picBrand.SizeMode = PictureBoxSizeMode.Zoom;
+                    }
+                }
+            }
+            catch { }
         }
 
         private void MenuClick(int index)

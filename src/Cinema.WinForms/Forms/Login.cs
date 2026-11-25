@@ -6,6 +6,24 @@ namespace Cinema.WinForms.Forms
         {
             InitializeComponent();
             ActiveControl = txtUsername;
+            LoadStorylineLogo();
+        }
+
+        private void LoadStorylineLogo()
+        {
+            try
+            {
+                string logoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "storyline_logo.png");
+                if (File.Exists(logoPath))
+                {
+                    using (var temp = Image.FromFile(logoPath))
+                    {
+                        picLogo.Image = new Bitmap(temp);
+                        picLogo.SizeMode = PictureBoxSizeMode.Zoom;
+                    }
+                }
+            }
+            catch { }
         }
 
         private void CredentialFrame_Enter(object? sender, EventArgs e)
