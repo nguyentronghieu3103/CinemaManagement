@@ -9,6 +9,7 @@ partial class ConcessionSelectionView
         if (disposing)
         {
             components?.Dispose();
+            picMovie?.Image?.Dispose();
         }
 
         base.Dispose(disposing);

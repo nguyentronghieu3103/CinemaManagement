@@ -483,8 +483,8 @@ public partial class CinemaDbContext : DbContext
                 .HasConstraintName("FK_RefundRequests_RequestedBy");
 
             entity.HasOne(d => d.Order).WithMany(p => p.RefundRequests)
-                .HasPrincipalKey(p => new { p.OrderId, p.TotalAmount })
-                .HasForeignKey(d => new { d.OrderId, d.PaidOrderAmount })
+                // SQL Server enforces the amount match with its composite foreign key.
+                .HasForeignKey(d => d.OrderId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RefundRequests_Orders");
         });

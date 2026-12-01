@@ -73,7 +73,6 @@ partial class PaymentView
         lblQrAmount = new Label();
         lblQrReferenceCaption = new Label();
         lblQrReference = new Label();
-        chkQrVerified = new CheckBox();
         lblQrStatus = new Label();
         layoutCash = new TableLayoutPanel();
         lblCash = new Label();
@@ -87,7 +86,6 @@ partial class PaymentView
         layoutCashBalance = new TableLayoutPanel();
         lblCashStatus = new Label();
         lblCashBalance = new Label();
-        lblPaymentNotice = new Label();
         layoutActions = new TableLayoutPanel();
         btnBack = new Button();
         btnConfirm = new Button();
@@ -128,7 +126,6 @@ partial class PaymentView
         layoutPage.Controls.Add(progressBar, 0, 0);
         layoutPage.Controls.Add(layoutHeading, 0, 1);
         layoutPage.Controls.Add(layoutWorkArea, 0, 2);
-        layoutPage.Controls.Add(lblPaymentNotice, 0, 3);
         layoutPage.Controls.Add(layoutActions, 0, 4);
         layoutPage.Dock = DockStyle.Fill;
         layoutPage.Location = new Point(0, 0);
@@ -213,7 +210,7 @@ partial class PaymentView
         layoutWorkArea.Name = "layoutWorkArea";
         layoutWorkArea.RowCount = 1;
         layoutWorkArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutWorkArea.Size = new Size(1096, 504);
+        layoutWorkArea.Size = new Size(1096, 538);
         layoutWorkArea.TabIndex = 2;
         // 
         // layoutLeft
@@ -229,7 +226,7 @@ partial class PaymentView
         layoutLeft.RowCount = 2;
         layoutLeft.RowStyles.Add(new RowStyle(SizeType.Absolute, 145F));
         layoutLeft.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutLeft.Size = new Size(557, 504);
+        layoutLeft.Size = new Size(557, 538);
         layoutLeft.TabIndex = 0;
         // 
         // pnlMember
@@ -419,7 +416,7 @@ partial class PaymentView
         pnlOrder.Margin = new Padding(0);
         pnlOrder.Name = "pnlOrder";
         pnlOrder.Padding = new Padding(1);
-        pnlOrder.Size = new Size(557, 359);
+        pnlOrder.Size = new Size(557, 393);
         pnlOrder.TabIndex = 1;
         // 
         // layoutOrder
@@ -445,7 +442,7 @@ partial class PaymentView
         layoutOrder.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
         layoutOrder.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutOrder.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
-        layoutOrder.Size = new Size(555, 357);
+        layoutOrder.Size = new Size(555, 391);
         layoutOrder.TabIndex = 0;
         // 
         // lblOrderTitle
@@ -541,7 +538,7 @@ partial class PaymentView
         gridOrder.RowHeadersWidth = 51;
         gridOrder.RowTemplate.Height = 34;
         gridOrder.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        gridOrder.Size = new Size(527, 174);
+        gridOrder.Size = new Size(527, 208);
         gridOrder.TabIndex = 4;
         gridOrder.DataBindingComplete += GridOrder_DataBindingComplete;
         // 
@@ -598,7 +595,7 @@ partial class PaymentView
         layoutTotal.Controls.Add(lblTotalCaption, 0, 0);
         layoutTotal.Controls.Add(lblTotal, 1, 0);
         layoutTotal.Dock = DockStyle.Fill;
-        layoutTotal.Location = new Point(14, 292);
+        layoutTotal.Location = new Point(14, 326);
         layoutTotal.Margin = new Padding(0);
         layoutTotal.Name = "layoutTotal";
         layoutTotal.Padding = new Padding(10, 0, 10, 0);
@@ -643,7 +640,7 @@ partial class PaymentView
         pnlPayment.Margin = new Padding(0);
         pnlPayment.Name = "pnlPayment";
         pnlPayment.Padding = new Padding(1);
-        pnlPayment.Size = new Size(527, 504);
+        pnlPayment.Size = new Size(527, 538);
         pnlPayment.TabIndex = 1;
         // 
         // layoutPayment
@@ -663,7 +660,7 @@ partial class PaymentView
         layoutPayment.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
         layoutPayment.RowStyles.Add(new RowStyle(SizeType.Absolute, 55F));
         layoutPayment.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutPayment.Size = new Size(525, 502);
+        layoutPayment.Size = new Size(525, 536);
         layoutPayment.TabIndex = 0;
         // 
         // lblMethodTitle
@@ -710,7 +707,7 @@ partial class PaymentView
         btnCash.Name = "btnCash";
         btnCash.Size = new Size(243, 44);
         btnCash.TabIndex = 0;
-        btnCash.Text = "Tiền mặt (F1)";
+        btnCash.Text = "Tiền mặt ";
         btnCash.UseMnemonic = false;
         btnCash.UseVisualStyleBackColor = false;
         btnCash.Click += BtnCash_Click;
@@ -729,7 +726,7 @@ partial class PaymentView
         btnQr.Name = "btnQr";
         btnQr.Size = new Size(244, 44);
         btnQr.TabIndex = 1;
-        btnQr.Text = "QR ngân hàng (F2)";
+        btnQr.Text = "QR ngân hàng ";
         btnQr.UseMnemonic = false;
         btnQr.UseVisualStyleBackColor = false;
         btnQr.Click += BtnQr_Click;
@@ -742,56 +739,56 @@ partial class PaymentView
         pnlMethodDetails.Location = new Point(14, 92);
         pnlMethodDetails.Margin = new Padding(0);
         pnlMethodDetails.Name = "pnlMethodDetails";
-        pnlMethodDetails.Size = new Size(497, 399);
+        pnlMethodDetails.Size = new Size(497, 433);
         pnlMethodDetails.TabIndex = 2;
         // 
         // layoutQr
         // 
         layoutQr.ColumnCount = 2;
-        layoutQr.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128F));
+        layoutQr.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 196F));
         layoutQr.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         layoutQr.Controls.Add(picQr, 0, 0);
         layoutQr.Controls.Add(lblQrBadge, 0, 1);
         layoutQr.Controls.Add(layoutQrDetails, 1, 0);
-        layoutQr.Controls.Add(chkQrVerified, 0, 2);
-        layoutQr.Controls.Add(lblQrStatus, 0, 3);
+        layoutQr.Controls.Add(lblQrStatus, 0, 2);
         layoutQr.Dock = DockStyle.Fill;
         layoutQr.Location = new Point(0, 0);
         layoutQr.Margin = new Padding(0);
         layoutQr.Name = "layoutQr";
-        layoutQr.RowCount = 5;
-        layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 110F));
+        layoutQr.RowCount = 4;
+        layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 192F));
         layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-        layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-        layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+        layoutQr.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
         layoutQr.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutQr.Size = new Size(497, 399);
+        layoutQr.Size = new Size(497, 433);
         layoutQr.TabIndex = 0;
         layoutQr.Visible = false;
         // 
         // picQr
         // 
         picQr.AccessibleName = "Mã QR thanh toán";
+        picQr.Cursor = Cursors.Hand;
         picQr.Dock = DockStyle.Fill;
         picQr.Location = new Point(2, 1);
         picQr.Margin = new Padding(2, 1, 2, 0);
         picQr.Name = "picQr";
-        picQr.Size = new Size(124, 109);
+        picQr.Size = new Size(192, 191);
         picQr.SizeMode = PictureBoxSizeMode.Zoom;
         picQr.TabIndex = 0;
         picQr.TabStop = false;
+        picQr.Click += PicQr_Click;
         // 
         // lblQrBadge
         // 
         lblQrBadge.Dock = DockStyle.Fill;
         lblQrBadge.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         lblQrBadge.ForeColor = Color.FromArgb(146, 64, 14);
-        lblQrBadge.Location = new Point(0, 110);
+        lblQrBadge.Location = new Point(0, 192);
         lblQrBadge.Margin = new Padding(0);
         lblQrBadge.Name = "lblQrBadge";
-        lblQrBadge.Size = new Size(128, 26);
+        lblQrBadge.Size = new Size(196, 26);
         lblQrBadge.TabIndex = 1;
-        lblQrBadge.Text = "QR thanh toán mô phỏng";
+        lblQrBadge.Text = "VNPAY Sandbox";
         lblQrBadge.TextAlign = ContentAlignment.MiddleCenter;
         lblQrBadge.UseMnemonic = false;
         // 
@@ -804,7 +801,7 @@ partial class PaymentView
         layoutQrDetails.Controls.Add(lblQrReferenceCaption, 0, 2);
         layoutQrDetails.Controls.Add(lblQrReference, 0, 3);
         layoutQrDetails.Dock = DockStyle.Fill;
-        layoutQrDetails.Location = new Point(140, 5);
+        layoutQrDetails.Location = new Point(208, 5);
         layoutQrDetails.Margin = new Padding(12, 5, 0, 0);
         layoutQrDetails.Name = "layoutQrDetails";
         layoutQrDetails.RowCount = 4;
@@ -813,7 +810,7 @@ partial class PaymentView
         layoutQrDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
         layoutQrDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
         layoutQrDetails.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
-        layoutQrDetails.Size = new Size(357, 131);
+        layoutQrDetails.Size = new Size(289, 213);
         layoutQrDetails.TabIndex = 2;
         // 
         // lblQrAmountCaption
@@ -823,9 +820,9 @@ partial class PaymentView
         lblQrAmountCaption.Location = new Point(0, 0);
         lblQrAmountCaption.Margin = new Padding(0);
         lblQrAmountCaption.Name = "lblQrAmountCaption";
-        lblQrAmountCaption.Size = new Size(357, 25);
+        lblQrAmountCaption.Size = new Size(289, 25);
         lblQrAmountCaption.TabIndex = 0;
-        lblQrAmountCaption.Text = "Số tiền chuyển khoản";
+        lblQrAmountCaption.Text = "Số tiền thanh toán";
         lblQrAmountCaption.TextAlign = ContentAlignment.MiddleLeft;
         lblQrAmountCaption.UseMnemonic = false;
         // 
@@ -837,7 +834,7 @@ partial class PaymentView
         lblQrAmount.Location = new Point(0, 25);
         lblQrAmount.Margin = new Padding(0);
         lblQrAmount.Name = "lblQrAmount";
-        lblQrAmount.Size = new Size(357, 36);
+        lblQrAmount.Size = new Size(289, 36);
         lblQrAmount.TabIndex = 1;
         lblQrAmount.Text = "—";
         lblQrAmount.TextAlign = ContentAlignment.MiddleLeft;
@@ -850,9 +847,9 @@ partial class PaymentView
         lblQrReferenceCaption.Location = new Point(0, 61);
         lblQrReferenceCaption.Margin = new Padding(0);
         lblQrReferenceCaption.Name = "lblQrReferenceCaption";
-        lblQrReferenceCaption.Size = new Size(357, 26);
+        lblQrReferenceCaption.Size = new Size(289, 26);
         lblQrReferenceCaption.TabIndex = 2;
-        lblQrReferenceCaption.Text = "Nội dung chuyển khoản";
+        lblQrReferenceCaption.Text = "Mã đơn";
         lblQrReferenceCaption.TextAlign = ContentAlignment.MiddleLeft;
         lblQrReferenceCaption.UseMnemonic = false;
         // 
@@ -863,28 +860,11 @@ partial class PaymentView
         lblQrReference.Location = new Point(0, 87);
         lblQrReference.Margin = new Padding(0);
         lblQrReference.Name = "lblQrReference";
-        lblQrReference.Size = new Size(357, 44);
+        lblQrReference.Size = new Size(289, 126);
         lblQrReference.TabIndex = 3;
         lblQrReference.Text = "—";
         lblQrReference.TextAlign = ContentAlignment.MiddleLeft;
         lblQrReference.UseMnemonic = false;
-        // 
-        // chkQrVerified
-        // 
-        chkQrVerified.CausesValidation = false;
-        layoutQr.SetColumnSpan(chkQrVerified, 2);
-        chkQrVerified.Dock = DockStyle.Fill;
-        chkQrVerified.Enabled = false;
-        chkQrVerified.Font = new Font("Segoe UI", 9F);
-        chkQrVerified.Location = new Point(0, 140);
-        chkQrVerified.Margin = new Padding(0, 4, 0, 0);
-        chkQrVerified.Name = "chkQrVerified";
-        chkQrVerified.Size = new Size(497, 30);
-        chkQrVerified.TabIndex = 3;
-        chkQrVerified.Text = "Xác nhận đã nhận chuyển khoản (demo)";
-        chkQrVerified.UseMnemonic = false;
-        chkQrVerified.UseVisualStyleBackColor = true;
-        chkQrVerified.CheckedChanged += ChkQrVerified_CheckedChanged;
         // 
         // lblQrStatus
         // 
@@ -892,12 +872,12 @@ partial class PaymentView
         lblQrStatus.Dock = DockStyle.Fill;
         lblQrStatus.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblQrStatus.ForeColor = Color.FromArgb(146, 64, 14);
-        lblQrStatus.Location = new Point(0, 170);
+        lblQrStatus.Location = new Point(0, 218);
         lblQrStatus.Margin = new Padding(0);
         lblQrStatus.Name = "lblQrStatus";
-        lblQrStatus.Size = new Size(497, 30);
+        lblQrStatus.Size = new Size(497, 46);
         lblQrStatus.TabIndex = 4;
-        lblQrStatus.Text = "Chờ nhân viên xác nhận";
+        lblQrStatus.Text = "Quét mã bằng camera điện thoại.";
         lblQrStatus.TextAlign = ContentAlignment.MiddleLeft;
         lblQrStatus.UseMnemonic = false;
         // 
@@ -922,7 +902,7 @@ partial class PaymentView
         layoutCash.RowStyles.Add(new RowStyle(SizeType.Absolute, 14F));
         layoutCash.RowStyles.Add(new RowStyle(SizeType.Absolute, 78F));
         layoutCash.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutCash.Size = new Size(497, 399);
+        layoutCash.Size = new Size(497, 433);
         layoutCash.TabIndex = 0;
         // 
         // lblCash
@@ -1109,24 +1089,6 @@ partial class PaymentView
         lblCashBalance.TextAlign = ContentAlignment.MiddleRight;
         lblCashBalance.UseMnemonic = false;
         // 
-        // lblPaymentNotice
-        // 
-        lblPaymentNotice.AutoSize = true;
-        lblPaymentNotice.BackColor = Color.FromArgb(255, 251, 235);
-        lblPaymentNotice.Dock = DockStyle.Fill;
-        lblPaymentNotice.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblPaymentNotice.ForeColor = Color.FromArgb(146, 64, 14);
-        lblPaymentNotice.Location = new Point(20, 623);
-        lblPaymentNotice.Margin = new Padding(0, 6, 0, 0);
-        lblPaymentNotice.MinimumSize = new Size(0, 28);
-        lblPaymentNotice.Name = "lblPaymentNotice";
-        lblPaymentNotice.Padding = new Padding(9, 2, 9, 2);
-        lblPaymentNotice.Size = new Size(1096, 28);
-        lblPaymentNotice.TabIndex = 3;
-        lblPaymentNotice.Text = "Giao dịch mô phỏng";
-        lblPaymentNotice.TextAlign = ContentAlignment.MiddleLeft;
-        lblPaymentNotice.UseMnemonic = false;
-        // 
         // layoutActions
         // 
         layoutActions.ColumnCount = 2;
@@ -1178,7 +1140,7 @@ partial class PaymentView
         btnConfirm.Name = "btnConfirm";
         btnConfirm.Size = new Size(290, 43);
         btnConfirm.TabIndex = 1;
-        btnConfirm.Text = "XÁC NHẬN THANH TOÁN (F12)";
+        btnConfirm.Text = "XÁC NHẬN THANH TOÁN ";
         btnConfirm.UseMnemonic = false;
         btnConfirm.UseVisualStyleBackColor = false;
         btnConfirm.Click += BtnConfirm_Click;
@@ -1200,7 +1162,6 @@ partial class PaymentView
         Name = "PaymentView";
         Size = new Size(1136, 722);
         layoutPage.ResumeLayout(false);
-        layoutPage.PerformLayout();
         layoutHeading.ResumeLayout(false);
         layoutWorkArea.ResumeLayout(false);
         layoutLeft.ResumeLayout(false);
@@ -1292,9 +1253,7 @@ partial class PaymentView
     private Label lblQrAmount;
     private Label lblQrReferenceCaption;
     private Label lblQrReference;
-    private CheckBox chkQrVerified;
     private Label lblQrStatus;
-    private Label lblPaymentNotice;
     private TableLayoutPanel layoutActions;
     private Button btnBack;
     private Button btnConfirm;

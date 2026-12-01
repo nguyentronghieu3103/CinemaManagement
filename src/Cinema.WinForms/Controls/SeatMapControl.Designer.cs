@@ -147,7 +147,6 @@ partial class SeatMapControl
         flowLegend.Padding = new Padding(12, 0, 0, 0);
         flowLegend.Size = new Size(775, 59);
         flowLegend.TabIndex = 2;
-        flowLegend.WrapContents = false;
         // 
         // lblLegend
         // 

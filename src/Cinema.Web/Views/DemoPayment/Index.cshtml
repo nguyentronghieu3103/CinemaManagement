@@ -1,0 +1,49 @@
+@using System.Globalization
+@model Cinema.BLL.Services.PosDemoCheckout
+@{
+    Layout = null;
+    var status = Model.State switch
+    {
+        "Paid" => "Đã xác nhận thanh toán thử.",
+        "Expired" => "Đã hết thời gian giữ ghế.",
+        "Cancelled" => "Lượt thanh toán đã hủy.",
+        "Rejected" => Model.Message,
+        _ => "Kiểm tra số tiền và xác nhận trên điện thoại."
+    };
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Thanh toán thử · Storyline</title>
+    <style>
+        * { box-sizing: border-box }
+        body { margin: 0; padding: 28px 16px; background: #eff4fc; color: #0f172a; font: 16px/1.5 system-ui, sans-serif }
+        main { max-width: 460px; margin: 0 auto; background: white; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px }
+        h1 { margin: 0 0 12px; font-size: 1.5rem }
+        .amount { font-weight: 750; font-size: 2rem; color: #1745ae; margin: 6px 0 }
+        .order { font-size: .875rem; overflow-wrap: anywhere; color: #475569 }
+        button { width: 100%; padding: 12px; color: white; background: #1d4ed8; border: 0; border-radius: 6px; font: inherit; font-weight: 650 }
+        button:focus-visible { outline: 3px solid #172554; outline-offset: 3px }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Thanh toán thử</h1>
+        @if (Model.OrderCode.Length > 0)
+        {
+            <p class="amount">@Model.Amount.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) đ</p>
+            <p class="order">Mã đơn @Model.OrderCode</p>
+        }
+        <p>@status</p>
+        @if (Model.State == "Waiting")
+        {
+            <form method="post" action="@Url.Action("Confirm", "DemoPayment", new { attemptId = Model.AttemptId })">
+                @Html.AntiForgeryToken()
+                <button type="submit">Xác nhận thanh toán thử</button>
+            </form>
+        }
+    </main>
+</body>
+</html>

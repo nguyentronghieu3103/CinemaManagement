@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Cinema.Shared.DTOs;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.TicketSales;
@@ -7,11 +8,14 @@ public partial class ConcessionSelectionView : UserControl
 {
     private static readonly Color Accent = Color.FromArgb(37, 99, 235);
     private static readonly Color Ink = Color.FromArgb(15, 23, 42);
-    private readonly Dictionary<ConcessionProduct, int> quantities = [];
+    private readonly Dictionary<int, int> quantities = [];
+    private readonly MoviePosterCache images = new();
     private readonly (ConcessionCategory? Category, Button Button)[] categoryButtons;
     private readonly string catalogTitle;
     private readonly Font catalogTitleFont;
     private SeatSelectionContext? ticketSelection;
+    private string? catalogMessage;
+    private bool catalogReady;
     private IReadOnlyList<ConcessionProduct> catalog = [];
     private ConcessionCategory? selectedCategory;
     private int productColumns;
@@ -36,31 +40,26 @@ public partial class ConcessionSelectionView : UserControl
             }
 
             picMovie.Paint += ConcessionProductCard.DrawPlaceholder;
+            lblCountdown.Hide();
             layoutWorkArea.SizeChanged += LayoutWorkArea_SizeChanged;
             pnlProductScroll.SizeChanged += PnlProductScroll_SizeChanged;
         }
     }
 
     internal event EventHandler? BackRequested;
-    internal event Action<PaymentOrder>? ContinueRequested;
+    internal event Action<SeatSelectionContext, IReadOnlyList<PosConcessionChoice>>? ContinueRequested;
 
-    internal void ShowFor(SeatSelectionContext selection, IReadOnlyList<ConcessionProduct> products)
+    internal void ShowFor(SeatSelectionContext selection)
     {
-        bool newSelection = ticketSelection?.SelectionId != selection.SelectionId;
+        bool newSelection = ticketSelection?.Showtime.Showtime.Id != selection.Showtime.Showtime.Id;
         ticketSelection = selection;
-        catalog = products;
         if (newSelection)
-        {
             quantities.Clear();
-        }
-        else
-        {
-            foreach (ConcessionProduct unavailable in quantities.Keys.Except(catalog).ToArray())
-            {
-                quantities.Remove(unavailable);
-            }
-        }
 
+        catalogReady = false;
+        btnContinue.Enabled = false;
+        catalogMessage = "Đang tải bắp nước và combo…";
+        catalog = [];
         SelectCategory(newSelection ? null : selectedCategory);
         ShowtimeOption showtime = selection.Showtime.Showtime;
         lblMovie.Text = selection.Showtime.MovieTitle;
@@ -69,10 +68,45 @@ public partial class ConcessionSelectionView : UserControl
         lblSeats.Text = $"Ghế: {string.Join(", ", selection.Seats.Select(seat => seat.Code))}";
         lblTicketCount.Text = $"Vé ({selection.PlaceCount} chỗ)";
         lblTicketAmount.Text = AuditoriumSeat.FormatPrice(selection.TicketSubtotal);
-        lblNotice.Visible = false;
-        btnContinue.Enabled = true;
+        _ = images.LoadIntoAsync(picMovie, selection.Showtime.PosterUri);
+        ShowHoldNotice(string.Empty);
         UpdateOrderSummary();
         UpdateResponsiveLayout();
+    }
+
+    internal void SetCatalog(IReadOnlyList<ConcessionProduct> products)
+    {
+        catalog = products;
+        catalogMessage = null;
+        catalogReady = true;
+        btnContinue.Enabled = true;
+        var stock = products.ToDictionary(product => product.Id, product => product.AvailableQuantity);
+        foreach (int id in quantities.Keys.ToArray())
+        {
+            if (stock.GetValueOrDefault(id) == 0)
+                quantities.Remove(id);
+            else
+                quantities[id] = Math.Min(quantities[id], stock[id]);
+        }
+
+        ShowHoldNotice(string.Empty);
+        RebuildProducts(ProductColumnCount());
+        UpdateOrderSummary();
+    }
+
+    internal void ShowCatalogError(string message)
+    {
+        catalogMessage = message;
+        catalog = [];
+        catalogReady = btnContinue.Enabled = false;
+        RebuildProducts(ProductColumnCount());
+        UpdateOrderSummary();
+    }
+
+    internal void ShowHoldNotice(string message)
+    {
+        lblNotice.Text = message;
+        lblNotice.Visible = message.Length > 0;
     }
 
     internal void ClearDraft()
@@ -83,13 +117,16 @@ public partial class ConcessionSelectionView : UserControl
         }
 
         ticketSelection = null;
+        catalogReady = false;
+        catalogMessage = null;
         catalog = [];
         quantities.Clear();
+        _ = images.LoadIntoAsync(picMovie, null);
         SelectCategory(null);
         lblMovie.Text = lblShowtime.Text = lblRoom.Text = lblSeats.Text = string.Empty;
         lblTicketCount.Text = "Vé";
         lblTicketAmount.Text = AuditoriumSeat.FormatPrice(0);
-        lblNotice.Visible = true;
+        ShowHoldNotice(string.Empty);
         btnContinue.Enabled = false;
         UpdateOrderSummary();
     }
@@ -127,7 +164,7 @@ public partial class ConcessionSelectionView : UserControl
             .Where(product => selectedCategory is null || product.Category == selectedCategory)
             .ToArray();
         int rows = (products.Length + columns - 1) / columns;
-        lblEmptyCatalog.Text = catalog.Count == 0 ? "Chưa có bắp nước và combo" : "Danh mục này chưa có sản phẩm";
+        lblEmptyCatalog.Text = catalogMessage ?? (catalog.Count == 0 ? "Chưa có bắp nước và combo" : "Danh mục này chưa có sản phẩm");
         lblEmptyCatalog.Visible = rows == 0;
         gridProducts.Visible = rows > 0;
 
@@ -157,8 +194,8 @@ public partial class ConcessionSelectionView : UserControl
             for (int index = 0; index < products.Length; index++)
             {
                 ConcessionProduct product = products[index];
-                var card = new ConcessionProductCard(product);
-                card.SetQuantity(quantities.GetValueOrDefault(product));
+                var card = new ConcessionProductCard(product, images);
+                card.SetQuantity(quantities.GetValueOrDefault(product.Id));
                 card.StepRequested += delta => ChangeQuantity(product, card, delta);
                 gridProducts.Controls.Add(card, index % columns, index / columns);
             }
@@ -171,14 +208,14 @@ public partial class ConcessionSelectionView : UserControl
 
     private void ChangeQuantity(ConcessionProduct product, ConcessionProductCard card, int delta)
     {
-        int quantity = Math.Max(0, quantities.GetValueOrDefault(product) + delta);
+        int quantity = (int)Math.Clamp((long)quantities.GetValueOrDefault(product.Id) + delta, 0, product.AvailableQuantity);
         if (quantity == 0)
         {
-            quantities.Remove(product);
+            quantities.Remove(product.Id);
         }
         else
         {
-            quantities[product] = quantity;
+            quantities[product.Id] = quantity;
         }
 
         card.SetQuantity(quantity);
@@ -197,11 +234,11 @@ public partial class ConcessionSelectionView : UserControl
             }
 
             orderItems.RowStyles.Clear();
-            orderItems.RowCount = quantities.Count;
+            orderItems.RowCount = catalog.Count(product => quantities.ContainsKey(product.Id));
             int row = 0;
             foreach (ConcessionProduct product in catalog)
             {
-                if (!quantities.TryGetValue(product, out int quantity))
+                if (!quantities.TryGetValue(product.Id, out int quantity))
                 {
                     continue;
                 }
@@ -276,15 +313,13 @@ public partial class ConcessionSelectionView : UserControl
     private void UpdateCatalogHeading(bool stacked)
     {
         layoutHeading.SuspendLayout();
-        layoutHeading.SetCellPosition(lblCountdown, new TableLayoutPanelCellPosition(1, stacked ? 1 : 0));
-        layoutHeading.SetColumnSpan(lblTitle, stacked ? 2 : 1);
+        layoutHeading.SetColumnSpan(lblTitle, 2);
         lblTitle.Font = stacked ? lblSummary.Font : catalogTitleFont;
         lblTitle.UseCompatibleTextRendering = stacked;
         lblTitle.Text = stacked ? catalogTitle.Replace("BẮP NƯỚC", "BẮP\nNƯỚC", StringComparison.Ordinal) : catalogTitle;
-        lblCountdown.Margin = new Padding(0, LogicalToDeviceUnits(stacked ? 0 : 9), 0, LogicalToDeviceUnits(stacked ? 4 : 9));
-        layoutHeading.RowStyles[0].Height = LogicalToDeviceUnits(stacked ? 44 : 48);
-        layoutHeading.RowStyles[1].Height = LogicalToDeviceUnits(stacked ? 27 : 0);
-        layoutCatalog.RowStyles[0].Height = LogicalToDeviceUnits(stacked ? 71 : 48);
+        layoutHeading.RowStyles[0].Height = LogicalToDeviceUnits(48);
+        layoutHeading.RowStyles[1].Height = 0;
+        layoutCatalog.RowStyles[0].Height = LogicalToDeviceUnits(48);
         layoutHeading.ResumeLayout(true);
     }
 
@@ -300,7 +335,7 @@ public partial class ConcessionSelectionView : UserControl
             }
         }
 
-        layoutSummary.RowStyles[3].Height = Math.Min(quantities.Count * LogicalToDeviceUnits(28), Math.Max(0, remaining));
+        layoutSummary.RowStyles[3].Height = Math.Min(orderItems.RowCount * LogicalToDeviceUnits(28), Math.Max(0, remaining));
     }
 
     private void LayoutWorkArea_SizeChanged(object? sender, EventArgs e) => UpdateResponsiveLayout();
@@ -318,12 +353,12 @@ public partial class ConcessionSelectionView : UserControl
 
     private void BtnContinue_Click(object? sender, EventArgs e)
     {
-        if (ticketSelection is { } selection)
+        if (catalogReady && ticketSelection is { } selection)
         {
             var concessions = catalog
-                .Where(quantities.ContainsKey)
-                .Select(product => new PaymentOrderLine(product.Name, quantities[product], product.Price));
-            ContinueRequested?.Invoke(new PaymentOrder(selection, concessions));
+                .Where(product => quantities.ContainsKey(product.Id)).OrderBy(product => product.Id)
+                .Select(product => new PosConcessionChoice(product.Id, quantities[product.Id], product.Price)).ToArray();
+            ContinueRequested?.Invoke(selection, concessions);
         }
     }
 }
@@ -336,7 +371,8 @@ internal enum ConcessionCategory
     Snack
 }
 
-internal sealed record ConcessionProduct(string Name, string Description, decimal Price, ConcessionCategory Category);
+internal sealed record ConcessionProduct(int Id, string Name, string Description, decimal Price,
+    ConcessionCategory Category, int AvailableQuantity, Uri? ImageUri);
 
 internal sealed class ConcessionProductCard : Panel
 {
@@ -347,9 +383,12 @@ internal sealed class ConcessionProductCard : Panel
     private readonly Button decrease;
     private readonly Button increase;
     private readonly Label lblQuantity;
+    private readonly PictureBox picture;
+    private readonly int availableQuantity;
 
-    internal ConcessionProductCard(ConcessionProduct product)
+    internal ConcessionProductCard(ConcessionProduct product, MoviePosterCache images)
     {
+        availableQuantity = product.AvailableQuantity;
         Dock = DockStyle.Fill;
         Margin = new Padding(0, 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
         Padding = new Padding(LogicalToDeviceUnits(2));
@@ -371,18 +410,21 @@ internal sealed class ConcessionProductCard : Panel
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(32)));
         Controls.Add(body);
 
-        var picture = new PictureBox
+        picture = new PictureBox
         {
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(4)),
             BackColor = Color.FromArgb(241, 245, 249),
+            SizeMode = PictureBoxSizeMode.Zoom,
             TabStop = false
         };
         picture.Paint += DrawPlaceholder;
+        _ = images.LoadIntoAsync(picture, product.ImageUri);
         body.Controls.Add(picture, 0, 0);
         body.Controls.Add(CreateLabel(product.Name, true, ForeColor), 0, 1);
         body.Controls.Add(CreateLabel(product.Description, false, Color.FromArgb(71, 85, 105)), 0, 2);
-        body.Controls.Add(CreateLabel(AuditoriumSeat.FormatPrice(product.Price), true, ForeColor), 0, 3);
+        string price = AuditoriumSeat.FormatPrice(product.Price);
+        body.Controls.Add(CreateLabel(availableQuantity > 0 ? price : $"{price} · Hết hàng", true, ForeColor), 0, 3);
 
         var stepper = new TableLayoutPanel
         {
@@ -417,6 +459,7 @@ internal sealed class ConcessionProductCard : Panel
         base.Dispose(disposing);
         if (disposing)
         {
+            picture?.Image?.Dispose();
             boldFont.Dispose();
         }
     }
@@ -426,6 +469,7 @@ internal sealed class ConcessionProductCard : Panel
         bool selected = quantity > 0;
         lblQuantity.Text = quantity.ToString();
         decrease.Enabled = selected;
+        increase.Enabled = quantity < availableQuantity;
         increase.BackColor = selected ? Accent : Color.FromArgb(239, 246, 255);
         increase.ForeColor = selected ? Color.White : Accent;
         increase.FlatAppearance.BorderColor = selected ? Accent : Outline;
@@ -436,7 +480,7 @@ internal sealed class ConcessionProductCard : Panel
 
     internal static void DrawPlaceholder(object? sender, PaintEventArgs e)
     {
-        if (sender is PictureBox picture && picture.ClientSize.Width > 1 && picture.ClientSize.Height > 1)
+        if (sender is PictureBox { Image: null } picture && picture.ClientSize.Width > 1 && picture.ClientSize.Height > 1)
         {
             using var pen = new Pen(Color.FromArgb(203, 213, 225));
             int right = picture.ClientSize.Width - 1;

@@ -1,0 +1,14 @@
+namespace Cinema.DAL.Entities;
+
+public sealed class PosVnpayPayment
+{
+    public int OrderId { get; set; }
+    public Guid AttemptId { get; set; }
+    public int? MemberId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+    public decimal Amount { get; set; }
+    public string SeatsJson { get; set; } = string.Empty;
+    public string State { get; set; } = "Waiting";
+    public string? GatewayReference { get; set; }
+}

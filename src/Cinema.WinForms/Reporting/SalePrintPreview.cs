@@ -6,11 +6,12 @@ namespace Cinema.WinForms.Reporting;
 
 internal static class SalePrintPreview
 {
-    internal static void ShowTickets(IWin32Window owner, CompletedSale sale)
+    internal static void ShowTickets(IWin32Window owner, CompletedSale sale, IssuedTicket? selected = null)
     {
         ShowtimeSelectedEventArgs selection = sale.Order.Selection.Showtime;
         ShowtimeOption showtime = selection.Showtime;
-        string[][] pages = sale.Tickets.Select(ticket => new[]
+        IReadOnlyList<IssuedTicket> tickets = selected is null ? sale.Tickets : [selected];
+        string[][] pages = tickets.Select(ticket => new[]
         {
             "VÉ XEM PHIM",
             selection.MovieTitle,
@@ -18,10 +19,10 @@ internal static class SalePrintPreview
             $"Ghế {ticket.Seat.Code} · {ticket.Seat.TypeName}",
             $"Giá vé: {AuditoriumSeat.FormatPrice(ticket.Seat.Price)}",
             $"Mã vé: {ticket.Code}",
-            "QR minh họa"
+            sale.IsDemo ? "THANH TOÁN THỬ" : "Quét mã để soát vé"
         }).ToArray();
 
-        Show(owner, $"Đã chọn {pages.Length} vé để in", pages);
+        Show(owner, $"Đã chọn {pages.Length} vé để in", pages, sale.IsDemo, tickets);
     }
 
     internal static void ShowInvoice(IWin32Window owner, CompletedSale sale)
@@ -32,21 +33,21 @@ internal static class SalePrintPreview
             $"Mã hóa đơn: {sale.InvoiceCode}",
             $"Thời gian: {sale.PaidAt:dd/MM/yyyy HH:mm}",
             $"Nhân viên: {sale.OperatorName}",
-            $"Quầy: {sale.TerminalName}",
             "",
             .. sale.Order.Lines.Select(line =>
                 $"{line.Description} × {line.Quantity}     {AuditoriumSeat.FormatPrice(line.Amount)}"),
             "",
-            $"Tổng thanh toán: {AuditoriumSeat.FormatPrice(sale.Order.Total)}",
+            $"Tổng thanh toán: {AuditoriumSeat.FormatPrice(sale.Total)}",
             .. sale.GetPaymentDetails()
         ];
 
-        Show(owner, $"Đã chọn hóa đơn {sale.InvoiceCode} để in", [lines]);
+        Show(owner, $"Đã chọn hóa đơn {sale.InvoiceCode} để in", [lines], sale.IsDemo);
     }
 
-    private static void Show(IWin32Window owner, string summary, IReadOnlyList<string[]> pages)
+    private static void Show(IWin32Window owner, string summary, IReadOnlyList<string[]> pages, bool isDemo,
+        IReadOnlyList<IssuedTicket>? tickets = null)
     {
-        const string title = "Xem trước bản in (demo)";
+        string title = isDemo ? "Xem trước bản in · Thanh toán thử" : "Xem trước bản in";
         using var document = new PrintDocument { DocumentName = title };
         if (!document.PrinterSettings.IsValid)
         {
@@ -59,10 +60,8 @@ internal static class SalePrintPreview
         int pageIndex = 0;
         int lineIndex = 0;
 
-        document.BeginPrint += (_, e) =>
+        document.BeginPrint += (_, _) =>
         {
-            // The preview toolbar also exposes a print command. Cancel every request to a printer.
-            e.Cancel = e.PrintAction != PrintAction.PrintToPreview;
             pageIndex = lineIndex = 0;
         };
 
@@ -98,6 +97,13 @@ internal static class SalePrintPreview
                 lineIndex++;
             }
 
+            if (tickets is not null)
+            {
+                using var qr = QrBitmap.Create(tickets[pageIndex].QrToken.ToString("N"), 5);
+                float size = Math.Min(134, Math.Min(bounds.Width, bounds.Bottom - top));
+                if (size > 0)
+                    graphics.DrawImage(qr, bounds.Left, top, size, size);
+            }
             lineIndex = 0;
             e.HasMorePages = ++pageIndex < pages.Count;
         };
