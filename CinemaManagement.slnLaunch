@@ -1,0 +1,30 @@
+[
+  {
+    "Name": "Cinema.WinForms + API",
+    "Projects": [
+      {
+        "Path": "src\\Cinema.Web\\Cinema.Web.csproj",
+        "Action": "Start",
+        "DebugTarget": "desktop-api"
+      },
+      {
+        "Path": "src\\Cinema.WinForms\\Cinema.WinForms.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": "Cinema.WinForms + QR demo",
+    "Projects": [
+      {
+        "Path": "src\\Cinema.Web\\Cinema.Web.csproj",
+        "Action": "Start",
+        "DebugTarget": "pos-qr-demo"
+      },
+      {
+        "Path": "src\\Cinema.WinForms\\Cinema.WinForms.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

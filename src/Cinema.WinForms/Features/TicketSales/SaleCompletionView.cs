@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Cinema.Shared.DTOs;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Reporting;
 
@@ -39,7 +40,8 @@ public partial class SaleCompletionView : UserControl
         lblStatusTitle.Text = "THANH TOÁN THÀNH CÔNG";
         lblStatusTitle.ForeColor = Color.FromArgb(22, 101, 52);
         layoutStatus.BackColor = Color.FromArgb(240, 253, 244);
-        lblDemo.Visible = lblStatusIcon.Visible = true;
+        lblDemo.Visible = completedSale.IsDemo;
+        lblStatusIcon.Visible = true;
         lblTicketCount.Text = $"VÉ XEM PHIM · {completedSale.Tickets.Count} vé";
         btnPrintAll.Text = $"In tất cả vé ({completedSale.Tickets.Count})";
         btnPrintAll.Enabled = completedSale.Tickets.Count > 0;
@@ -47,9 +49,8 @@ public partial class SaleCompletionView : UserControl
 
         lblInvoiceInfo.Text = $"Mã hóa đơn: {completedSale.InvoiceCode}\n" +
             $"Thời gian: {completedSale.PaidAt:dd/MM/yyyy HH:mm}\n" +
-            $"Nhân viên: {completedSale.OperatorName}\n" +
-            $"Quầy: {completedSale.TerminalName}";
-        lblTotal.Text = AuditoriumSeat.FormatPrice(completedSale.Order.Total);
+            $"Nhân viên: {completedSale.OperatorName}";
+        lblTotal.Text = AuditoriumSeat.FormatPrice(completedSale.Total);
         lblReceiptPayment.Text = string.Join("\n", completedSale.GetPaymentDetails());
         layoutReceiptPaper.Visible = true;
         lblNoReceipt.Visible = false;
@@ -190,8 +191,7 @@ public partial class SaleCompletionView : UserControl
         if (sale is { } current && index < current.Tickets.Count)
         {
             IssuedTicket ticket = current.Tickets[index];
-            MessageBox.Show(this, $"Đã chọn vé {ticket.Code} (ghế {ticket.Seat.Code}) để in.",
-                "In vé mô phỏng", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            SalePrintPreview.ShowTickets(this, current, ticket);
         }
     }
 
@@ -239,37 +239,43 @@ internal enum PaymentMethod
     BankQr
 }
 
-internal sealed record IssuedTicket(string Code, AuditoriumSeat Seat);
+internal sealed record IssuedTicket(string Code, Guid QrToken, AuditoriumSeat Seat);
 
 internal sealed class CompletedSale
 {
-    internal CompletedSale(PaymentOrder order, PaymentMethod method, decimal? cashTendered,
-        string? operatorName, string? terminalName)
+    internal CompletedSale(PaymentOrder order, PosPaidSale sale, string? operatorName)
     {
         Order = order;
-        Method = method;
-        CashTendered = cashTendered;
+        Method = sale.Method is "VietQR" or "VNPAY" ? PaymentMethod.BankQr : PaymentMethod.Cash;
+        CashTendered = sale.CashReceived;
+        Total = sale.Total;
+        BankReference = sale.BankReference;
         OperatorName = string.IsNullOrWhiteSpace(operatorName) ? "—" : operatorName;
-        TerminalName = string.IsNullOrWhiteSpace(terminalName) ? "—" : terminalName;
-        PaidAt = DateTimeOffset.Now;
-        InvoiceCode = $"HD-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}";
-        Tickets = order.Selection.Seats
-            .OrderBy(seat => seat.Row)
-            .ThenBy(seat => seat.Column)
-            .Select(seat => new IssuedTicket($"VE-{InvoiceCode[3..]}-{seat.Code}", seat))
+        PaidAt = sale.PaidAtUtc.ToLocalTime();
+        InvoiceCode = sale.OrderCode;
+        var seats = order.Selection.Seats.ToDictionary(seat => seat.Id);
+        Tickets = sale.Tickets.Select(ticket => new IssuedTicket(ticket.Code, ticket.QrToken,
+                seats[ticket.SeatId] with { Price = ticket.FacePrice }))
+            .OrderBy(ticket => ticket.Seat.Row)
+            .ThenBy(ticket => ticket.Seat.Column)
             .ToArray();
     }
 
     internal PaymentOrder Order { get; }
     internal PaymentMethod Method { get; }
     internal decimal? CashTendered { get; }
-    internal decimal? CashChange => CashTendered - Order.Total;
+    internal decimal Total { get; }
+    internal decimal? CashChange => CashTendered - Total;
+    internal string? BankReference { get; }
     internal string OperatorName { get; }
-    internal string TerminalName { get; }
     internal DateTimeOffset PaidAt { get; }
     internal string InvoiceCode { get; }
     internal IReadOnlyList<IssuedTicket> Tickets { get; }
-    internal string PaymentCaption => Method == PaymentMethod.Cash ? "Tiền mặt" : "QR ngân hàng";
+    private bool IsVnpay => BankReference?.StartsWith("VNPAY-SBX-", StringComparison.Ordinal) == true;
+    internal bool IsDemo => IsVnpay || BankReference?.StartsWith("DEMO-", StringComparison.Ordinal) == true;
+    internal string PaymentCaption => IsVnpay ? "VNPAY Sandbox" : IsDemo
+        ? "QR thanh toán thử" : Method == PaymentMethod.BankQr ? "QR ngân hàng" :
+            Total == 0 ? "Không thu tiền" : "Tiền mặt";
 
     internal IEnumerable<string> GetPaymentDetails()
     {

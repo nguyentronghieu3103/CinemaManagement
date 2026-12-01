@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.TicketSales;
@@ -7,7 +9,9 @@ public partial class SeatSelectionView : UserControl
 {
     private readonly BindingList<AuditoriumSeat> selectedSeats = [];
     private ShowtimeSelectedEventArgs? currentShowtime;
-    private Guid selectionId;
+    private Guid selectionId = Guid.NewGuid();
+    private bool busy;
+    private IReadOnlyList<PosShowtimeSeat> layoutSeats = [];
 
     public SeatSelectionView()
     {
@@ -29,25 +33,57 @@ public partial class SeatSelectionView : UserControl
     internal event EventHandler? BackRequested;
     internal event Action<SeatSelectionContext>? ContinueRequested;
 
-    internal void ShowFor(ShowtimeSelectedEventArgs selection, IReadOnlyList<AuditoriumSeat> seats)
+    internal void ShowFor(ShowtimeSelectedEventArgs selection, PosShowtimeSeatMap? map, string? notice = null,
+        IReadOnlySet<int>? restoreSeats = null)
     {
         ResetSelection();
         currentShowtime = selection;
-        SetNotice(seats.Count == 0 ? "Chưa có sơ đồ ghế cho suất chiếu này." : string.Empty);
+        layoutSeats = map?.Seats ?? [];
         string room = SeatSelectionContext.RoomCaption(selection.Showtime.Room);
         lblShowtime.Text = $"{selection.MovieTitle}  ·  {room}  ·  {selection.Showtime.Format}";
         lblShowtimeDate.Text = $"{selection.Showtime.StartsAt:dd/MM/yyyy  ·  HH:mm}";
-        seatMap.SetSeats(seats);
+        var seats = map?.Seats.Select(seat => new AuditoriumSeat(seat.SeatId, seat.Row, seat.Column, seat.Code,
+            seat.SeatType switch
+            {
+                "VIP" => SeatType.Vip,
+                "Sweetbox" => SeatType.Couple,
+                _ => SeatType.Standard
+            }, seat.Price.GetValueOrDefault(), seat.Availability, seat.Price.HasValue)).ToArray() ?? [];
+
+        seatMap.Visible = seats.Length > 0;
+        seatMap.SetSeats(seats, map?.RowCount ?? 0, map?.ColumnCount ?? 0);
+        selectionId = Guid.NewGuid();
+        if (restoreSeats is not null)
+        {
+            foreach (var seat in seats.Where(seat => seat.CanSelect && restoreSeats.Contains(seat.Id)))
+            {
+                selectedSeats.Add(seat);
+                seatMap.SetSelected(seat, true);
+            }
+        }
+
+        UpdateSummary();
+        ShowNotice(notice ?? (seats.Length == 0 ? "Chưa có sơ đồ ghế cho suất chiếu này."
+            : seats.Any(seat => seat.Availability == PosSeatAvailability.Available && !seat.HasPrice)
+                ? "Ghế chưa có giá vé không thể chọn." : string.Empty));
     }
 
     internal bool TryContinue()
     {
-        if (!Visible || currentShowtime is not { } showtime || selectedSeats.Count == 0)
+        if (busy || !Visible || currentShowtime is not { } showtime || selectedSeats.Count == 0)
         {
             return false;
         }
 
-        ContinueRequested?.Invoke(new SeatSelectionContext(showtime, selectedSeats.ToArray(), selectionId));
+        var gaps = PosSeatSelectionRules.FindGaps(layoutSeats, selectedSeats.Select(seat => seat.Id).ToHashSet());
+        if (gaps.Count > 0)
+        {
+            ShowNotice($"Không được chừa ghế {string.Join(", ", gaps.Select(seat => seat.Code))} trống giữa các vé đã chọn.");
+            return true;
+        }
+
+        var seats = selectedSeats.OrderBy(seat => seat.Row).ThenBy(seat => seat.Column).ToArray();
+        ContinueRequested?.Invoke(new SeatSelectionContext(showtime, seats, selectionId));
         return true;
     }
 
@@ -59,11 +95,7 @@ public partial class SeatSelectionView : UserControl
             return;
         }
 
-        if (selectedSeats.Count == 0)
-        {
-            selectionId = Guid.NewGuid();
-        }
-
+        selectionId = Guid.NewGuid();
         selectedSeats.Add(seat);
         seatMap.SetSelected(seat, true);
         UpdateSummary();
@@ -71,6 +103,7 @@ public partial class SeatSelectionView : UserControl
 
     private void RemoveSeat(AuditoriumSeat seat)
     {
+        selectionId = Guid.NewGuid();
         selectedSeats.Remove(seat);
         seatMap.SetSelected(seat, false);
         UpdateSummary();
@@ -85,9 +118,10 @@ public partial class SeatSelectionView : UserControl
 
         ResetSelection();
         currentShowtime = null;
-        seatMap.SetSeats([]);
+        layoutSeats = [];
+        seatMap.SetSeats([], 0, 0);
         lblShowtime.Text = lblShowtimeDate.Text = string.Empty;
-        SetNotice(string.Empty);
+        ShowNotice(string.Empty);
     }
 
     private void ResetSelection()
@@ -105,10 +139,18 @@ public partial class SeatSelectionView : UserControl
     {
         lblSeatCount.Text = selectedSeats.Sum(seat => seat.Places).ToString();
         lblSubtotal.Text = AuditoriumSeat.FormatPrice(selectedSeats.Sum(seat => seat.Price));
+        btnContinue.Enabled = !busy && selectedSeats.Count > 0;
         UpdateTicketPanel();
     }
 
-    private void SetNotice(string message)
+    internal void SetBusy(bool value)
+    {
+        busy = value;
+        seatMap.Enabled = gridSelectedSeats.Enabled = btnBack.Enabled = !value;
+        btnContinue.Enabled = !value && selectedSeats.Count > 0;
+    }
+
+    internal void ShowNotice(string message)
     {
         lblNotice.Text = message;
         lblNotice.Visible = message.Length > 0;
@@ -151,9 +193,10 @@ public partial class SeatSelectionView : UserControl
 internal sealed record SeatSelectionContext(
     ShowtimeSelectedEventArgs Showtime,
     IReadOnlyList<AuditoriumSeat> Seats,
-    Guid SelectionId)
+    Guid SelectionId,
+    PosSeatHold? Hold = null)
 {
-    internal decimal TicketSubtotal => Seats.Sum(seat => seat.Price);
+    internal decimal TicketSubtotal => Hold?.TicketSubtotal ?? Seats.Sum(seat => seat.Price);
 
     internal int PlaceCount => Seats.Sum(seat => seat.Places);
 

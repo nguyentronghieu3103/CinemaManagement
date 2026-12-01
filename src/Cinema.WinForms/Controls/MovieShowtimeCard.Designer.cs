@@ -2,16 +2,6 @@ namespace Cinema.WinForms.Controls;
 
 partial class MovieShowtimeCard
 {
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            picPoster?.Image?.Dispose();
-        }
-
-        base.Dispose(disposing);
-    }
-
     private void InitializeComponent()
     {
         System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MovieShowtimeCard));
@@ -51,7 +41,7 @@ partial class MovieShowtimeCard
         picPoster.Dock = DockStyle.Fill;
         picPoster.Margin = new Padding(0, 1, 14, 1);
         picPoster.Name = "picPoster";
-        picPoster.SizeMode = PictureBoxSizeMode.StretchImage;
+        picPoster.SizeMode = PictureBoxSizeMode.Zoom;
         picPoster.TabStop = false;
         //
         // layoutMovie
