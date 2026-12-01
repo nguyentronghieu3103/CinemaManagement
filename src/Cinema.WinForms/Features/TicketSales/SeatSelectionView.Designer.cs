@@ -35,7 +35,6 @@ partial class SeatSelectionView
         lblTickets = new Label();
         layoutHold = new TableLayoutPanel();
         lblHold = new Label();
-        lblCountdown = new Label();
         gridSelectedSeats = new DataGridView();
         colSeat = new DataGridViewTextBoxColumn();
         colType = new DataGridViewTextBoxColumn();
@@ -275,11 +274,9 @@ partial class SeatSelectionView
         // layoutHold
         // 
         layoutHold.BackColor = Color.FromArgb(219, 234, 254);
-        layoutHold.ColumnCount = 2;
+        layoutHold.ColumnCount = 1;
         layoutHold.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layoutHold.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
         layoutHold.Controls.Add(lblHold, 0, 0);
-        layoutHold.Controls.Add(lblCountdown, 1, 0);
         layoutHold.Dock = DockStyle.Fill;
         layoutHold.ForeColor = Color.FromArgb(30, 64, 175);
         layoutHold.Location = new Point(12, 57);
@@ -297,22 +294,10 @@ partial class SeatSelectionView
         lblHold.Location = new Point(10, 0);
         lblHold.Margin = new Padding(0);
         lblHold.Name = "lblHold";
-        lblHold.Size = new Size(290, 40);
+        lblHold.Size = new Size(372, 40);
         lblHold.TabIndex = 0;
-        lblHold.Text = "Thời gian giữ ghế";
+        lblHold.Text = "Ghế sẽ được giữ khi sang thanh toán";
         lblHold.TextAlign = ContentAlignment.MiddleLeft;
-        // 
-        // lblCountdown
-        // 
-        lblCountdown.Dock = DockStyle.Fill;
-        lblCountdown.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        lblCountdown.Location = new Point(300, 0);
-        lblCountdown.Margin = new Padding(0);
-        lblCountdown.Name = "lblCountdown";
-        lblCountdown.Size = new Size(82, 40);
-        lblCountdown.TabIndex = 1;
-        lblCountdown.Text = "—";
-        lblCountdown.TextAlign = ContentAlignment.MiddleRight;
         // 
         // gridSelectedSeats
         // 
@@ -538,7 +523,6 @@ partial class SeatSelectionView
     private Label lblTickets;
     private TableLayoutPanel layoutHold;
     private Label lblHold;
-    private Label lblCountdown;
     private DataGridView gridSelectedSeats;
     private DataGridViewTextBoxColumn colSeat;
     private DataGridViewTextBoxColumn colType;

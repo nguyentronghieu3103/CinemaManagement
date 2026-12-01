@@ -1,0 +1,46 @@
+using Cinema.DAL.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.DAL.Data;
+
+public partial class CinemaDbContext
+{
+    public DbSet<InternalPasswordResetOtp> InternalPasswordResetOtps => Set<InternalPasswordResetOtp>();
+    public DbSet<PosDemoPayment> PosDemoPayments => Set<PosDemoPayment>();
+    public DbSet<PosVnpayPayment> PosVnpayPayments => Set<PosVnpayPayment>();
+
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PosDemoPayment>(entity =>
+        {
+            entity.HasKey(payment => payment.OrderId);
+            entity.Property(payment => payment.OrderId).ValueGeneratedNever();
+            entity.Property(payment => payment.Amount).HasPrecision(19, 0);
+            entity.Property(payment => payment.ExpiresAtUtc).HasPrecision(0);
+        });
+        modelBuilder.Entity<PosVnpayPayment>(entity =>
+        {
+            entity.HasKey(payment => payment.OrderId);
+            entity.Property(payment => payment.OrderId).ValueGeneratedNever();
+            entity.Property(payment => payment.Amount).HasPrecision(19, 0);
+            entity.Property(payment => payment.CreatedAtUtc).HasPrecision(0);
+            entity.Property(payment => payment.ExpiresAtUtc).HasPrecision(0);
+            entity.Property(payment => payment.State).HasMaxLength(12).IsUnicode(false);
+            entity.Property(payment => payment.GatewayReference).HasMaxLength(15).IsUnicode(false);
+        });
+
+        modelBuilder.Entity<UserAccount>().Property(account => account.CredentialVersion).HasDefaultValue(1);
+
+        modelBuilder.Entity<InternalPasswordResetOtp>(entity =>
+        {
+            entity.ToTable("InternalPasswordResetOtps");
+            entity.HasKey(otp => otp.UserAccountId);
+            entity.Property(otp => otp.UserAccountId).ValueGeneratedNever();
+            entity.Property(otp => otp.EmailAtIssue).HasMaxLength(254);
+            entity.Property(otp => otp.OtpMac).HasColumnType("binary(32)");
+            entity.Property(otp => otp.ResetTokenHash).HasColumnType("binary(32)");
+            entity.HasOne<UserAccount>().WithMany().HasForeignKey(otp => otp.UserAccountId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+    }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Cinema.Shared.DTOs;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Inventory;
 using Cinema.WinForms.Features.Members;
@@ -21,6 +22,14 @@ namespace Cinema.WinForms.Forms
         {
             InitializeComponent();
             SetupRuntime();
+        }
+
+        internal ManagementForm(InternalUser user, Action<Form> requestLogout) : this()
+        {
+            lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
+            var logout = new ToolStripStatusLabel("Đăng xuất") { IsLink = true };
+            logout.Click += (_, _) => requestLogout(this);
+            statusStrip.Items.Add(logout);
         }
 
         private void SetupRuntime()

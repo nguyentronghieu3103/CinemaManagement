@@ -1,0 +1,131 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Cinema.Shared.DTOs;
+
+namespace Cinema.WinForms.ApiClients;
+
+internal sealed class InternalPosApiClient(HttpClient http)
+{
+    private const string ShowtimesPath = "api/internal/pos/showtimes";
+
+    internal Uri? ResolvePosterUri(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(http.BaseAddress, url.Trim(), out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.UserInfo.Length != 0)
+        {
+            return null;
+        }
+
+        return uri;
+    }
+
+    internal async Task<PosMovieShowtimes[]> GetShowtimesAsync(DateOnly date, CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosMovieShowtimes[]>(
+            $"{ShowtimesPath}?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}", ct)
+        ?? throw new JsonException("Missing POS showtime list.");
+
+    internal async Task<PosShowtimeSeatMap> GetSeatMapAsync(int showtimeId, CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosShowtimeSeatMap>($"{ShowtimesPath}/{showtimeId}/seats", ct)
+        ?? throw new JsonException("Missing POS seat map.");
+
+    internal async Task<PosConcessionProduct[]> GetConcessionsAsync(CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosConcessionProduct[]>("api/internal/pos/concessions", ct)
+        ?? throw new JsonException("Missing POS concession catalog.");
+
+    internal async Task<PosSeatHoldProblem?> ValidateSeatsAsync(int showtimeId,
+        PosSeatHoldRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync($"{ShowtimesPath}/{showtimeId}/seat-selection", request, ct);
+        return response.IsSuccessStatusCode ? null : await ReadProblemAsync(response, ct);
+    }
+
+    internal async Task<(PosSeatHold? Hold, PosSeatHoldProblem? Problem)> HoldSeatsAsync(int showtimeId,
+        Guid draftKey, PosSeatHoldRequest request, CancellationToken ct)
+    {
+        using var response = await http.PutAsJsonAsync(HoldPath(showtimeId, draftKey), request, ct);
+        if (response.IsSuccessStatusCode)
+        {
+            return (await response.Content.ReadFromJsonAsync<PosSeatHold>(ct)
+                ?? throw new JsonException("Missing POS seat hold."), null);
+        }
+
+        return (null, await ReadProblemAsync(response, ct));
+    }
+
+    private static async Task<PosSeatHoldProblem> ReadProblemAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.ServiceUnavailable &&
+            response.Content.Headers.ContentType?.MediaType == "application/problem+json")
+        {
+            var problem = await response.Content.ReadFromJsonAsync<PosSeatHoldProblem>(ct);
+            if (problem?.Code is not null)
+                return problem;
+        }
+
+        response.EnsureSuccessStatusCode();
+        throw new JsonException("Unexpected POS seat hold response.");
+    }
+
+    internal async Task<bool> ReleaseSeatsAsync(int showtimeId, Guid draftKey, CancellationToken ct)
+    {
+        using var response = await http.DeleteAsync(HoldPath(showtimeId, draftKey), ct);
+        if (response.StatusCode == HttpStatusCode.Conflict &&
+            (await ReadProblemAsync(response, ct)).Code == "already_paid")
+            return false;
+
+        response.EnsureSuccessStatusCode();
+        return true;
+    }
+
+    internal async Task<PosMember?> FindMemberAsync(string phone, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"api/internal/pos/members/by-phone?phone={Uri.EscapeDataString(phone)}", ct);
+        return response.StatusCode == HttpStatusCode.NoContent ? null : await ReadPaymentAsync<PosMember>(response, ct);
+    }
+
+    internal async Task<PosPaidSale> PayCashAsync(int orderId, PosCashPayment payment, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(OrderPath(orderId, "pay-cash"), payment, ct);
+        return await ReadPaymentAsync<PosPaidSale>(response, ct);
+    }
+
+    internal async Task<PosVnpayQr> CreateVnpayQrAsync(int orderId, PosQrPayment payment, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(OrderPath(orderId, "vnpay"), payment, ct);
+        return await ReadPaymentAsync<PosVnpayQr>(response, ct);
+    }
+
+    internal async Task<PosPaymentStatus> GetPaymentStatusAsync(int orderId, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(OrderPath(orderId, "payment-status"), ct);
+        return await ReadPaymentAsync<PosPaymentStatus>(response, ct);
+    }
+
+    private static async Task<T> ReadPaymentAsync<T>(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.Content.Headers.ContentType?.MediaType == "application/problem+json")
+            {
+                var problem = await response.Content.ReadFromJsonAsync<PosSeatHoldProblem>(ct);
+                if (problem?.Code is not null)
+                    throw new PosPaymentApiException(problem.Code, problem.Detail ?? "Chưa xử lý được thanh toán.");
+            }
+
+            response.EnsureSuccessStatusCode();
+        }
+
+        return await response.Content.ReadFromJsonAsync<T>(ct) ?? throw new JsonException("Missing POS payment response.");
+    }
+
+    private static string OrderPath(int orderId, string action) => $"api/internal/pos/orders/{orderId}/{action}";
+
+    private static string HoldPath(int showtimeId, Guid draftKey) => $"{ShowtimesPath}/{showtimeId}/holds/{draftKey:D}";
+}
+
+internal sealed class PosPaymentApiException(string code, string message) : Exception(message)
+{
+    internal string Code { get; } = code;
+}
