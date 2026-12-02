@@ -22,7 +22,6 @@ public partial class MainForm : Form
     private string? operatorDisplayName;
 
     private Control? memberPageBeforeEdit;
-    private Control? checkInPageBeforeHistory;
     private Control activeTicketSalesView;
 
     public MainForm()
@@ -52,14 +51,7 @@ public partial class MainForm : Form
         orderDetailsView.BackRequested += (_, _) => ShowOrderList();
         orderDetailsView.RefundRequested += ShowRefundRequest;
         refundRequestView.BackRequested += (_, _) => ReturnToOrderDetails();
-        checkInSessionView.ScannerRequested += (_, _) => ShowTicketScanner();
-        ticketScannerView.ChangeSessionRequested += (_, _) => ShowCheckInSessions();
-        ticketScannerView.CheckRequested += (_, _) => ShowTicketScanResult();
-        ticketScannerView.HistoryRequested += (_, _) => ShowCheckInHistory(ticketScannerView);
-        ticketScanResultView.ChangeSessionRequested += (_, _) => ShowCheckInSessions();
-        ticketScanResultView.BackRequested += (_, _) => ShowTicketScanner();
-        ticketScanResultView.HistoryRequested += (_, _) => ShowCheckInHistory(ticketScanResultView);
-        checkInHistoryView.BackRequested += (_, _) => CloseCheckInHistory();
+        WireCheckInEvents();
     }
 
     internal MainForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
@@ -80,6 +72,7 @@ public partial class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         posLoad?.Cancel();
+        checkInRequest?.Cancel();
         base.OnFormClosed(e);
     }
 
@@ -149,6 +142,7 @@ public partial class MainForm : Form
     {
         lblClock.Text = DateTime.Now.ToString("HH:mm");
         paymentView.UpdateHoldCountdown();
+        await RefreshCheckInSessionsIfDueAsync();
         if (!holdBusy)
             await paymentView.PollPaymentAsync();
     }
@@ -537,63 +531,6 @@ public partial class MainForm : Form
         SelectNavigationItem(navTicketSales);
         if (activeTicketSalesView == showtimeSelectionView)
             await LoadShowtimesAsync();
-    }
-
-    private void NavTicketCheck_Click(object? sender, EventArgs e) => ShowCheckInSessions();
-
-    private void ShowCheckInSessions()
-    {
-        activeTicketSalesView.Hide();
-        HideOrderViews();
-        HideMemberViews();
-        shiftHandoverView.Hide();
-        shiftManagementView.Hide();
-        ticketScannerView.Hide();
-        ticketScanResultView.Hide();
-        checkInHistoryView.Hide();
-        checkInPageBeforeHistory = null;
-        checkInSessionView.Show();
-        lblOperator.Text = operatorDisplayName ?? PreviewOperator;
-        SelectNavigationItem(navTicketCheck);
-    }
-
-    private void ShowTicketScanner()
-    {
-        checkInSessionView.Hide();
-        ticketScanResultView.Hide();
-        ticketScannerView.ResetInput();
-        ticketScannerView.Show();
-    }
-
-    private void ShowTicketScanResult()
-    {
-        ticketScannerView.Hide();
-        ticketScanResultView.ShowResult();
-        ticketScanResultView.Show();
-    }
-
-    private void ShowCheckInHistory(Control sourceView)
-    {
-        checkInPageBeforeHistory = sourceView;
-        checkInHistoryView.ShowFrom(sourceView == ticketScanResultView);
-        sourceView.Hide();
-        checkInHistoryView.Show();
-    }
-
-    private void CloseCheckInHistory()
-    {
-        checkInHistoryView.Hide();
-        checkInPageBeforeHistory?.Show();
-        checkInPageBeforeHistory = null;
-    }
-
-    private void HideCheckInViews()
-    {
-        checkInSessionView.Hide();
-        ticketScannerView.Hide();
-        ticketScanResultView.Hide();
-        checkInHistoryView.Hide();
-        checkInPageBeforeHistory = null;
     }
 
     private void NavMembers_Click(object? sender, EventArgs e) => ShowMemberList();
