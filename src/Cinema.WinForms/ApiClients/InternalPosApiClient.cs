@@ -9,6 +9,37 @@ namespace Cinema.WinForms.ApiClients;
 internal sealed class InternalPosApiClient(HttpClient http)
 {
     private const string ShowtimesPath = "api/internal/pos/showtimes";
+    private const string CheckInPath = "api/internal/pos/check-in/sessions";
+
+    internal async Task<PosCheckInSession[]> GetCheckInSessionsAsync(CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosCheckInSession[]>(CheckInPath, ct)
+        ?? throw new JsonException("Missing POS check-in sessions.");
+
+    internal async Task<PosTicketScanResult> CheckTicketAsync(int showtimeId, string code, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(
+            $"{CheckInPath}/{showtimeId}/check", new PosTicketScanRequest(code), ct);
+        return await ReadCheckInResultAsync(response, ct);
+    }
+
+    internal async Task<PosTicketScanResult> ConfirmTicketAsync(int showtimeId, long verificationId, CancellationToken ct)
+    {
+        using var response = await http.PostAsync($"{CheckInPath}/{showtimeId}/confirm/{verificationId}", null, ct);
+        return await ReadCheckInResultAsync(response, ct);
+    }
+
+    internal async Task<PosScanHistoryPage> GetCheckInHistoryAsync(int showtimeId, int page,
+        PosScanHistoryFilter filter, string search, CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosScanHistoryPage>(
+            $"{CheckInPath}/{showtimeId}/history?page={page}&filter={filter}&search={Uri.EscapeDataString(search)}", ct)
+        ?? throw new JsonException("Missing POS check-in history.");
+
+    private static async Task<PosTicketScanResult> ReadCheckInResultAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosTicketScanResult>(ct)
+            ?? throw new JsonException("Missing POS check-in result.");
+    }
 
     internal Uri? ResolvePosterUri(string? url)
     {

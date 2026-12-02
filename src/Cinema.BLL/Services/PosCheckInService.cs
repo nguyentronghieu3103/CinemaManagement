@@ -1,0 +1,201 @@
+using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
+using static Cinema.Shared.DTOs.PosTicketScanStatus;
+
+namespace Cinema.BLL.Services;
+
+public sealed class PosCheckInService(CinemaDbContext db)
+{
+    private const int HistoryPageSize = 15;
+
+    public async Task<IReadOnlyList<PosCheckInSession>> GetSessionsAsync(CancellationToken ct)
+    {
+        DateTime now = DateTime.UtcNow;
+        var localNow = LocalTime(now);
+        DateTime endOfDay = new DateTimeOffset(localNow.Date.AddDays(1), CinemaLocalTime.Offset).UtcDateTime;
+        DateTime horizon = endOfDay > now.AddMinutes(PosCheckInGate.OpensBeforeMinutes)
+            ? endOfDay : now.AddMinutes(PosCheckInGate.OpensBeforeMinutes).AddTicks(1);
+        var sessions = await ProjectSessions(db.Showtimes.AsNoTracking().Where(showtime =>
+            showtime.EndsAtUtc > now && showtime.StartsAtUtc < horizon &&
+            showtime.SalesStatus != "Cancelled" && showtime.Auditorium.IsActive)).ToListAsync(ct);
+
+        return sessions.OrderBy(session => session.StartsAtUtc).ThenBy(session => session.ShowtimeId)
+            .Select(session => session.ToDto()).ToArray();
+    }
+
+    public async Task<PosTicketScanResult?> CheckAsync(int showtimeId, int employeeId, string code, CancellationToken ct)
+    {
+        var session = await FindSessionAsync(showtimeId, ct);
+        if (session is null)
+            return null;
+
+        IQueryable<Ticket> tickets = db.Tickets.AsNoTracking();
+        var ticket = Guid.TryParse(code, out var token)
+            ? await tickets.SingleOrDefaultAsync(ticket => ticket.QrToken == token, ct) : null;
+        ticket ??= await tickets.SingleOrDefaultAsync(ticket => ticket.TicketCode == code, ct);
+
+        return await SaveScanAsync(session, employeeId, ticket, code,
+            Evaluate(session, ticket, DateTime.UtcNow), ct);
+    }
+
+    public async Task<PosTicketScanResult?> ConfirmAsync(int showtimeId, int employeeId, long verificationId,
+        CancellationToken ct)
+    {
+        var logQuery = db.TicketScanLogs.Where(log => log.TicketScanLogId == verificationId &&
+            log.GateShowtimeId == showtimeId && log.EmployeeUserId == employeeId);
+        var verification = await logQuery.AsNoTracking().SingleOrDefaultAsync(ct);
+        if (verification?.TicketId is not int ticketId)
+            return null;
+
+        var session = await FindSessionAsync(showtimeId, ct);
+        if (session is null)
+            return null;
+
+        var ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
+        if (verification.ResultCode != Valid)
+            return ToResult(verification, session, ticket);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var evaluation = Evaluate(session, ticket, DateTime.UtcNow);
+        if (evaluation.Status == Valid)
+        {
+            int updated = await db.Tickets.Where(ticket => ticket.TicketId == ticketId &&
+                    ticket.ShowtimeId == showtimeId && ticket.CheckedInAtUtc == null && ticket.CancelledAtUtc == null &&
+                    db.Showtimes.Any(showtime => showtime.ShowtimeId == showtimeId && showtime.SalesStatus != "Cancelled" &&
+                        showtime.Auditorium.IsActive && showtime.EndsAtUtc > DateTime.UtcNow &&
+                        showtime.StartsAtUtc <= DateTime.UtcNow.AddMinutes(PosCheckInGate.OpensBeforeMinutes)))
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(ticket => ticket.CheckedInAtUtc, ticket => (DateTime?)DateTime.UtcNow)
+                    .SetProperty(ticket => ticket.CheckedInByUserId, (int?)employeeId), ct);
+
+            if (updated == 1)
+            {
+                evaluation = (Admitted, "Đã xác nhận cho khách qua cổng.");
+            }
+            else
+            {
+                ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
+                session = await FindSessionAsync(showtimeId, ct) ?? session;
+                evaluation = Evaluate(session, ticket, DateTime.UtcNow);
+                if (evaluation.Status == Valid)
+                    throw new DbUpdateConcurrencyException("Check-in conditions changed during confirmation.");
+            }
+        }
+
+        int logged = await logQuery.Where(log => log.ResultCode == Valid).ExecuteUpdateAsync(update => update
+            .SetProperty(log => log.ResultCode, evaluation.Status)
+            .SetProperty(log => log.Note, evaluation.Detail), ct);
+        if (logged == 0 && evaluation.Status == Admitted)
+            throw new DbUpdateConcurrencyException("Verification changed during confirmation.");
+
+        verification = await logQuery.AsNoTracking().SingleAsync(ct);
+        await transaction.CommitAsync(ct);
+        session = await FindSessionAsync(showtimeId, ct) ?? session;
+        return ToResult(verification, session, ticket);
+    }
+
+    public async Task<PosScanHistoryPage?> GetHistoryAsync(int showtimeId, int page, PosScanHistoryFilter filter,
+        string? search, CancellationToken ct)
+    {
+        var session = await FindSessionAsync(showtimeId, ct);
+        if (session is null)
+            return null;
+
+        var logs = db.TicketScanLogs.AsNoTracking().Where(log => log.GateShowtimeId == showtimeId);
+        var rejected = logs.Where(log => log.ResultCode != Valid && log.ResultCode != Admitted);
+        int rejectedCount = await rejected.CountAsync(ct);
+        logs = filter switch
+        {
+            PosScanHistoryFilter.Admitted => logs.Where(log => log.ResultCode == Admitted),
+            PosScanHistoryFilter.Rejected => rejected,
+            _ => logs
+        };
+        if (!string.IsNullOrWhiteSpace(search))
+            logs = logs.Where(log => log.TicketId != null &&
+                (log.Ticket.TicketCode.Contains(search) || log.Ticket.SeatCodeAtSale.Contains(search)));
+
+        int count = await logs.CountAsync(ct);
+        int pageCount = Math.Max(1, (int)Math.Ceiling((double)count / HistoryPageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        var entries = await logs.OrderByDescending(log => log.TicketScanLogId)
+            .Skip((page - 1) * HistoryPageSize).Take(HistoryPageSize)
+            .Select(log => new
+            {
+                log.ScannedAtUtc,
+                TicketCode = log.TicketId == null ? null : log.Ticket.TicketCode,
+                Seat = log.TicketId == null ? null : log.Ticket.SeatCodeAtSale,
+                SeatType = log.TicketId == null ? null : log.Ticket.SeatTypeAtSale,
+                log.EmployeeUser.DisplayName,
+                log.ResultCode,
+                log.Note
+            }).ToListAsync(ct);
+
+        return new(session.ToDto(), rejectedCount, page, pageCount, count,
+            entries.Select(entry => new PosScanHistoryEntry(LocalTime(entry.ScannedAtUtc), entry.TicketCode,
+                entry.Seat, entry.SeatType, entry.DisplayName, entry.ResultCode, entry.Note)).ToArray());
+    }
+
+    private async Task<PosTicketScanResult> SaveScanAsync(SessionData session, int employeeId, Ticket? ticket,
+        string input, (string Status, string Detail) result, CancellationToken ct)
+    {
+        var log = new TicketScanLog
+        {
+            GateShowtimeId = session.ShowtimeId,
+            EmployeeUserId = employeeId,
+            TicketId = ticket?.TicketId,
+            ScanInput = ticket?.TicketCode ?? input,
+            ResultCode = result.Status,
+            Note = result.Detail
+        };
+        db.TicketScanLogs.Add(log);
+        await db.SaveChangesAsync(ct);
+        return ToResult(log, session, ticket);
+    }
+
+    private static PosTicketScanResult ToResult(TicketScanLog log, SessionData session, Ticket? ticket) =>
+        new(log.ResultCode, log.Note ?? string.Empty, ticket?.SeatCodeAtSale,
+            log.ResultCode == Valid ? log.TicketScanLogId : null, session.ToDto());
+
+    private static (string Status, string Detail) Evaluate(SessionData session, Ticket? ticket, DateTime now)
+    {
+        if (ticket is null)
+            return (NotFound, "Không tìm thấy vé. Kiểm tra lại mã vé hoặc quét lại mã QR.");
+        if (ticket.ShowtimeId != session.ShowtimeId)
+            return (WrongShowtime, "Vé thuộc suất chiếu khác. Kiểm tra giờ chiếu và phòng in trên vé.");
+        if (ticket.CancelledAtUtc is not null)
+            return (Cancelled, "Vé đã bị hủy.");
+        if (ticket.CheckedInAtUtc is DateTime checkedInAt)
+            return (AlreadyUsed, $"Vé đã qua cổng lúc {LocalTime(checkedInAt):HH:mm dd/MM}.");
+        if (!session.IsAvailable)
+            return (NotInWindow, "Suất chiếu hiện không nhận khách.");
+        if (PosCheckInGate.IsOpen(LocalTime(now), LocalTime(session.StartsAtUtc), LocalTime(session.EndsAtUtc)))
+            return (Valid, "Vé đúng suất và chưa qua cổng. Xác nhận khi khách vào.");
+        if (now >= session.EndsAtUtc)
+            return (NotInWindow, "Suất chiếu đã kết thúc.");
+        return (NotInWindow, $"Cổng sẽ mở lúc {LocalTime(session.StartsAtUtc).AddMinutes(-PosCheckInGate.OpensBeforeMinutes):HH:mm}.");
+    }
+
+    private Task<SessionData?> FindSessionAsync(int showtimeId, CancellationToken ct) =>
+        ProjectSessions(db.Showtimes.AsNoTracking().Where(showtime => showtime.ShowtimeId == showtimeId))
+            .SingleOrDefaultAsync(ct);
+
+    private IQueryable<SessionData> ProjectSessions(IQueryable<Showtime> showtimes) =>
+        showtimes.Select(showtime => new SessionData(showtime.ShowtimeId, showtime.AuditoriumId,
+            showtime.Auditorium.AuditoriumName, showtime.Movie.Title, showtime.Movie.AgeRating,
+            showtime.StartsAtUtc, showtime.EndsAtUtc, showtime.SalesStatus != "Cancelled" && showtime.Auditorium.IsActive,
+            db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null),
+            db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CheckedInAtUtc != null)));
+
+    private static DateTimeOffset LocalTime(DateTime utc) =>
+        new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset);
+
+    private sealed record SessionData(int ShowtimeId, int AuditoriumId, string AuditoriumName, string MovieTitle,
+        string AgeRating, DateTime StartsAtUtc, DateTime EndsAtUtc, bool IsAvailable, int SoldCount, int AdmittedCount)
+    {
+        public PosCheckInSession ToDto() => new(ShowtimeId, AuditoriumId, AuditoriumName, MovieTitle, AgeRating,
+            LocalTime(StartsAtUtc), LocalTime(EndsAtUtc), SoldCount, AdmittedCount);
+    }
+}

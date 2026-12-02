@@ -1,32 +1,60 @@
+using Cinema.Shared.DTOs;
+
 namespace Cinema.WinForms.Features.TicketCheckIn;
 
 public partial class TicketScanResultView : UserControl
 {
+    private readonly Label lblResultDetail;
+    private bool canConfirm;
+
     public TicketScanResultView()
     {
         InitializeComponent();
+        lblResultDetail = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+            AutoEllipsis = true, UseMnemonic = false, ForeColor = lblResultSession.ForeColor };
+        layoutResult.Controls.Add(lblResultDetail, 0, 4);
         checkInHeader.ChangeSessionRequested += (_, _) => ChangeSessionRequested?.Invoke(this, EventArgs.Empty);
         checkInHeader.HistoryRequested += (_, _) => HistoryRequested?.Invoke(this, EventArgs.Empty);
-        ShowResult();
+        btnConfirm.Enabled = false;
     }
 
     internal event EventHandler? ChangeSessionRequested;
     internal event EventHandler? BackRequested;
+    internal event EventHandler? ConfirmRequested;
     internal event EventHandler? HistoryRequested;
 
     internal bool HandleHistoryShortcut(Keys keyData) => checkInHeader.HandleHistoryShortcut(keyData);
 
-    internal void ShowResult(string? verifiedSeatCode = null, string? sessionCaption = null)
+    internal void ShowResult(PosTicketScanResult result)
     {
-        bool hasVerifiedSeat = !string.IsNullOrWhiteSpace(verifiedSeatCode);
-        lblResultStatus.Text = hasVerifiedSeat ? "✓  Vé hợp lệ" : "Chưa có kết quả soát vé";
-        lblResultStatus.BackColor = hasVerifiedSeat ? Color.FromArgb(220, 252, 231) : Color.FromArgb(241, 245, 249);
-        lblResultStatus.ForeColor = hasVerifiedSeat ? Color.FromArgb(22, 101, 52) : Color.FromArgb(51, 65, 85);
-        lblSeatCode.Text = hasVerifiedSeat ? verifiedSeatCode : "—";
-        lblResultSession.Text = sessionCaption ?? "Phòng — · Suất —";
-        btnConfirm.Enabled = hasVerifiedSeat;
-        btnConfirm.BackColor = hasVerifiedSeat ? Color.FromArgb(37, 99, 235) : Color.FromArgb(226, 232, 240);
+        checkInHeader.SetSession(result.Session);
+        canConfirm = result.Status == PosTicketScanStatus.Valid && result.VerificationId is not null;
+        bool accepted = canConfirm || result.Status == PosTicketScanStatus.Admitted;
+        lblResultStatus.Text = (accepted ? "✓  " : "✕  ") + TicketScanStatusText.Get(result.Status);
+        lblResultStatus.BackColor = accepted ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 226, 226);
+        lblResultStatus.ForeColor = accepted ? Color.FromArgb(22, 101, 52) : Color.FromArgb(153, 27, 27);
+        lblSeatCode.Text = accepted ? result.SeatCode ?? "—" : "—";
+        lblResultSession.Text = $"{result.Session.AuditoriumName}  ·  Suất {result.Session.StartsAt:HH:mm}";
+        lblResultDetail.Text = result.Detail;
+        SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
+    }
+
+    internal void SetBusy(bool busy)
+    {
+        btnConfirm.Enabled = canConfirm && !busy;
+        btnConfirm.BackColor = btnConfirm.Enabled ? Color.FromArgb(37, 99, 235) : Color.FromArgb(226, 232, 240);
+        btnConfirm.Text = busy ? "Đang xác nhận…" : "Xác nhận qua cổng (Space)";
+    }
+
+    internal void ShowError(string message) => lblResultDetail.Text = message;
+
+    internal void FocusAction()
+    {
+        if (btnConfirm.Enabled)
+            btnConfirm.Select();
+        else
+            btnBack.Select();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -50,8 +78,5 @@ public partial class TicketScanResultView : UserControl
 
     private void BtnBack_Click(object? sender, EventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
 
-    private void btnConfirm_Click(object sender, EventArgs e)
-    {
-
-    }
+    private void btnConfirm_Click(object sender, EventArgs e) => ConfirmRequested?.Invoke(this, EventArgs.Empty);
 }
