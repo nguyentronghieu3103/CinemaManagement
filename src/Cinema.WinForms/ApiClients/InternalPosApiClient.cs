@@ -158,6 +158,50 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return await ReadPaymentAsync<PosPaymentStatus>(response, ct);
     }
 
+    internal async Task<PosOrderPage> ListOrdersAsync(PosOrderQuery filter, CancellationToken ct)
+    {
+        string search = Uri.EscapeDataString(filter.Search ?? string.Empty);
+        using var response = await http.GetAsync($"api/internal/pos/orders?page={filter.Page}&search={search}" +
+            $"&date={filter.Date:yyyy-MM-dd}&payment={filter.Payment}&status={filter.Status}", ct);
+        return await ReadPaymentAsync<PosOrderPage>(response, ct);
+    }
+
+    internal async Task<PosOrderDetail> GetOrderAsync(int id, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"api/internal/pos/orders/{id}", ct);
+        return await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
+    internal async Task<PosOrderDetail> RequestRefundAsync(int id, PosRefundInput input, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(OrderPath(id, "refunds"), input, ct);
+        return await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
+    internal async Task<PosOrderDetail> SettleRefundAsync(int id, PosRefundPayout input, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(OrderPath(id, "refund-payout"), input, ct);
+        return await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
+    internal async Task<PosOrderDetail> MarkProductsDeliveredAsync(int id, CancellationToken ct)
+    {
+        using var response = await http.PostAsync(OrderPath(id, "delivered"), null, ct);
+        return await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
+    internal async Task<PosRefundQueue> GetRefundQueueAsync(int page, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"api/internal/pos/refunds?page={page}", ct);
+        return await ReadPaymentAsync<PosRefundQueue>(response, ct);
+    }
+
+    internal async Task ReviewRefundAsync(int id, PosRefundReview input, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync($"api/internal/pos/refunds/{id}/review", input, ct);
+        await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
     private static async Task<T> ReadPaymentAsync<T>(HttpResponseMessage response, CancellationToken ct)
     {
         if (!response.IsSuccessStatusCode)
