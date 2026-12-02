@@ -1,27 +1,102 @@
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.Controls;
+
 namespace Cinema.WinForms.Features.Orders;
 
 public partial class OrderListView : UserControl
 {
+    private readonly DataGridView grid = UiTheme.Grid();
+    private int page = 1;
+    private int pageCount = 1;
+    private int total;
+
     public OrderListView()
     {
         InitializeComponent();
-        cmbPaymentFilter.SelectedIndex = 0;
-        cmbStatusFilter.SelectedIndex = 0;
-        BindDetails(btnDetails1, lblCode1, lblCreated1, lblCustomer1, lblSummary1, lblAmount1, lblPayment1, lblStatus1);
-        BindDetails(btnDetails2, lblCode2, lblCreated2, lblCustomer2, lblSummary2, lblAmount2, lblPayment2, lblStatus2);
-        BindDetails(btnDetails3, lblCode3, lblCreated3, lblCustomer3, lblSummary3, lblAmount3, lblPayment3, lblStatus3);
-        BindDetails(btnDetails4, lblCode4, lblCreated4, lblCustomer4, lblSummary4, lblAmount4, lblPayment4, lblStatus4);
-        BindDetails(btnDetails5, lblCode5, lblCreated5, lblCustomer5, lblSummary5, lblAmount5, lblPayment5, lblStatus5);
-        BindDetails(btnDetails6, lblCode6, lblCreated6, lblCustomer6, lblSummary6, lblAmount6, lblPayment6, lblStatus6);
+        layoutOrders.Hide();
+        grid.Dock = DockStyle.Fill;
+        grid.Columns.Add("code", "Mã hóa đơn");
+        grid.Columns.Add("date", "Thời gian");
+        grid.Columns.Add("customer", "Khách hàng");
+        grid.Columns.Add("movie", "Nội dung");
+        grid.Columns.Add("amount", "Tổng tiền");
+        grid.Columns.Add("method", "Thanh toán");
+        grid.Columns.Add("status", "Trạng thái");
+        grid.Columns.Add(new DataGridViewButtonColumn { HeaderText = "Chi tiết", Text = "Xem", UseColumnTextForButtonValue = true, FillWeight = 55 });
+        pnlOrders.Controls.Add(grid);
+        grid.CellContentClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == grid.Columns.Count - 1 && grid.Rows[e.RowIndex].Tag is int id)
+                DetailsRequested?.Invoke(id);
+        };
+
+        txtSearch.PlaceholderText = "Mã hóa đơn, vé, QR hoặc tên/SĐT thành viên";
+        cmbPaymentFilter.Items.Clear();
+        cmbPaymentFilter.Items.AddRange(["Mọi phương thức", "Tiền mặt", "VietQR", "VNPAY"]);
+        cmbStatusFilter.Items.Clear();
+        cmbStatusFilter.Items.AddRange(["Mọi trạng thái", "Đã thanh toán", "Đã hoàn tiền"]);
+        cmbPaymentFilter.SelectedIndex = cmbStatusFilter.SelectedIndex = 0;
+        dtpTransactionDate.ShowCheckBox = true;
+        dtpTransactionDate.Checked = false;
+        lblDateFilter.Text = "Lọc ngày";
+        btnPage2.Hide();
+        btnPage7.Hide();
+        lblPageGap.Hide();
+        btnPage1.Enabled = false;
+        btnSearch.Click += (_, _) => ChangePage(1);
+        txtSearch.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                ChangePage(1);
+            }
+        };
+        cmbPaymentFilter.SelectedIndexChanged += (_, _) => ChangePage(1);
+        cmbStatusFilter.SelectedIndexChanged += (_, _) => ChangePage(1);
+        dtpTransactionDate.ValueChanged += (_, _) => ChangePage(1);
+        btnPreviousPage.Click += (_, _) => ChangePage(page - 1);
+        btnNextPage.Click += (_, _) => ChangePage(page + 1);
     }
 
-    internal event Action<OrderListEntry>? DetailsRequested;
+    internal event Action<int>? DetailsRequested;
+    internal event Action? SearchRequested;
 
-    private void BindDetails(
-        Button button, Label code, Label created, Label customer, Label summary, Label amount, Label payment, Label status)
+    internal PosOrderQuery Query => new(txtSearch.Text.Trim(),
+        dtpTransactionDate.Checked ? DateOnly.FromDateTime(dtpTransactionDate.Value) : null,
+        cmbPaymentFilter.SelectedIndex switch { 1 => "Cash", 2 => "VietQR", 3 => "VNPAY", _ => null },
+        cmbStatusFilter.SelectedIndex switch { 1 => "Paid", 2 => "Refunded", _ => null }, page);
+
+    internal void ShowOrders(PosOrderPage result)
     {
-        button.Click += (_, _) => DetailsRequested?.Invoke(
-            new OrderListEntry(code.Text, created.Text, customer.Text, summary.Text, amount.Text, payment.Text, status.Text));
+        page = result.Page;
+        pageCount = result.PageCount;
+        total = result.Total;
+        grid.Rows.Clear();
+        foreach (var order in result.Orders)
+        {
+            int index = grid.Rows.Add(order.Code, order.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+                order.Customer ?? "Khách lẻ", $"{order.Movie ?? "Bắp nước"} · {order.TicketCount} vé",
+                OrderDisplay.Money(order.Total), OrderDisplay.Payment(order.Payment), OrderDisplay.Status(order.Status, order.RefundStatus));
+            grid.Rows[index].Tag = order.Id;
+        }
+        SetLoading(false);
+    }
+
+    internal void SetLoading(bool busy, string? error = null)
+    {
+        if (busy || error is not null)
+            grid.Rows.Clear();
+        lblInvoiceCount.Text = error ?? (busy ? "Đang tải hóa đơn…" : $"{total:N0} hóa đơn");
+        btnPage1.Text = $"{page}/{pageCount}";
+        btnPreviousPage.Enabled = !busy && error is null && page > 1;
+        btnNextPage.Enabled = !busy && error is null && page < pageCount;
+    }
+
+    private void ChangePage(int requestedPage)
+    {
+        page = Math.Max(1, requestedPage);
+        SearchRequested?.Invoke();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -43,6 +118,3 @@ public partial class OrderListView : UserControl
         pnlViewport.AutoScrollMinSize = minimumSize;
     }
 }
-
-internal sealed record OrderListEntry(
-    string Code, string Created, string Customer, string Summary, string Amount, string Payment, string Status);

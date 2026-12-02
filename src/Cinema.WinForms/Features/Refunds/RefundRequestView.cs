@@ -1,24 +1,141 @@
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.Controls;
+using Cinema.WinForms.Features.Orders;
+
 namespace Cinema.WinForms.Features.Refunds;
 
 public partial class RefundRequestView : UserControl
 {
+    private readonly Button refresh = UiTheme.SecondaryButton("Tải lại");
+    private PosOrderDetail? detail;
+    private bool canSubmit;
+
     public RefundRequestView()
     {
         InitializeComponent();
-        cmbReason.SelectedIndex = 0;
+        cmbReason.SelectedIndex = -1;
+        refresh.Anchor = AnchorStyles.Right;
+        refresh.Width = 103;
+        layoutFooter.Controls.Add(refresh, 1, 0);
+        refresh.Click += (_, _) =>
+        {
+            if (detail is { } order)
+                RefreshRequested?.Invoke(order.Order.Id);
+        };
+        btnSubmit.Click += (_, _) => Submit();
     }
 
-    internal event EventHandler? BackRequested;
+    internal event Action<int>? BackRequested;
+    internal event Action<int>? RefreshRequested;
+    internal event Action<int, PosRefundInput>? RequestSubmitted;
+    internal event Action<int, PosRefundPayout>? PayoutSubmitted;
 
-    internal void ShowFor(string orderCode, string expectedRefund, string paymentMethod)
+    internal void ShowFor(PosOrderDetail order)
     {
-        lblOrderCode.Text = $"Hóa đơn #{orderCode}";
-        lblExpectedRefund.Text = expectedRefund;
-        lblRefundMethod.Text = paymentMethod;
-        cmbReason.SelectedIndex = 0;
-        txtNote.Clear();
+        detail = order;
+        var refund = order.Refund;
+        bool creating = (refund?.Status is null or PosRefundStatus.Rejected) && order.Quote.Allowed;
+        bool bank = IsBankPayout(order);
+        canSubmit = creating || order.CanSettle;
+        bool approved = refund?.Status == PosRefundStatus.Approved;
+        bool rejected = refund?.Status == PosRefundStatus.Rejected;
+        bool finished = refund?.Status == PosRefundStatus.Refunded;
+
+        lblTitle.Text = "Hủy vé và hoàn tiền";
+        lblOrderCode.Text = $"Hóa đơn {order.Order.Code}";
+        lblShowtime.Text = $"{order.Order.Movie} · {order.Auditorium} · {order.ShowtimeStartsAt:HH:mm dd/MM/yyyy}";
+        lblEligibilityTitle.Text = refund is null
+            ? order.Quote.Allowed ? "Đủ điều kiện gửi yêu cầu" : "Chưa đủ điều kiện hoàn"
+            : OrderDisplay.Status(order.Order.Status, refund.Status);
+        lblEligibilityDetails.Text = refund?.Status switch
+        {
+            PosRefundStatus.Pending => $"Đã gửi lúc {refund.RequestedAt:HH:mm dd/MM}. Chờ quản lý duyệt.",
+            PosRefundStatus.Approved => order.SettlementBlock ?? $"Duyệt bởi {refund.Reviewer}. Thực chi trước {order.ShowtimeStartsAt:HH:mm dd/MM}.",
+            PosRefundStatus.Rejected => (refund.ReviewNote ?? "Quản lý đã từ chối.") +
+                (order.Quote.Allowed ? " Có thể gửi yêu cầu mới." : $" {order.Quote.Detail}"),
+            PosRefundStatus.Refunded => $"Đã thực chi lúc {refund.ProcessedAt:HH:mm dd/MM} · {refund.Processor}.",
+            _ => order.Quote.Detail
+        };
+        pnlEligibility.BackColor = approved || finished || refund is null && order.Quote.Allowed
+            ? Color.FromArgb(187, 247, 208) : Color.FromArgb(253, 230, 138);
+        lblEligibleIcon.Text = canSubmit || finished ? "✓" : "!";
+        lblItem1.Text = $"{order.Tickets.Count} vé";
+        lblItemStatus1.Text = order.Tickets.Any(ticket => ticket.Cancelled) ? "Đã hủy" :
+            order.Tickets.Any(ticket => ticket.CheckedIn) ? "Có vé đã qua cổng" : "Chưa qua cổng";
+        lblItemAmount1.Text = OrderDisplay.Money(order.Tickets.Sum(ticket => ticket.Paid));
+        lblItem2.Text = $"{order.Products.Sum(line => line.Quantity)} bắp nước";
+        lblItemStatus2.Text = order.Products.Count == 0 ? "—" : finished ? "Đã hoàn" :
+            order.Products.Any(product => product.Fulfilled) ? "Có món đã giao" : "Chưa giao";
+        lblItemAmount2.Text = OrderDisplay.Money(order.Products.Sum(product => product.Total));
+
+        decimal fee = creating ? order.Quote.Fee : refund?.Fee ?? order.Quote.Fee;
+        decimal amount = creating ? order.Quote.Amount : refund?.Amount ?? order.Quote.Amount;
+        lblRequestTitle.Text = $"Chi tiết hoàn · Phí {OrderDisplay.Money(fee)}";
+        lblExpectedRefundCaption.Text = finished ? "Đã hoàn" : "Khách nhận";
+        lblExpectedRefund.Text = OrderDisplay.Money(amount);
+        lblRefundMethod.Text = amount == 0 ? "Không có khoản thực chi" :
+            OrderDisplay.Payment(order.Order.Payment) + (order.IsDemo ? " (thử)" : "");
+
+        flowReasonCaption.Visible = pnlReasonField.Visible = creating;
+        cmbReason.SelectedIndex = -1;
+        lblNote.Visible = pnlNoteField.Visible = creating || refund is not null;
+        lblNote.Text = creating ? "Ghi chú (tùy chọn)" : bank ? "Mã giao dịch hoàn tiền" : "Thông tin yêu cầu";
+        txtNote.MaxLength = bank ? 100 : 400;
+        txtNote.ReadOnly = !creating && !bank;
+        txtNote.Text = creating || bank || refund is null ? string.Empty
+            : string.Join(Environment.NewLine, new[] { refund.Reason, refund.Note, refund.BankReference }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        txtNote.PlaceholderText = bank ? "Nhập mã giao dịch đã hoàn cho khách" : "Thông tin bổ sung";
+        btnSubmit.Text = approved ? "Xác nhận đã hoàn" : "Gửi yêu cầu hủy";
+        btnSubmit.Visible = creating || approved;
+        SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
     }
+
+    internal void SetBusy(bool busy)
+    {
+        btnSubmit.Enabled = !busy && canSubmit;
+        cmbReason.Enabled = !busy;
+        txtNote.Enabled = !busy;
+        refresh.Enabled = btnBack.Enabled = !busy;
+    }
+
+    private void Submit()
+    {
+        if (detail is not { } order || !canSubmit)
+            return;
+        if (order.Refund is { Status: PosRefundStatus.Approved } approved)
+        {
+            bool bank = IsBankPayout(order);
+            string? reference = bank ? txtNote.Text.Trim() : null;
+            if (bank && string.IsNullOrEmpty(reference))
+            {
+                txtNote.Focus();
+                MessageBox.Show(this, "Nhập mã giao dịch hoàn tiền.", "Hoàn tiền");
+                return;
+            }
+            string question = approved.Amount == 0 ? "Xác nhận hủy vé? Hóa đơn này không có khoản thực chi."
+                : order.IsDemo ? $"Xác nhận hoàn thử {OrderDisplay.Money(approved.Amount)} và hủy vé?"
+                : $"Bạn đã hoàn {OrderDisplay.Money(approved.Amount)} cho khách bằng {OrderDisplay.Payment(approved.Payment)}?";
+            if (Confirm(question))
+                PayoutSubmitted?.Invoke(order.Order.Id, new(approved.Id, reference));
+            return;
+        }
+
+        if (cmbReason.SelectedItem is not string reason || reason == "Khác" && string.IsNullOrWhiteSpace(txtNote.Text))
+        {
+            MessageBox.Show(this, "Chọn lý do hủy vé. Với lý do Khác, hãy ghi rõ trong phần ghi chú.", "Hủy vé");
+            return;
+        }
+        if (Confirm("Gửi yêu cầu hoàn toàn bộ hóa đơn cho quản lý duyệt?"))
+            RequestSubmitted?.Invoke(order.Order.Id, new(reason, txtNote.Text));
+    }
+
+    private bool Confirm(string question) => MessageBox.Show(this, question, "Hủy vé và hoàn tiền",
+        MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+    private static bool IsBankPayout(PosOrderDetail order) => order.CanSettle &&
+        order.Refund is { Amount: > 0, Payment: "VietQR" or "VNPAY" };
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -39,5 +156,9 @@ public partial class RefundRequestView : UserControl
         pnlViewport.AutoScrollMinSize = minimumSize;
     }
 
-    private void BtnBack_Click(object? sender, EventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
+    private void BtnBack_Click(object? sender, EventArgs e)
+    {
+        if (detail is { } order)
+            BackRequested?.Invoke(order.Order.Id);
+    }
 }

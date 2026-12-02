@@ -12,6 +12,7 @@ internal static class TicketScanStatusText
         PosTicketScanStatus.WrongShowtime => "Vé sai suất chiếu",
         PosTicketScanStatus.AlreadyUsed => "Vé đã sử dụng",
         PosTicketScanStatus.Cancelled => "Vé đã bị hủy",
+        PosTicketScanStatus.RefundHeld => "Vé đang chờ hoàn tiền",
         PosTicketScanStatus.NotInWindow => "Ngoài giờ soát vé",
         _ => status
     };

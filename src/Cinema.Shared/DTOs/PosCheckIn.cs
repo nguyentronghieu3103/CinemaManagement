@@ -20,6 +20,7 @@ public static class PosTicketScanStatus
     public const string WrongShowtime = "WrongShowtime";
     public const string AlreadyUsed = "AlreadyUsed";
     public const string Cancelled = "Cancelled";
+    public const string RefundHeld = "RefundHeld";
     public const string NotInWindow = "NotInWindow";
 }
 

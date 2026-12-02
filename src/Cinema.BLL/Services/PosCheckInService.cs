@@ -37,8 +37,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
             ? await tickets.SingleOrDefaultAsync(ticket => ticket.QrToken == token, ct) : null;
         ticket ??= await tickets.SingleOrDefaultAsync(ticket => ticket.TicketCode == code, ct);
 
-        return await SaveScanAsync(session, employeeId, ticket, code,
-            Evaluate(session, ticket, DateTime.UtcNow), ct);
+        return await SaveScanAsync(session, employeeId, ticket, code, await EvaluateAsync(session, ticket, ct), ct);
     }
 
     public async Task<PosTicketScanResult?> ConfirmAsync(int showtimeId, int employeeId, long verificationId,
@@ -59,7 +58,12 @@ public sealed class PosCheckInService(CinemaDbContext db)
             return ToResult(verification, session, ticket);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var evaluation = Evaluate(session, ticket, DateTime.UtcNow);
+        if (ticket is not null)
+        {
+            await PosOrderService.LockRefundAsync(db, ticket.OrderId, ct);
+            ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(item => item.TicketId == ticketId, ct);
+        }
+        var evaluation = await EvaluateAsync(session, ticket, ct);
         if (evaluation.Status == Valid)
         {
             int updated = await db.Tickets.Where(ticket => ticket.TicketId == ticketId &&
@@ -79,7 +83,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
             {
                 ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
                 session = await FindSessionAsync(showtimeId, ct) ?? session;
-                evaluation = Evaluate(session, ticket, DateTime.UtcNow);
+                evaluation = await EvaluateAsync(session, ticket, ct);
                 if (evaluation.Status == Valid)
                     throw new DbUpdateConcurrencyException("Check-in conditions changed during confirmation.");
             }
@@ -159,7 +163,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
         new(log.ResultCode, log.Note ?? string.Empty, ticket?.SeatCodeAtSale,
             log.ResultCode == Valid ? log.TicketScanLogId : null, session.ToDto());
 
-    private static (string Status, string Detail) Evaluate(SessionData session, Ticket? ticket, DateTime now)
+    private async Task<(string Status, string Detail)> EvaluateAsync(SessionData session, Ticket? ticket, CancellationToken ct)
     {
         if (ticket is null)
             return (NotFound, "Không tìm thấy vé. Kiểm tra lại mã vé hoặc quét lại mã QR.");
@@ -169,6 +173,10 @@ public sealed class PosCheckInService(CinemaDbContext db)
             return (Cancelled, "Vé đã bị hủy.");
         if (ticket.CheckedInAtUtc is DateTime checkedInAt)
             return (AlreadyUsed, $"Vé đã qua cổng lúc {LocalTime(checkedInAt):HH:mm dd/MM}.");
+        DateTime now = DateTime.UtcNow;
+        if (now < session.StartsAtUtc && await db.RefundRequests.AnyAsync(request =>
+            request.OrderId == ticket.OrderId && request.Status == PosRefundStatus.Approved, ct))
+            return (RefundHeld, "Quản lý đã duyệt hoàn tiền. Vé đang tạm khóa để chờ thực chi.");
         if (!session.IsAvailable)
             return (NotInWindow, "Suất chiếu hiện không nhận khách.");
         if (PosCheckInGate.IsOpen(LocalTime(now), LocalTime(session.StartsAtUtc), LocalTime(session.EndsAtUtc)))
