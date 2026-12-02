@@ -34,7 +34,7 @@ internal static class SalePrintPreview
             $"Thời gian: {sale.PaidAt:dd/MM/yyyy HH:mm}",
             $"Nhân viên: {sale.OperatorName}",
             "",
-            .. sale.Order.Lines.Select(line =>
+            .. sale.ReceiptLines.Select(line =>
                 $"{line.Description} × {line.Quantity}     {AuditoriumSeat.FormatPrice(line.Amount)}"),
             "",
             $"Tổng thanh toán: {AuditoriumSeat.FormatPrice(sale.Total)}",

@@ -10,6 +10,30 @@ internal sealed class InternalPosApiClient(HttpClient http)
 {
     private const string ShowtimesPath = "api/internal/pos/showtimes";
     private const string CheckInPath = "api/internal/pos/check-in/sessions";
+    private const string MembersPath = "api/internal/pos/members";
+
+    internal async Task<PosMemberPage> GetMembersAsync(string search, string? tier, bool? active, int page, int size,
+        CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosMemberPage>(
+            $"{MembersPath}?search={Uri.EscapeDataString(search)}&tier={tier}&active={active}&page={page}&size={size}", ct)
+        ?? throw new JsonException("Missing member list.");
+
+    internal async Task<PosMemberActivityPage> GetMemberActivityAsync(int id, bool purchases, int page, CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosMemberActivityPage>(
+            $"{MembersPath}/{id}/activity?purchases={purchases}&page={page}", ct)
+        ?? throw new JsonException("Missing member activity.");
+
+    internal async Task<PosMemberProfile> RegisterMemberAsync(PosMemberRegistration input, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(MembersPath, input, ct);
+        return await ReadPaymentAsync<PosMemberProfile>(response, ct);
+    }
+
+    internal async Task<PosMemberProfile> EditMemberAsync(int id, PosMemberEdit input, CancellationToken ct)
+    {
+        using var response = await http.PutAsJsonAsync($"{MembersPath}/{id}", input, ct);
+        return await ReadPaymentAsync<PosMemberProfile>(response, ct);
+    }
 
     internal async Task<PosCheckInSession[]> GetCheckInSessionsAsync(CancellationToken ct) =>
         await http.GetFromJsonAsync<PosCheckInSession[]>(CheckInPath, ct)
