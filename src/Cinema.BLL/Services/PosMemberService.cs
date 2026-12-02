@@ -133,7 +133,7 @@ public sealed class PosMemberService(CinemaDbContext db)
 
     private static PosMemberProfile ToProfile(Member member) => new(member.MemberId, member.MemberCode,
         member.FullName, member.Phone, member.Email, member.BirthDate, member.GenderCode, member.TierCode,
-        member.TierPoints, member.SpendablePoints, member.IsActive, Local(member.JoinedAtUtc));
+        Math.Max(0, member.TierPoints), Math.Max(0, member.SpendablePoints), member.IsActive, Local(member.JoinedAtUtc));
 }
 
 public sealed class PosMemberException(string code, string message) : Exception(message)

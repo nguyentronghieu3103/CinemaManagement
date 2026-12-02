@@ -39,10 +39,7 @@ public partial class MainForm : Form
         shiftManagementView.CloseShiftRequested += (_, _) => ShowShiftHandover();
         shiftHandoverView.BackRequested += (_, _) => ShowShiftOverview();
         WireMemberEvents();
-        orderListView.DetailsRequested += ShowOrderDetails;
-        orderDetailsView.BackRequested += (_, _) => ShowOrderList();
-        orderDetailsView.RefundRequested += ShowRefundRequest;
-        refundRequestView.BackRequested += (_, _) => ReturnToOrderDetails();
+        WireOrderEvents();
         WireCheckInEvents();
     }
 
@@ -66,6 +63,7 @@ public partial class MainForm : Form
         posLoad?.Cancel();
         memberLoad?.Cancel();
         checkInRequest?.Cancel();
+        orderLoad?.Cancel();
         base.OnFormClosed(e);
     }
 
@@ -524,49 +522,6 @@ public partial class MainForm : Form
         SelectNavigationItem(navTicketSales);
         if (activeTicketSalesView == showtimeSelectionView)
             await LoadShowtimesAsync();
-    }
-
-    private void HideOrderViews()
-    {
-        refundRequestView.Hide();
-        orderDetailsView.Hide();
-        orderListView.Hide();
-    }
-
-    private void NavInvoices_Click(object? sender, EventArgs e) => ShowOrderList();
-
-    private void ShowOrderList()
-    {
-        activeTicketSalesView.Hide();
-        HideCheckInViews();
-        shiftHandoverView.Hide();
-        shiftManagementView.Hide();
-        HideMemberViews();
-        refundRequestView.Hide();
-        orderDetailsView.Hide();
-        orderListView.Show();
-        lblOperator.Text = operatorDisplayName ?? PreviewOperator;
-        SelectNavigationItem(navInvoices);
-    }
-
-    private void ShowOrderDetails(OrderListEntry order)
-    {
-        orderDetailsView.ShowFor(order);
-        orderListView.Hide();
-        orderDetailsView.Show();
-    }
-
-    private void ShowRefundRequest(OrderListEntry order)
-    {
-        refundRequestView.ShowFor(order.Code, order.Amount, order.Payment);
-        orderDetailsView.Hide();
-        refundRequestView.Show();
-    }
-
-    private void ReturnToOrderDetails()
-    {
-        refundRequestView.Hide();
-        orderDetailsView.Show();
     }
 
     private void NavShifts_Click(object? sender, EventArgs e) => ShowShiftOverview();

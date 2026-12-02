@@ -1,38 +1,198 @@
-using System;
-using System.Windows.Forms;
+using System.Text.Json;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
+using Cinema.WinForms.Features.Orders;
 
-namespace Cinema.WinForms.Features.Refunds
+namespace Cinema.WinForms.Features.Refunds;
+
+public partial class FrmApprovalQueue : Form
 {
-    public partial class FrmApprovalQueue : Form
+    private readonly Button previous = UiTheme.SecondaryButton("‹ Trước");
+    private readonly Button next = UiTheme.SecondaryButton("Sau ›");
+    private readonly Button refresh = UiTheme.SecondaryButton("Tải lại");
+    private readonly InternalPosApiClient? api;
+    private readonly int userId;
+    private CancellationTokenSource? request;
+    private bool busy;
+    private int page = 1;
+    private int pageCount = 1;
+
+    public FrmApprovalQueue()
     {
-        public FrmApprovalQueue()
+        InitializeComponent();
+        UiTheme.StyleGrid(gridQueue);
+        Text = lblTitle.Text = "Duyệt yêu cầu hủy vé";
+        colTicket.HeaderText = "Hóa đơn";
+        colTicket.FillWeight = 24;
+        colMovie.HeaderText = "Người gửi";
+        colMovie.FillWeight = 18;
+        colSeat.HeaderText = "Trạng thái";
+        colSeat.FillWeight = 18;
+        btnApprove.Text = "Duyệt hoàn tiền";
+        btnReject.Text = "Từ chối";
+        previous.SetBounds(24, 462, 80, 36);
+        next.SetBounds(110, 462, 80, 36);
+        refresh.SetBounds(196, 462, 100, 36);
+        Controls.AddRange([previous, next, refresh]);
+        previous.Click += async (_, _) => await LoadAsync(page - 1);
+        next.Click += async (_, _) => await LoadAsync(page + 1);
+        refresh.Click += async (_, _) => await LoadAsync(page);
+        gridQueue.SelectionChanged += (_, _) => UpdateButtons();
+        btnApprove.Click += async (_, _) => await ReviewAsync(true);
+        btnReject.Click += async (_, _) => await ReviewAsync(false);
+        btnClose.Click += (_, _) => Close();
+        UpdateButtons();
+    }
+
+    internal FrmApprovalQueue(InternalPosApiClient api, int userId) : this()
+    {
+        this.api = api;
+        this.userId = userId;
+    }
+
+    protected override async void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        await LoadAsync(1);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        request?.Cancel();
+        base.OnFormClosed(e);
+    }
+
+    private PosRefundSummary? Selected => gridQueue.CurrentRow?.Tag as PosRefundSummary;
+
+    private void UpdateButtons()
+    {
+        var selected = Selected;
+        bool independentReviewer = selected is not null && selected.RequestedBy != userId;
+        btnApprove.Enabled = !busy && independentReviewer && selected?.Status == PosRefundStatus.Pending;
+        btnReject.Enabled = !busy && independentReviewer;
+        previous.Enabled = !busy && page > 1;
+        next.Enabled = !busy && page < pageCount;
+        refresh.Enabled = !busy && api is not null;
+    }
+
+    private Task LoadAsync(int requestedPage) => RunAsync(ct => FetchAsync(requestedPage, ct));
+
+    private async Task FetchAsync(int requestedPage, CancellationToken ct)
+    {
+        var result = await api!.GetRefundQueueAsync(requestedPage, ct);
+        if (ct.IsCancellationRequested)
+            return;
+        page = result.Page;
+        pageCount = result.PageCount;
+        gridQueue.Rows.Clear();
+        foreach (var refund in result.Requests)
         {
-            InitializeComponent();
-            SetupRuntime();
+            int index = gridQueue.Rows.Add(refund.OrderCode, refund.Requester, OrderDisplay.Status("Paid", refund.Status),
+                OrderDisplay.Money(refund.Amount), refund.Reason);
+            gridQueue.Rows[index].Tag = refund;
         }
+        lblSubtitle.Text = result.Total == 0 ? "Hiện chưa có yêu cầu chờ duyệt hoặc thực chi."
+            : $"{result.Total} yêu cầu đang xử lý · Trang {page}/{pageCount}";
+    }
 
-        private void SetupRuntime()
+    private Task ReviewAsync(bool approve)
+    {
+        if (Selected is not { } selected)
+            return Task.CompletedTask;
+        return RunAsync(async ct =>
         {
-            UiTheme.StyleGrid(gridQueue);
+            var order = await api!.GetOrderAsync(selected.OrderId, ct);
+            if (ct.IsCancellationRequested)
+                return;
+            if (order.Refund is not { } refund || refund.Id != selected.Id || refund.Status != selected.Status)
+            {
+                await FetchAsync(page, ct);
+                return;
+            }
 
-            gridQueue.Rows.Add("VE-10234", "Anh Trai V\u01B0\u1EE3t Ng\u00E0n S\u00F3ng Gi\u00F3", "A5, A6", "180.000 \u0111", "Kh\u00E1ch b\u1EADn vi\u1EC7c \u0111\u1ED9t xu\u1EA5t");
-            gridQueue.Rows.Add("VE-10251", "Mai 2", "C3", "95.000 \u0111", "\u0110\u1EB7t nh\u1EA7m su\u1EA5t chi\u1EBFu");
-            gridQueue.Rows.Add("VE-10277", "T\u1EA5m C\u00E1m", "F1, F2", "320.000 \u0111", "S\u1EF1 c\u1ED1 k\u1EF9 thu\u1EADt ph\u00F2ng chi\u1EBFu");
+            using var dialog = new Form
+            {
+                Text = approve ? "Duyệt yêu cầu hoàn tiền" : "Từ chối yêu cầu hoàn tiền",
+                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(610, 358),
+                FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false
+            };
+            using var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(15), RowCount = 3 };
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            using var details = new TextBox
+            {
+                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                Text = string.Join(Environment.NewLine, [
+                    $"Hóa đơn {refund.OrderCode}", $"{order.Order.Movie} · {order.Auditorium} · {order.ShowtimeStartsAt:dd/MM/yyyy HH:mm}",
+                    $"Ghế {string.Join(", ", order.Tickets.Select(ticket => ticket.Seat))}",
+                    $"Người gửi {refund.Requester} · {refund.RequestedAt:dd/MM/yyyy HH:mm}",
+                    $"Lý do {refund.Reason}", refund.Note ?? string.Empty,
+                    $"Đã trả {OrderDisplay.Money(refund.Paid)} · Phí {OrderDisplay.Money(refund.Fee)} · Hoàn {OrderDisplay.Money(refund.Amount)}",
+                    approve ? order.Quote.Detail : string.Empty
+                ])
+            };
+            using var note = new TextBox
+            {
+                Dock = DockStyle.Fill, Multiline = true, MaxLength = 400,
+                PlaceholderText = approve ? "Ghi chú duyệt (tùy chọn)" : "Nhập lý do từ chối"
+            };
+            using var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            using var confirm = UiTheme.PrimaryButton(approve ? "Duyệt" : "Từ chối");
+            confirm.Enabled = !approve || order.Quote.Allowed;
+            confirm.Click += (_, _) =>
+            {
+                if (!approve && string.IsNullOrWhiteSpace(note.Text))
+                {
+                    MessageBox.Show(dialog, "Nhập lý do từ chối yêu cầu.", dialog.Text);
+                    return;
+                }
+                dialog.DialogResult = DialogResult.OK;
+            };
+            using var cancel = UiTheme.SecondaryButton("Quay lại");
+            cancel.DialogResult = DialogResult.Cancel;
+            buttons.Controls.AddRange([confirm, cancel]);
+            layout.Controls.Add(details, 0, 0);
+            layout.Controls.Add(note, 0, 1);
+            layout.Controls.Add(buttons, 0, 2);
+            dialog.Controls.Add(layout);
+            dialog.CancelButton = cancel;
 
-            btnApprove.Click += (_, __) => HandleAction(true);
-            btnReject.Click += (_, __) => HandleAction(false);
-            btnClose.Click += (_, __) => Close();
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+            await api.ReviewRefundAsync(refund.Id, new(approve, note.Text), ct);
+            await FetchAsync(page, ct);
+        });
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (api is null || busy)
+            return;
+        using var operation = new CancellationTokenSource();
+        request = operation;
+        busy = true;
+        UpdateButtons();
+        try
+        {
+            await work(operation.Token);
         }
-
-        private void HandleAction(bool approve)
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
         {
-            if (gridQueue.CurrentRow == null) return;
-            string ticket = gridQueue.CurrentRow.Cells[0].Value?.ToString() ?? "";
-            string msg = approve
-                ? $"\u0110\u00E3 ch\u1EA5p thu\u1EADn ho\u00E0n ti\u1EC1n cho {ticket} (mock)."
-                : $"\u0110\u00E3 t\u1EEB ch\u1ED1i y\u00EAu c\u1EA7u h\u1EE7y v\u00E9 {ticket} (mock).";
-            MessageBox.Show(msg, "Th\u00F4ng b\u00E1o", MessageBoxButtons.OK, approve ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException or OperationCanceledException)
+        {
+            if (!operation.IsCancellationRequested)
+                MessageBox.Show(this, ex is PosPaymentApiException ? ex.Message : "Không tải được yêu cầu từ máy chủ.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            request = null;
+            busy = false;
+            if (!IsDisposed)
+                UpdateButtons();
         }
     }
 }
