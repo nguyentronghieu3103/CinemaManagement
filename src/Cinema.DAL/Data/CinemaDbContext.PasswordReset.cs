@@ -11,6 +11,14 @@ public partial class CinemaDbContext
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Ticket>(entity =>
+        {
+            entity.Property(ticket => ticket.PosPointDiscount).HasPrecision(19, 0);
+            entity.Property(ticket => ticket.RewardDiscount).HasComputedColumnSql(
+                "CONVERT(decimal(19,0), CASE WHEN MemberRewardId IS NULL THEN PosPointDiscount ELSE FacePrice END)");
+            entity.Property(ticket => ticket.PaidAmount).HasComputedColumnSql(
+                "CONVERT(decimal(19,0), CASE WHEN MemberRewardId IS NULL THEN FacePrice - PosPointDiscount ELSE 0 END)");
+        });
         modelBuilder.Entity<PosDemoPayment>(entity =>
         {
             entity.HasKey(payment => payment.OrderId);

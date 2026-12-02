@@ -1,3 +1,5 @@
+using Cinema.Shared.DTOs;
+
 namespace Cinema.WinForms.Features.Members;
 
 public partial class MemberEditView : UserControl
@@ -5,20 +7,28 @@ public partial class MemberEditView : UserControl
     public MemberEditView()
     {
         InitializeComponent();
+        btnSave.Click += (_, _) => SaveRequested?.Invoke(new PosMemberEdit(txtFullName.Text));
     }
 
     internal event EventHandler? CancelRequested;
+    internal event Action<PosMemberEdit>? SaveRequested;
 
-    internal void ShowFor(MemberListEntry member)
+    internal void SetSaving(bool saving)
+    {
+        btnSave.Enabled = !saving;
+        btnSave.Text = saving ? "Đang lưu…" : "Lưu thay đổi";
+    }
+
+    internal void ShowFor(PosMemberProfile member)
     {
         lblMemberCode.Text = member.Code;
         txtFullName.Text = member.FullName;
         lblPhoneValue.Text = member.Phone;
         lblEmailValue.Text = member.Email ?? "—";
-        lblBirthDateValue.Text = member.BirthDate;
+        lblBirthDateValue.Text = member.BirthDate?.ToString("dd/MM/yyyy") ?? "—";
         lblTierValue.Text = member.Tier;
         lblTierValue.ForeColor = member.Tier == "Gold" ? Color.FromArgb(146, 64, 14) : ForeColor;
-        lblPointsValue.Text = $"{member.Points} điểm";
+        lblPointsValue.Text = $"{member.SpendablePoints:N0} điểm";
         pnlViewport.AutoScrollPosition = Point.Empty;
     }
 

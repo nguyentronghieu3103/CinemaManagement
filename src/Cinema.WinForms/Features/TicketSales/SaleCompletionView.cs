@@ -55,7 +55,7 @@ public partial class SaleCompletionView : UserControl
         layoutReceiptPaper.Visible = true;
         lblNoReceipt.Visible = false;
         pnlReceiptScroll.AutoScrollPosition = Point.Empty;
-        RenderReceiptLines(completedSale.Order.Lines);
+        RenderReceiptLines(completedSale.ReceiptLines);
         RenderTicketPage();
     }
 
@@ -253,9 +253,10 @@ internal sealed class CompletedSale
         OperatorName = string.IsNullOrWhiteSpace(operatorName) ? "—" : operatorName;
         PaidAt = sale.PaidAtUtc.ToLocalTime();
         InvoiceCode = sale.OrderCode;
+        ReceiptLines = order.LinesWithPointDiscount(sale.Tickets.Sum(ticket => ticket.Discount));
         var seats = order.Selection.Seats.ToDictionary(seat => seat.Id);
         Tickets = sale.Tickets.Select(ticket => new IssuedTicket(ticket.Code, ticket.QrToken,
-                seats[ticket.SeatId] with { Price = ticket.FacePrice }))
+                seats[ticket.SeatId] with { Price = ticket.FacePrice - ticket.Discount }))
             .OrderBy(ticket => ticket.Seat.Row)
             .ThenBy(ticket => ticket.Seat.Column)
             .ToArray();
@@ -265,6 +266,7 @@ internal sealed class CompletedSale
     internal PaymentMethod Method { get; }
     internal decimal? CashTendered { get; }
     internal decimal Total { get; }
+    internal IReadOnlyList<PaymentOrderLine> ReceiptLines { get; }
     internal decimal? CashChange => CashTendered - Total;
     internal string? BankReference { get; }
     internal string OperatorName { get; }
