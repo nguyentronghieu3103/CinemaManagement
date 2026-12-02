@@ -26,162 +26,181 @@ namespace Cinema.WinForms.Features.Refunds
 
         private void InitializeComponent()
         {
-            this.lblTitle = new System.Windows.Forms.Label();
-            this.lblSubtitle = new System.Windows.Forms.Label();
-            this.card = new System.Windows.Forms.Panel();
-            this.gridQueue = new System.Windows.Forms.DataGridView();
-            this.colTicket = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colMovie = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colSeat = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colRefund = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colReason = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.btnApprove = new System.Windows.Forms.Button();
-            this.btnReject = new System.Windows.Forms.Button();
-            this.btnClose = new System.Windows.Forms.Button();
-            this.card.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.gridQueue)).BeginInit();
-            this.SuspendLayout();
-            // 
-            // FrmApprovalQueue
-            // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = UiTheme.MainBg;
-            this.ClientSize = new System.Drawing.Size(980, 520);
-            this.Controls.Add(this.btnClose);
-            this.Controls.Add(this.btnReject);
-            this.Controls.Add(this.btnApprove);
-            this.Controls.Add(this.card);
-            this.Controls.Add(this.lblSubtitle);
-            this.Controls.Add(this.lblTitle);
-            this.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
-            this.MaximizeBox = false;
-            this.MinimizeBox = false;
-            this.Name = "FrmApprovalQueue";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "Danh s\u00E1ch duy\u1EC7t h\u1EE7y v\u00E9";
+            lblTitle = new Label();
+            lblSubtitle = new Label();
+            card = new Panel();
+            gridQueue = new DataGridView();
+            colTicket = new DataGridViewTextBoxColumn();
+            colMovie = new DataGridViewTextBoxColumn();
+            colSeat = new DataGridViewTextBoxColumn();
+            colRefund = new DataGridViewTextBoxColumn();
+            colReason = new DataGridViewTextBoxColumn();
+            btnApprove = new Button();
+            btnReject = new Button();
+            btnClose = new Button();
+            card.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)gridQueue).BeginInit();
+            SuspendLayout();
             // 
             // lblTitle
             // 
-            this.lblTitle.AutoSize = true;
-            this.lblTitle.Font = new System.Drawing.Font("Segoe UI", 16F, System.Drawing.FontStyle.Bold);
-            this.lblTitle.ForeColor = UiTheme.TextMain;
-            this.lblTitle.Location = new System.Drawing.Point(24, 18);
-            this.lblTitle.Name = "lblTitle";
-            this.lblTitle.Text = "H\u00E0ng \u0111\u1EE3i duy\u1EC7t h\u1EE7y v\u00E9 kh\u1EA9n c\u1EA5p";
+            lblTitle.AutoSize = true;
+            lblTitle.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
+            lblTitle.ForeColor = Color.FromArgb(15, 23, 42);
+            lblTitle.Location = new Point(24, 18);
+            lblTitle.Name = "lblTitle";
+            lblTitle.Size = new Size(428, 37);
+            lblTitle.TabIndex = 7;
+            lblTitle.Text = "Hàng đợi duyệt hủy vé khẩn cấp";
             // 
             // lblSubtitle
             // 
-            this.lblSubtitle.AutoSize = true;
-            this.lblSubtitle.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this.lblSubtitle.ForeColor = UiTheme.TextMuted;
-            this.lblSubtitle.Location = new System.Drawing.Point(26, 50);
-            this.lblSubtitle.Name = "lblSubtitle";
-            this.lblSubtitle.Text = "Ki\u1EC3m tra l\u00FD do h\u1EE7y v\u00E0 x\u1eed l\u00FD ho\u00E0n ti\u1EC1n cho kh\u00E1ch h\u00E0ng.";
+            lblSubtitle.AutoSize = true;
+            lblSubtitle.Font = new Font("Segoe UI", 9F);
+            lblSubtitle.ForeColor = Color.FromArgb(100, 116, 139);
+            lblSubtitle.Location = new Point(24, 61);
+            lblSubtitle.Name = "lblSubtitle";
+            lblSubtitle.Size = new Size(359, 20);
+            lblSubtitle.TabIndex = 6;
+            lblSubtitle.Text = "Kiểm tra lý do hủy và xử lý hoàn tiền cho khách hàng.";
             // 
             // card
             // 
-            this.card.BackColor = UiTheme.CardBg;
-            this.card.Paint += UiTheme.DrawCardBorder;
-            this.card.Controls.Add(this.gridQueue);
-            this.card.Location = new System.Drawing.Point(24, 84);
-            this.card.Name = "card";
-            this.card.Size = new System.Drawing.Size(932, 360);
-            this.card.TabIndex = 2;
+            card.BackColor = Color.White;
+            card.Controls.Add(gridQueue);
+            card.Location = new Point(24, 84);
+            card.Name = "card";
+            card.Size = new Size(932, 360);
+            card.TabIndex = 2;
             // 
             // gridQueue
             // 
-            this.gridQueue.AllowUserToAddRows = false;
-            this.gridQueue.AllowUserToResizeRows = false;
-            this.gridQueue.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
-            this.gridQueue.BackgroundColor = UiTheme.CardBg;
-            this.gridQueue.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this.gridQueue.ColumnHeadersHeight = 40;
-            this.gridQueue.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
-                this.colTicket, this.colMovie, this.colSeat, this.colRefund, this.colReason
-            });
-            this.gridQueue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.gridQueue.EnableHeadersVisualStyles = false;
-            this.gridQueue.GridColor = UiTheme.Border;
-            this.gridQueue.Location = new System.Drawing.Point(0, 0);
-            this.gridQueue.MultiSelect = false;
-            this.gridQueue.Name = "gridQueue";
-            this.gridQueue.ReadOnly = true;
-            this.gridQueue.RowHeadersVisible = false;
-            this.gridQueue.RowTemplate.Height = 36;
-            this.gridQueue.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            this.gridQueue.TabIndex = 0;
+            gridQueue.AllowUserToAddRows = false;
+            gridQueue.AllowUserToResizeRows = false;
+            gridQueue.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            gridQueue.BackgroundColor = Color.White;
+            gridQueue.BorderStyle = BorderStyle.None;
+            gridQueue.ColumnHeadersHeight = 40;
+            gridQueue.Columns.AddRange(new DataGridViewColumn[] { colTicket, colMovie, colSeat, colRefund, colReason });
+            gridQueue.Dock = DockStyle.Fill;
+            gridQueue.EnableHeadersVisualStyles = false;
+            gridQueue.GridColor = Color.FromArgb(226, 232, 240);
+            gridQueue.Location = new Point(0, 0);
+            gridQueue.MultiSelect = false;
+            gridQueue.Name = "gridQueue";
+            gridQueue.ReadOnly = true;
+            gridQueue.RowHeadersVisible = false;
+            gridQueue.RowHeadersWidth = 51;
+            gridQueue.RowTemplate.Height = 36;
+            gridQueue.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            gridQueue.Size = new Size(932, 360);
+            gridQueue.TabIndex = 0;
             // 
-            // columns
+            // colTicket
             // 
-            this.colTicket.HeaderText = "M\u00E3 v\u00E9";
-            this.colTicket.Name = "colTicket";
-            this.colTicket.ReadOnly = true;
-            this.colTicket.FillWeight = 14F;
-            this.colMovie.HeaderText = "T\u00EAn phim";
-            this.colMovie.Name = "colMovie";
-            this.colMovie.ReadOnly = true;
-            this.colMovie.FillWeight = 28F;
-            this.colSeat.HeaderText = "Gh\u1EBF";
-            this.colSeat.Name = "colSeat";
-            this.colSeat.ReadOnly = true;
-            this.colSeat.FillWeight = 10F;
-            this.colRefund.HeaderText = "S\u1ED1 ti\u1EC1n ho\u00E0n";
-            this.colRefund.Name = "colRefund";
-            this.colRefund.ReadOnly = true;
-            this.colRefund.FillWeight = 16F;
-            this.colReason.HeaderText = "L\u00FD do h\u1EE7y";
-            this.colReason.Name = "colReason";
-            this.colReason.ReadOnly = true;
-            this.colReason.FillWeight = 32F;
+            colTicket.FillWeight = 14F;
+            colTicket.HeaderText = "Mã vé";
+            colTicket.MinimumWidth = 6;
+            colTicket.Name = "colTicket";
+            colTicket.ReadOnly = true;
+            // 
+            // colMovie
+            // 
+            colMovie.FillWeight = 28F;
+            colMovie.HeaderText = "Tên phim";
+            colMovie.MinimumWidth = 6;
+            colMovie.Name = "colMovie";
+            colMovie.ReadOnly = true;
+            // 
+            // colSeat
+            // 
+            colSeat.FillWeight = 10F;
+            colSeat.HeaderText = "Ghế";
+            colSeat.MinimumWidth = 6;
+            colSeat.Name = "colSeat";
+            colSeat.ReadOnly = true;
+            // 
+            // colRefund
+            // 
+            colRefund.FillWeight = 16F;
+            colRefund.HeaderText = "Số tiền hoàn";
+            colRefund.MinimumWidth = 6;
+            colRefund.Name = "colRefund";
+            colRefund.ReadOnly = true;
+            // 
+            // colReason
+            // 
+            colReason.FillWeight = 32F;
+            colReason.HeaderText = "Lý do hủy";
+            colReason.MinimumWidth = 6;
+            colReason.Name = "colReason";
+            colReason.ReadOnly = true;
             // 
             // btnApprove
             // 
-            this.btnApprove.BackColor = UiTheme.Primary;
-            this.btnApprove.FlatAppearance.BorderSize = 0;
-            this.btnApprove.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnApprove.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this.btnApprove.ForeColor = UiTheme.CardBg;
-            this.btnApprove.Location = new System.Drawing.Point(534, 462);
-            this.btnApprove.Name = "btnApprove";
-            this.btnApprove.Size = new System.Drawing.Size(190, 36);
-            this.btnApprove.TabIndex = 3;
-            this.btnApprove.Text = "\u2714 Ch\u1EA5p Thu\u1EADn Ho\u00E0n Ti\u1EC1n";
-            this.btnApprove.UseVisualStyleBackColor = false;
+            btnApprove.BackColor = Color.FromArgb(37, 99, 235);
+            btnApprove.FlatAppearance.BorderSize = 0;
+            btnApprove.FlatStyle = FlatStyle.Flat;
+            btnApprove.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnApprove.ForeColor = Color.White;
+            btnApprove.Location = new Point(534, 462);
+            btnApprove.Name = "btnApprove";
+            btnApprove.Size = new Size(190, 36);
+            btnApprove.TabIndex = 3;
+            btnApprove.Text = "✔ Chấp Thuận Hoàn Tiền";
+            btnApprove.UseVisualStyleBackColor = false;
             // 
             // btnReject
             // 
-            this.btnReject.BackColor = UiTheme.CardBg;
-            this.btnReject.FlatAppearance.BorderColor = UiTheme.Danger;
-            this.btnReject.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnReject.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this.btnReject.ForeColor = UiTheme.Danger;
-            this.btnReject.Location = new System.Drawing.Point(732, 462);
-            this.btnReject.Name = "btnReject";
-            this.btnReject.Size = new System.Drawing.Size(120, 36);
-            this.btnReject.TabIndex = 4;
-            this.btnReject.Text = "\u2716 T\u1EEB Ch\u1ED1i";
-            this.btnReject.UseVisualStyleBackColor = false;
+            btnReject.BackColor = Color.White;
+            btnReject.FlatAppearance.BorderColor = Color.FromArgb(220, 38, 38);
+            btnReject.FlatStyle = FlatStyle.Flat;
+            btnReject.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnReject.ForeColor = Color.FromArgb(220, 38, 38);
+            btnReject.Location = new Point(732, 462);
+            btnReject.Name = "btnReject";
+            btnReject.Size = new Size(120, 36);
+            btnReject.TabIndex = 4;
+            btnReject.Text = "✖ Từ Chối";
+            btnReject.UseVisualStyleBackColor = false;
             // 
             // btnClose
             // 
-            this.btnClose.BackColor = UiTheme.CardBg;
-            this.btnClose.FlatAppearance.BorderColor = UiTheme.Border;
-            this.btnClose.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnClose.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this.btnClose.ForeColor = UiTheme.TextMuted;
-            this.btnClose.Location = new System.Drawing.Point(860, 462);
-            this.btnClose.Name = "btnClose";
-            this.btnClose.Size = new System.Drawing.Size(96, 36);
-            this.btnClose.TabIndex = 5;
-            this.btnClose.Text = "\u0110\u00F3ng";
-            this.btnClose.UseVisualStyleBackColor = false;
+            btnClose.BackColor = Color.White;
+            btnClose.FlatAppearance.BorderColor = Color.FromArgb(226, 232, 240);
+            btnClose.FlatStyle = FlatStyle.Flat;
+            btnClose.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            btnClose.ForeColor = Color.FromArgb(100, 116, 139);
+            btnClose.Location = new Point(860, 462);
+            btnClose.Name = "btnClose";
+            btnClose.Size = new Size(96, 36);
+            btnClose.TabIndex = 5;
+            btnClose.Text = "Đóng";
+            btnClose.UseVisualStyleBackColor = false;
             // 
-            this.card.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.gridQueue)).EndInit();
-            this.ResumeLayout(false);
-            this.PerformLayout();
+            // FrmApprovalQueue
+            // 
+            AutoScaleDimensions = new SizeF(9F, 21F);
+            AutoScaleMode = AutoScaleMode.Font;
+            BackColor = Color.FromArgb(241, 245, 249);
+            ClientSize = new Size(980, 520);
+            Controls.Add(btnClose);
+            Controls.Add(btnReject);
+            Controls.Add(btnApprove);
+            Controls.Add(card);
+            Controls.Add(lblSubtitle);
+            Controls.Add(lblTitle);
+            Font = new Font("Segoe UI", 9.5F);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            Name = "FrmApprovalQueue";
+            StartPosition = FormStartPosition.CenterParent;
+            Text = "Danh sách duyệt hủy vé";
+            card.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)gridQueue).EndInit();
+            ResumeLayout(false);
+            PerformLayout();
         }
     }
 }
