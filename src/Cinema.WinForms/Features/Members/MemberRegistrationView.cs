@@ -1,3 +1,5 @@
+using Cinema.Shared.DTOs;
+
 namespace Cinema.WinForms.Features.Members;
 
 public partial class MemberRegistrationView : UserControl
@@ -7,9 +9,20 @@ public partial class MemberRegistrationView : UserControl
     public MemberRegistrationView()
     {
         InitializeComponent();
+        btnSave.Click += (_, _) => SaveRequested?.Invoke(new PosMemberRegistration(txtFullName.Text, txtPhone.Text,
+            txtEmail.Text, dtpBirthDate.Checked ? DateOnly.FromDateTime(dtpBirthDate.Value) : null,
+            cmbGender.SelectedIndex switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => null },
+            chkConsent.Checked));
     }
 
     internal event EventHandler? BackRequested;
+    internal event Action<PosMemberRegistration>? SaveRequested;
+
+    internal void SetSaving(bool saving)
+    {
+        btnSave.Enabled = !saving;
+        btnSave.Text = saving ? "Đang lưu…" : "Lưu thành viên";
+    }
 
     internal void ResetDraft()
     {

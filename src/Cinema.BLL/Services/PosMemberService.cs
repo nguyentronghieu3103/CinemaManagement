@@ -1,0 +1,142 @@
+using System.Net.Mail;
+using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.BLL.Services;
+
+public sealed class PosMemberService(CinemaDbContext db)
+{
+    public async Task<PosMemberPage> ListAsync(string? search, string? tier, bool? active, int page, int size,
+        CancellationToken ct)
+    {
+        var query = db.Members.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string key = search.Trim();
+            query = query.Where(member => member.Phone.Contains(key) || member.FullName.Contains(key) ||
+                member.MemberCode.Contains(key));
+        }
+        if (tier is "Silver" or "Gold" or "Diamond")
+            query = query.Where(member => member.TierCode == tier);
+        if (active is bool isActive)
+            query = query.Where(member => member.IsActive == isActive);
+
+        size = size is 8 or 16 or 24 ? size : 8;
+        int total = await query.CountAsync(ct);
+        (page, int pages) = PageBounds(page, total, size);
+        var members = await query.OrderByDescending(member => member.MemberId)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        return new(page, pages, total, members.Select(ToProfile).ToArray());
+    }
+
+    public async Task<PosMemberProfile?> GetAsync(int id, CancellationToken ct)
+    {
+        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(member => member.MemberId == id, ct);
+        return member is null ? null : ToProfile(member);
+    }
+
+    public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, CancellationToken ct)
+    {
+        string name = ValidateName(input.FullName);
+        string phone = (input.Phone ?? string.Empty).Replace(" ", "", StringComparison.Ordinal).Trim();
+        string? email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
+        if (phone.Length != 10 || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
+            throw new PosMemberException("invalid_member", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
+        if (email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address) ||
+                !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)))
+            throw new PosMemberException("invalid_member", "Email nhận vé không hợp lệ.");
+        if (input.BirthDate > DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).DateTime))
+            throw new PosMemberException("invalid_member", "Ngày sinh phải từ hôm nay trở về trước.");
+        if (input.Gender is not null and not ("Male" or "Female" or "Other"))
+            throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
+        if (!input.AcceptedTerms)
+            throw new PosMemberException("invalid_member", "Khách cần đồng ý điều khoản thành viên.");
+        if (await db.Members.AnyAsync(member => member.Phone == phone || (email != null && member.Email == email), ct))
+            throw new PosMemberException("duplicate_member", "Số điện thoại hoặc email đã có hồ sơ. Hãy tra cứu thành viên.");
+
+        var now = DateTime.UtcNow;
+        var member = new Member
+        {
+            MemberCode = $"MEM-{Guid.NewGuid():N}"[..16].ToUpperInvariant(),
+            FullName = name, Phone = phone, Email = email, BirthDate = input.BirthDate, GenderCode = input.Gender,
+            TermsVersion = "1", TermsAcceptedAtUtc = now, JoinedAtUtc = now, TierCode = "Silver", IsActive = true
+        };
+        db.Members.Add(member);
+        await db.SaveChangesAsync(ct);
+        return ToProfile(member);
+    }
+
+    public async Task<PosMemberProfile?> EditAsync(int id, PosMemberEdit input, CancellationToken ct)
+    {
+        string name = ValidateName(input.FullName);
+        var member = await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct);
+        if (member is null)
+            return null;
+        member.FullName = name;
+        await db.SaveChangesAsync(ct);
+        return ToProfile(member);
+    }
+
+    public async Task<PosMemberActivityPage> ActivityAsync(int id, bool purchases, int page, CancellationToken ct)
+    {
+        int size = purchases ? 3 : 4;
+        int total;
+        int pages;
+        PosMemberActivity[] entries;
+        if (purchases)
+        {
+            var orders = db.Orders.AsNoTracking().Where(order => order.MemberId == id &&
+                (order.Status == "Paid" || order.Status == "Refunded") && order.PaidAtUtc != null);
+            total = await orders.CountAsync(ct);
+            (page, pages) = PageBounds(page, total, size);
+            var list = await orders.OrderByDescending(order => order.PaidAtUtc).ThenByDescending(order => order.OrderId)
+                .Skip((page - 1) * size).Take(size)
+                .Select(order => new { order.PaidAtUtc, order.OrderCode, order.Status, order.TotalAmount }).ToListAsync(ct);
+            entries = list.Select(order => new PosMemberActivity(Local(order.PaidAtUtc!.Value), order.OrderCode,
+                order.Status, order.TotalAmount)).ToArray();
+        }
+        else
+        {
+            var ledger = db.PointTransactions.AsNoTracking().Where(item => item.MemberId == id);
+            total = await ledger.CountAsync(ct);
+            (page, pages) = PageBounds(page, total, size);
+            var list = await ledger.OrderByDescending(item => item.PointTransactionId)
+                .Skip((page - 1) * size).Take(size)
+                .Select(item => new
+                {
+                    item.CreatedAtUtc, item.Order.OrderCode, item.EntryType, item.Order.TotalAmount,
+                    item.TierPointsDelta, item.SpendablePointsDelta
+                }).ToListAsync(ct);
+            entries = list.Select(item => new PosMemberActivity(Local(item.CreatedAtUtc), item.OrderCode,
+                item.EntryType, item.TotalAmount, item.TierPointsDelta, item.SpendablePointsDelta)).ToArray();
+        }
+        return new(page, pages, total, entries);
+    }
+
+    private static (int Page, int Pages) PageBounds(int requested, int total, int size)
+    {
+        int pages = Math.Max(1, (int)Math.Ceiling((double)total / size));
+        return (Math.Clamp(requested, 1, pages), pages);
+    }
+
+    private static string ValidateName(string? value)
+    {
+        string name = value?.Trim() ?? string.Empty;
+        return name.Length is >= 1 and <= 120 ? name :
+            throw new PosMemberException("invalid_member", "Nhập họ tên từ 1 đến 120 ký tự.");
+    }
+
+    private static DateTimeOffset Local(DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset);
+
+    private static PosMemberProfile ToProfile(Member member) => new(member.MemberId, member.MemberCode,
+        member.FullName, member.Phone, member.Email, member.BirthDate, member.GenderCode, member.TierCode,
+        member.TierPoints, member.SpendablePoints, member.IsActive, Local(member.JoinedAtUtc));
+}
+
+public sealed class PosMemberException(string code, string message) : Exception(message)
+{
+    public string Code { get; } = code;
+}

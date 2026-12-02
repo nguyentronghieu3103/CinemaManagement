@@ -2,11 +2,12 @@ namespace Cinema.Shared.DTOs;
 
 public sealed record PosMember(int MemberId, string Code, string Name, string Tier, long Points);
 
-public sealed record PosCashPayment(decimal CashReceived, int? MemberId, IReadOnlyList<PosSeatChoice> Seats);
+public sealed record PosCashPayment(decimal CashReceived, int? MemberId, IReadOnlyList<PosSeatChoice> Seats,
+    long PointsToRedeem = 0);
 
-public sealed record PosQrPayment(int? MemberId, IReadOnlyList<PosSeatChoice> Seats);
+public sealed record PosQrPayment(int? MemberId, IReadOnlyList<PosSeatChoice> Seats, long PointsToRedeem = 0);
 
-public sealed record PosIssuedTicket(int SeatId, string Code, Guid QrToken, decimal FacePrice);
+public sealed record PosIssuedTicket(int SeatId, string Code, Guid QrToken, decimal FacePrice, decimal Discount = 0);
 
 public sealed record PosPaidSale(string OrderCode, string? Method, DateTimeOffset PaidAtUtc,
     decimal Total, decimal? CashReceived, string? BankReference, IReadOnlyList<PosIssuedTicket> Tickets);

@@ -28,6 +28,7 @@ namespace Cinema.Web
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
             builder.Services.AddScoped<PosCheckInService>();
+            builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
             builder.Services.AddScoped<PosConcessionService>();
             builder.Services.AddScoped<PosCheckoutService>();

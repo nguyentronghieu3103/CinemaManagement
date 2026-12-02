@@ -1,50 +1,113 @@
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
+
 namespace Cinema.WinForms.Features.Members;
 
 public partial class MemberDetailsView : UserControl
 {
-    private static readonly Color Primary = Color.FromArgb(37, 99, 235);
-    private static readonly Color Ink = Color.FromArgb(15, 23, 42);
-
-    private MemberListEntry? currentMember;
+    private PosMemberProfile? member;
+    private bool purchases;
+    private int page = 1;
 
     public MemberDetailsView()
     {
         InitializeComponent();
+        btnPreviousPage.Click += (_, _) => RequestHistory(page - 1);
+        btnNextPage.Click += (_, _) => RequestHistory(page + 1);
+        lblPointTableChangeHeader.Text = "Điểm khả dụng";
+        lblPointTableBalanceHeader.Text = "Điểm nâng hạng";
+        pnlBarcode.Hide();
+        lblBarcodeHint.Hide();
     }
 
     internal event EventHandler? BackRequested;
-    internal event Action<MemberListEntry>? EditRequested;
+    internal event Action<PosMemberProfile>? EditRequested;
+    internal event Action<int, bool, int>? HistoryRequested;
 
-    internal void ShowFor(MemberListEntry member)
+    internal void ShowFor(PosMemberProfile profile)
     {
-        currentMember = member;
-        bool hasSampleProfile = member.HasSampleProfile;
-        lblTitle.Text = $"Hồ sơ thành viên: {member.FullName}";
-        lblMemberCode.Text = member.Code;
-        lblMemberName.Text = member.FullName;
-        lblFullNameValue.Text = member.FullName;
-        lblPhoneValue.Text = member.Phone;
-        lblBirthDateValue.Text = member.BirthDate;
-        lblPoints.Text = member.Points;
-        lblTier.Text = member.Tier.ToUpperInvariant();
-        (lblTier.BackColor, lblTier.ForeColor) = member.Tier switch
+        member = profile;
+        lblTitle.Text = $"Hồ sơ thành viên: {profile.FullName}";
+        lblMemberCode.Text = profile.Code;
+        lblMemberName.Text = lblFullNameValue.Text = profile.FullName;
+        lblPhoneValue.Text = profile.Phone;
+        lblBirthDateValue.Text = profile.BirthDate?.ToString("dd/MM/yyyy") ?? "—";
+        lblPoints.Text = profile.SpendablePoints.ToString("N0");
+        lblTier.Text = profile.Tier.ToUpperInvariant();
+        (lblTier.BackColor, lblTier.ForeColor) = profile.Tier switch
         {
             "Gold" => (Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14)),
             "Diamond" => (Color.FromArgb(237, 233, 254), Color.FromArgb(91, 33, 182)),
             _ => (Color.FromArgb(226, 232, 240), Color.FromArgb(51, 65, 85))
         };
-
-        lblGenderValue.Text = hasSampleProfile ? "Nam" : "—";
-        lblEmailValue.Text = member.Email ?? "—";
-        lblJoinDateValue.Text = hasSampleProfile ? "10/05/2026" : "—";
-        lblStatusValue.Text = hasSampleProfile ? "Đang hoạt động" : "Chưa có dữ liệu";
-        lblStatusValue.BackColor = hasSampleProfile ? Color.FromArgb(220, 252, 231) : Color.FromArgb(241, 245, 249);
-        lblStatusValue.ForeColor = hasSampleProfile ? Color.FromArgb(22, 101, 52) : Color.FromArgb(100, 116, 139);
-        pnlProgressDivider.Visible = layoutProgress.Visible = lblProgressHint.Visible = hasSampleProfile;
-
-        ShowHistory(showPoints: true);
+        lblGenderValue.Text = profile.Gender switch { "Male" => "Nam", "Female" => "Nữ", "Other" => "Khác", _ => "—" };
+        lblEmailValue.Text = profile.Email ?? "—";
+        lblJoinDateValue.Text = profile.JoinedAt.ToString("dd/MM/yyyy");
+        lblStatusValue.Text = profile.IsActive ? "Đang hoạt động" : "Ngừng hoạt động";
+        lblStatusValue.BackColor = profile.IsActive ? Color.FromArgb(220, 252, 231) : Color.FromArgb(241, 245, 249);
+        lblStatusValue.ForeColor = profile.IsActive ? Color.FromArgb(22, 101, 52) : Color.FromArgb(100, 116, 139);
+        long target = profile.Tier == "Silver" ? PosMemberPolicy.GoldThreshold : PosMemberPolicy.DiamondThreshold;
+        float percent = (float)Math.Clamp(100m * profile.TierPoints / target, 0, 100);
+        layoutProgress.ColumnStyles[0].Width = percent;
+        layoutProgress.ColumnStyles[1].Width = 100 - percent;
+        lblProgressValue.Text = $"{percent:0}%";
+        lblProgressHint.Text = profile.Tier == "Diamond" ? $"{profile.TierPoints:N0} điểm nâng hạng" :
+            $"{profile.TierPoints:N0}/{target:N0} điểm nâng hạng";
         pnlViewport.AutoScrollPosition = Point.Empty;
     }
+
+    internal void RequestHistory(int pageNumber = 1)
+    {
+        if (member is { } profile)
+            HistoryRequested?.Invoke(profile.MemberId, purchases, pageNumber);
+    }
+
+    internal void ShowHistoryMessage(string message)
+    {
+        pnlPointTable.Hide();
+        pnlPurchaseTable.Hide();
+        lblEmptyHistory.Text = message;
+        lblEmptyHistory.Show();
+        lblTransactionCount.Text = string.Empty;
+        lblCurrentPage.Text = "—";
+        btnPreviousPage.Enabled = btnNextPage.Enabled = false;
+    }
+
+    internal void ShowHistoryPage(PosMemberActivityPage result)
+    {
+        if (result.Entries.Count == 0)
+        {
+            ShowHistoryMessage("Thành viên chưa có giao dịch.");
+            return;
+        }
+        var table = purchases ? layoutPurchaseTable : layoutPointTable;
+        for (int row = 1; row < table.RowCount; row++)
+        {
+            var entry = result.Entries.ElementAtOrDefault(row - 1);
+            string[] values = entry is null ? [] :
+                [entry.OccurredAt.ToString("dd/MM/yyyy HH:mm"), entry.OrderCode ?? "—", ActivityCaption(entry.Type),
+                    entry.OrderTotal is decimal total ? $"{total:N0} đ" : "—",
+                    entry.SpendableDelta.ToString("+#,0;-#,0;0"), entry.TierDelta.ToString("+#,0;-#,0;0")];
+            for (int column = 0; column < table.ColumnCount; column++)
+                if (table.GetControlFromPosition(column, row) is Label cell)
+                    cell.Text = values.ElementAtOrDefault(column) ?? string.Empty;
+        }
+        lblEmptyHistory.Hide();
+        pnlPointTable.Visible = !purchases;
+        pnlPurchaseTable.Visible = purchases;
+        page = result.Page;
+        lblTransactionCount.Text = $"{result.Total} giao dịch";
+        lblCurrentPage.Text = $"{page}/{result.PageCount}";
+        btnPreviousPage.Enabled = page > 1;
+        btnNextPage.Enabled = page < result.PageCount;
+    }
+
+    private static string ActivityCaption(string type) => type switch
+    {
+        "Earn" => "Tích điểm", "Redeem" => "Dùng điểm", "Reverse" => "Đảo điểm thưởng",
+        "Restore" => "Hoàn điểm", "Adjust" => "Điều chỉnh điểm",
+        "Paid" => "Đã thanh toán", "Refunded" => "Đã hoàn tiền", _ => type
+    };
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -65,39 +128,28 @@ public partial class MemberDetailsView : UserControl
         pnlViewport.AutoScrollMinSize = minimumSize;
     }
 
-    private void ShowHistory(bool showPoints)
+    private void SelectHistory(bool showPurchases)
     {
-        bool hasSampleHistory = currentMember?.HasSampleProfile ?? true;
-        SetTabStyle(btnPointHistory, showPoints);
-        SetTabStyle(btnPurchaseHistory, !showPoints);
-        pnlPointTable.Visible = hasSampleHistory && showPoints;
-        pnlPurchaseTable.Visible = hasSampleHistory && !showPoints;
-        lblEmptyHistory.Visible = !hasSampleHistory;
-
-        TableLayoutPanel table = showPoints ? layoutPointTable : layoutPurchaseTable;
-        int transactions = hasSampleHistory ? table.RowCount - 1 : 0;
-        lblTransactionCount.Text = $"{transactions} giao dịch.";
-        lblCurrentPage.Text = hasSampleHistory ? "1" : "—";
+        purchases = showPurchases;
+        StyleTab(btnPointHistory, !purchases);
+        StyleTab(btnPurchaseHistory, purchases);
+        RequestHistory();
     }
 
-    private static void SetTabStyle(Button tab, bool selected)
+    private static void StyleTab(Button button, bool selected)
     {
-        tab.BackColor = selected ? Primary : Color.White;
-        tab.ForeColor = selected ? Color.White : Ink;
-        tab.FlatAppearance.BorderSize = selected ? 0 : 1;
+        button.BackColor = selected ? Color.FromArgb(37, 99, 235) : Color.White;
+        button.ForeColor = selected ? Color.White : Color.FromArgb(15, 23, 42);
+        button.FlatAppearance.BorderSize = selected ? 0 : 1;
     }
 
-    private void BtnPointHistory_Click(object? sender, EventArgs e) => ShowHistory(showPoints: true);
-
-    private void BtnPurchaseHistory_Click(object? sender, EventArgs e) => ShowHistory(showPoints: false);
-
+    private void BtnPointHistory_Click(object? sender, EventArgs e) => SelectHistory(showPurchases: false);
+    private void BtnPurchaseHistory_Click(object? sender, EventArgs e) => SelectHistory(showPurchases: true);
     private void BtnBack_Click(object? sender, EventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
 
     private void BtnEdit_Click(object? sender, EventArgs e)
     {
-        if (currentMember is { } member)
-        {
-            EditRequested?.Invoke(member);
-        }
+        if (member is { } profile)
+            EditRequested?.Invoke(profile);
     }
 }

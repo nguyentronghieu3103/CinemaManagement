@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
-using Cinema.WinForms.Features.Members;
 using Cinema.WinForms.Features.Orders;
 using Cinema.WinForms.Features.TicketSales;
 
@@ -21,7 +20,6 @@ public partial class MainForm : Form
     private bool closeAfterRelease;
     private string? operatorDisplayName;
 
-    private Control? memberPageBeforeEdit;
     private Control activeTicketSalesView;
 
     public MainForm()
@@ -40,13 +38,7 @@ public partial class MainForm : Form
         saleCompletionView.NewSaleRequested += async (_, _) => await ShowShowtimeSelectionAsync();
         shiftManagementView.CloseShiftRequested += (_, _) => ShowShiftHandover();
         shiftHandoverView.BackRequested += (_, _) => ShowShiftOverview();
-        memberListView.DetailsRequested += ShowMemberDetails;
-        memberListView.EditRequested += member => ShowMemberEdit(member, memberListView);
-        memberListView.RegistrationRequested += (_, _) => ShowMemberRegistration();
-        memberDetailsView.BackRequested += (_, _) => ShowMemberList();
-        memberDetailsView.EditRequested += member => ShowMemberEdit(member, memberDetailsView);
-        memberEditView.CancelRequested += (_, _) => CloseMemberEdit();
-        memberRegistrationView.BackRequested += (_, _) => ShowMemberList();
+        WireMemberEvents();
         orderListView.DetailsRequested += ShowOrderDetails;
         orderDetailsView.BackRequested += (_, _) => ShowOrderList();
         orderDetailsView.RefundRequested += ShowRefundRequest;
@@ -72,6 +64,7 @@ public partial class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         posLoad?.Cancel();
+        memberLoad?.Cancel();
         checkInRequest?.Cancel();
         base.OnFormClosed(e);
     }
@@ -531,61 +524,6 @@ public partial class MainForm : Form
         SelectNavigationItem(navTicketSales);
         if (activeTicketSalesView == showtimeSelectionView)
             await LoadShowtimesAsync();
-    }
-
-    private void NavMembers_Click(object? sender, EventArgs e) => ShowMemberList();
-
-    private void ShowMemberList()
-    {
-        activeTicketSalesView.Hide();
-        HideCheckInViews();
-        HideOrderViews();
-        shiftHandoverView.Hide();
-        shiftManagementView.Hide();
-        memberRegistrationView.Hide();
-        memberEditView.Hide();
-        memberDetailsView.Hide();
-        memberListView.Show();
-        lblOperator.Text = operatorDisplayName ?? PreviewOperator;
-        SelectNavigationItem(navMembers);
-    }
-
-    private void ShowMemberRegistration()
-    {
-        memberRegistrationView.ResetDraft();
-        memberListView.Hide();
-        memberRegistrationView.Show();
-    }
-
-    private void ShowMemberDetails(MemberListEntry member)
-    {
-        memberDetailsView.ShowFor(member);
-        memberListView.Hide();
-        memberDetailsView.Show();
-    }
-
-    private void ShowMemberEdit(MemberListEntry member, Control sourceView)
-    {
-        memberPageBeforeEdit = sourceView;
-        memberEditView.ShowFor(member);
-        sourceView.Hide();
-        memberEditView.Show();
-        memberEditView.FocusName();
-    }
-
-    private void CloseMemberEdit()
-    {
-        memberEditView.Hide();
-        memberPageBeforeEdit?.Show();
-        memberPageBeforeEdit = null;
-    }
-
-    private void HideMemberViews()
-    {
-        memberRegistrationView.Hide();
-        memberEditView.Hide();
-        memberDetailsView.Hide();
-        memberListView.Hide();
     }
 
     private void HideOrderViews()
