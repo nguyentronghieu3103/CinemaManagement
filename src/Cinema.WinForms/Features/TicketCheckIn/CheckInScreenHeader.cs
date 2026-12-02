@@ -1,3 +1,5 @@
+using Cinema.Shared.DTOs;
+
 namespace Cinema.WinForms.Features.TicketCheckIn;
 
 public partial class CheckInScreenHeader : UserControl
@@ -9,6 +11,12 @@ public partial class CheckInScreenHeader : UserControl
 
     internal event EventHandler? ChangeSessionRequested;
     internal event EventHandler? HistoryRequested;
+
+    internal void SetSession(PosCheckInSession session)
+    {
+        lblSession.Text = $"{session.AuditoriumName}  ·  {session.MovieTitle}  ·  Suất {session.StartsAt:HH:mm}";
+        lblAttendance.Text = $"Đã vào: {session.AdmittedCount}/{session.SoldCount}";
+    }
 
     internal bool HandleHistoryShortcut(Keys keyData)
     {

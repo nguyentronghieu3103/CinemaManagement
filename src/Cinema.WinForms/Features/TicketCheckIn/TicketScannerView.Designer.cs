@@ -13,6 +13,8 @@ partial class TicketScannerView
         lblScannerTitle = new Label();
         btnCamera = new Button();
         layoutCamera = new TableLayoutPanel();
+        pnlCameraPreview = new Panel();
+        picCameraPreview = new PictureBox();
         lblCameraIcon = new Label();
         lblCameraStatus = new Label();
         layoutScanActions = new TableLayoutPanel();
@@ -26,6 +28,8 @@ partial class TicketScannerView
         layoutScanner.SuspendLayout();
         layoutScannerHeading.SuspendLayout();
         layoutCamera.SuspendLayout();
+        pnlCameraPreview.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)picCameraPreview).BeginInit();
         layoutScanActions.SuspendLayout();
         pnlTicketCode.SuspendLayout();
         layoutTicketCode.SuspendLayout();
@@ -139,7 +143,7 @@ partial class TicketScannerView
         lblScannerTitle.Name = "lblScannerTitle";
         lblScannerTitle.Size = new Size(607, 50);
         lblScannerTitle.TabIndex = 0;
-        lblScannerTitle.Text = "Quét mã vé";
+        lblScannerTitle.Text = "Quét QR hoặc nhập mã vé";
         lblScannerTitle.TextAlign = ContentAlignment.MiddleLeft;
         lblScannerTitle.UseMnemonic = false;
         // 
@@ -167,20 +171,39 @@ partial class TicketScannerView
         layoutCamera.BackColor = Color.FromArgb(30, 41, 59);
         layoutCamera.ColumnCount = 1;
         layoutCamera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layoutCamera.Controls.Add(lblCameraIcon, 0, 1);
-        layoutCamera.Controls.Add(lblCameraStatus, 0, 2);
+        layoutCamera.Controls.Add(pnlCameraPreview, 0, 0);
+        layoutCamera.Controls.Add(lblCameraStatus, 0, 1);
         layoutCamera.Dock = DockStyle.Fill;
         layoutCamera.GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
         layoutCamera.Location = new Point(18, 82);
         layoutCamera.Margin = new Padding(0);
         layoutCamera.Name = "layoutCamera";
-        layoutCamera.RowCount = 4;
-        layoutCamera.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-        layoutCamera.RowStyles.Add(new RowStyle(SizeType.Absolute, 79F));
+        layoutCamera.RowCount = 2;
+        layoutCamera.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutCamera.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
-        layoutCamera.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
         layoutCamera.Size = new Size(790, 323);
         layoutCamera.TabIndex = 1;
+        //
+        // pnlCameraPreview
+        //
+        pnlCameraPreview.Controls.Add(picCameraPreview);
+        pnlCameraPreview.Controls.Add(lblCameraIcon);
+        pnlCameraPreview.Dock = DockStyle.Fill;
+        pnlCameraPreview.Margin = new Padding(0);
+        pnlCameraPreview.Name = "pnlCameraPreview";
+        pnlCameraPreview.Size = new Size(790, 280);
+        pnlCameraPreview.TabIndex = 0;
+        //
+        // picCameraPreview
+        //
+        picCameraPreview.AccessibleName = "Hình ảnh trực tiếp từ camera";
+        picCameraPreview.BackColor = Color.FromArgb(15, 23, 42);
+        picCameraPreview.Dock = DockStyle.Fill;
+        picCameraPreview.Name = "picCameraPreview";
+        picCameraPreview.Size = new Size(790, 280);
+        picCameraPreview.SizeMode = PictureBoxSizeMode.Zoom;
+        picCameraPreview.TabStop = false;
+        picCameraPreview.Visible = false;
         // 
         // lblCameraIcon
         // 
@@ -188,10 +211,10 @@ partial class TicketScannerView
         lblCameraIcon.Dock = DockStyle.Fill;
         lblCameraIcon.Font = new Font("Segoe MDL2 Assets", 38F);
         lblCameraIcon.ForeColor = Color.White;
-        lblCameraIcon.Location = new Point(0, 100);
+        lblCameraIcon.Location = new Point(0, 0);
         lblCameraIcon.Margin = new Padding(0);
         lblCameraIcon.Name = "lblCameraIcon";
-        lblCameraIcon.Size = new Size(790, 79);
+        lblCameraIcon.Size = new Size(790, 280);
         lblCameraIcon.TabIndex = 0;
         lblCameraIcon.Text = "";
         lblCameraIcon.TextAlign = ContentAlignment.MiddleCenter;
@@ -200,14 +223,15 @@ partial class TicketScannerView
         // lblCameraStatus
         // 
         lblCameraStatus.Dock = DockStyle.Fill;
-        lblCameraStatus.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
+        lblCameraStatus.Font = new Font("Segoe UI", 11F);
         lblCameraStatus.ForeColor = Color.White;
-        lblCameraStatus.Location = new Point(0, 179);
+        lblCameraStatus.Location = new Point(0, 280);
         lblCameraStatus.Margin = new Padding(0);
         lblCameraStatus.Name = "lblCameraStatus";
+        lblCameraStatus.Padding = new Padding(10, 0, 10, 0);
         lblCameraStatus.Size = new Size(790, 43);
         lblCameraStatus.TabIndex = 1;
-        lblCameraStatus.Text = "Camera đang tắt";
+        lblCameraStatus.Text = "Bật camera để quét QR hoặc nhập mã vé bên dưới.";
         lblCameraStatus.TextAlign = ContentAlignment.MiddleCenter;
         lblCameraStatus.UseMnemonic = false;
         // 
@@ -267,7 +291,7 @@ partial class TicketScannerView
         txtTicketCode.Location = new Point(10, 7);
         txtTicketCode.Margin = new Padding(0);
         txtTicketCode.Name = "txtTicketCode";
-        txtTicketCode.PlaceholderText = "Nhập mã vé";
+        txtTicketCode.PlaceholderText = "Nhập mã vé hoặc dùng máy quét USB";
         txtTicketCode.Size = new Size(564, 25);
         txtTicketCode.TabIndex = 0;
         txtTicketCode.KeyDown += TxtTicketCode_KeyDown;
@@ -306,6 +330,8 @@ partial class TicketScannerView
         layoutScanner.ResumeLayout(false);
         layoutScannerHeading.ResumeLayout(false);
         layoutCamera.ResumeLayout(false);
+        pnlCameraPreview.ResumeLayout(false);
+        ((System.ComponentModel.ISupportInitialize)picCameraPreview).EndInit();
         layoutScanActions.ResumeLayout(false);
         pnlTicketCode.ResumeLayout(false);
         layoutTicketCode.ResumeLayout(false);
@@ -322,6 +348,8 @@ partial class TicketScannerView
     private Label lblScannerTitle;
     private Button btnCamera;
     private TableLayoutPanel layoutCamera;
+    private Panel pnlCameraPreview;
+    private PictureBox picCameraPreview;
     private Label lblCameraIcon;
     private Label lblCameraStatus;
     private TableLayoutPanel layoutScanActions;
