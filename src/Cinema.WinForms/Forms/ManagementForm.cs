@@ -79,7 +79,7 @@ namespace Cinema.WinForms.Forms
                 1 => new UcMoviesAndHalls(),
                 2 => new UcScheduleCoordinator(),
                 3 => new UcFnBConcession(),
-                4 => new UcShiftApproval(),
+                4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
                 5 => new UcCustomerLoyalty(),
                 _ => new UcDashboard()
             };

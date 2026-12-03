@@ -36,8 +36,7 @@ public partial class MainForm : Form
         paymentView.BackRequested += async (_, _) => await ReturnToConcessionsAsync();
         paymentView.PaymentConfirmed += ShowSaleCompletion;
         saleCompletionView.NewSaleRequested += async (_, _) => await ShowShowtimeSelectionAsync();
-        shiftManagementView.CloseShiftRequested += (_, _) => ShowShiftHandover();
-        shiftHandoverView.BackRequested += (_, _) => ShowShiftOverview();
+        WireShiftEvents();
         WireMemberEvents();
         WireOrderEvents();
         WireCheckInEvents();
@@ -64,6 +63,7 @@ public partial class MainForm : Form
         memberLoad?.Cancel();
         checkInRequest?.Cancel();
         orderLoad?.Cancel();
+        shiftRequest?.Cancel();
         base.OnFormClosed(e);
     }
 
@@ -522,26 +522,6 @@ public partial class MainForm : Form
         SelectNavigationItem(navTicketSales);
         if (activeTicketSalesView == showtimeSelectionView)
             await LoadShowtimesAsync();
-    }
-
-    private void NavShifts_Click(object? sender, EventArgs e) => ShowShiftOverview();
-
-    private void ShowShiftOverview()
-    {
-        activeTicketSalesView.Hide();
-        HideCheckInViews();
-        HideOrderViews();
-        HideMemberViews();
-        shiftHandoverView.Hide();
-        shiftManagementView.Show();
-        lblOperator.Text = operatorDisplayName ?? PreviewOperator;
-        SelectNavigationItem(navShifts);
-    }
-
-    private void ShowShiftHandover()
-    {
-        shiftManagementView.Hide();
-        shiftHandoverView.Show();
     }
 
     private void SelectNavigationItem(ToolStripButton selectedItem)
