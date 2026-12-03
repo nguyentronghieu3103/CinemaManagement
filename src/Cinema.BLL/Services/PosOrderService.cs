@@ -164,6 +164,7 @@ public sealed class PosOrderService(CinemaDbContext db)
     public async Task SettleAsync(int id, int actor, PosRefundPayout input, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await PosShiftService.LockEmployeeAsync(db, actor, ct);
         await LockRefundAsync(db, id, ct);
         var request = await FindRequestAsync(id, input.RefundId, ct);
         if (request.Status == Refunded)

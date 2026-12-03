@@ -202,6 +202,39 @@ internal sealed class InternalPosApiClient(HttpClient http)
         await ReadPaymentAsync<PosOrderDetail>(response, ct);
     }
 
+    internal Task<PosShiftOverview> GetShiftOverviewAsync(CancellationToken ct) =>
+        GetShiftAsync<PosShiftOverview>("my", ct);
+
+    internal Task<PosShiftDetail> OpenShiftAsync(PosOpenShift input, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftDetail, PosOpenShift>("open", input, ct);
+
+    internal Task<PosShiftDetail> GetShiftHandoverAsync(int id, CancellationToken ct) =>
+        GetShiftAsync<PosShiftDetail>($"{id}/handover", ct);
+
+    internal Task<PosShiftDetail> SubmitShiftHandoverAsync(int id, PosShiftHandover input, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftDetail, PosShiftHandover>($"{id}/handover", input, ct);
+
+    internal Task<PosShiftRow[]> GetShiftReviewQueueAsync(CancellationToken ct) =>
+        GetShiftAsync<PosShiftRow[]>("reviews", ct);
+
+    internal Task<PosShiftReviewDetail> GetShiftReviewAsync(int id, CancellationToken ct) =>
+        GetShiftAsync<PosShiftReviewDetail>($"{id}/review", ct);
+
+    internal Task<PosShiftReviewDetail> ReviewShiftAsync(int id, PosShiftReview input, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftReviewDetail, PosShiftReview>($"{id}/review", input, ct);
+
+    private async Task<T> GetShiftAsync<T>(string path, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"api/internal/pos/shifts/{path}", ct);
+        return await ReadPaymentAsync<T>(response, ct);
+    }
+
+    private async Task<TResult> SaveShiftAsync<TResult, TInput>(string path, TInput input, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync($"api/internal/pos/shifts/{path}", input, ct);
+        return await ReadPaymentAsync<TResult>(response, ct);
+    }
+
     private static async Task<T> ReadPaymentAsync<T>(HttpResponseMessage response, CancellationToken ct)
     {
         if (!response.IsSuccessStatusCode)
