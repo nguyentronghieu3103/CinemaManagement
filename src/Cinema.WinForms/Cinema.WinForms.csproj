@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Update="Forms\MainForm.Shifts.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Update="Forms\ForgotPasswordForm.cs;Forms\VerifyPasswordOtpForm.cs;Forms\ResetPasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>

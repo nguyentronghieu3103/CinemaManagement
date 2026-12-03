@@ -175,6 +175,7 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
+            await PosShiftService.LockEmployeeAsync(db, order.EmployeeId, ct);
             if (hasProducts)
                 await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.Concessions", ct);
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.SeatAvailability:{order.ShowtimeId}", ct);

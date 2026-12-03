@@ -33,6 +33,7 @@ namespace Cinema.Web
             builder.Services.AddScoped<PosConcessionService>();
             builder.Services.AddScoped<PosCheckoutService>();
             builder.Services.AddScoped<PosOrderService>();
+            builder.Services.AddScoped<PosShiftService>();
             builder.Services.AddSingleton<VnpaySandbox>();
             builder.Services.AddSingleton(new PosDemoQrOptions(demoEnabled, demoLanPort, demoPublicUrl));
             builder.Services.AddSingleton(new PasswordResetOtpKey(builder.Configuration["PasswordReset:OtpKey"]));

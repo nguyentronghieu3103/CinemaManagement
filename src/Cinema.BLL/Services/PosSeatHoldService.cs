@@ -23,6 +23,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await PosShiftService.LockEmployeeAsync(db, employeeId, ct);
         if (products.Count > 0)
             await LockResourceAsync("Cinema.Pos.Concessions", ct);
         await LockShowtimeAsync(showtimeId, ct);
@@ -186,6 +187,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
     public async Task<bool> ReleaseAsync(int employeeId, int showtimeId, Guid draftKey, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await PosShiftService.LockEmployeeAsync(db, employeeId, ct);
         await LockShowtimeAsync(showtimeId, ct);
 
         string orderCode = OrderCode(draftKey);
