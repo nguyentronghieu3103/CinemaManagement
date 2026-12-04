@@ -1,0 +1,120 @@
+@{
+    ViewData["Title"] = "Đăng Nhập";
+    ViewData["HideFooter"] = true;
+}
+
+<section class="auth-split">
+    <div class="auth-left">
+        <div class="auth-left-bg"></div>
+        <div class="position-relative" style="z-index: 2;">
+            <span class="badge bg-danger px-3 py-2">STORYLINE MEMBER</span>
+        </div>
+        <div class="position-relative" style="z-index: 2;">
+            <h1 class="fw-extrabold mb-3" style="font-size: 2.2rem; line-height: 1.2; max-width: 420px;">
+                Đặt vé nhanh hơn, tích điểm thưởng cho mỗi suất chiếu.
+            </h1>
+            <ul class="list-unstyled small text-white-50 d-flex flex-column gap-2 mb-0">
+                <li><i class="bi bi-check-circle-fill text-danger me-2"></i>Tích lũy 5% – 12% điểm thưởng mỗi đơn vé</li>
+                <li><i class="bi bi-check-circle-fill text-danger me-2"></i>Quản lý vé điện tử QR &amp; lịch sử giao dịch</li>
+                <li><i class="bi bi-check-circle-fill text-danger me-2"></i>Đổi điểm lấy vé 2D &amp; combo bắp nước miễn phí</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="auth-right">
+        <div class="auth-card">
+            <h2 class="fw-extrabold text-primary-theme h4 mb-1">Đăng Nhập</h2>
+            <p class="small text-secondary-theme mb-4">Dành cho khách hàng &amp; hội viên Storyline Cinema</p>
+
+            <div class="nav-tabs-clean w-100 mb-4">
+                <button type="button" class="tab-clean-btn active" id="tabPassBtn" onclick="switchLoginMode('pass')" style="font-size: 0.9rem;">Mật khẩu</button>
+                <button type="button" class="tab-clean-btn" id="tabOtpBtn" onclick="switchLoginMode('otp')" style="font-size: 0.9rem;">OTP qua SĐT</button>
+            </div>
+
+            <form onsubmit="handleLoginSubmit(event)" novalidate>
+                <div id="loginPassFields">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="loginIdentity">Số điện thoại hoặc Email</label>
+                        <input type="text" id="loginIdentity" class="form-control form-control-theme" value="0912345678" required />
+                    </div>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-1">
+                            <label class="form-label small fw-semibold text-secondary-theme mb-0" for="loginPassword">Mật khẩu</label>
+                            <a href="javascript:void(0)" class="small text-danger text-decoration-none" onclick="showAuthMsg('Vui lòng dùng tab OTP hoặc gọi 1900 8888 để cấp lại mật khẩu.', false)">Quên mật khẩu?</a>
+                        </div>
+                        <div class="input-group">
+                            <input type="password" id="loginPassword" class="form-control form-control-theme border-end-0" value="Password123" required />
+                            <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('loginPassword', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="loginOtpFields" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpPhone">Số điện thoại</label>
+                        <div class="input-group">
+                            <input type="tel" id="loginOtpPhone" class="form-control form-control-theme" value="0912345678" />
+                            <button type="button" class="btn btn-outline-theme" onclick="showAuthMsg('Mã OTP mẫu đã gửi: 123456', false)">Gửi OTP</button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpCode">Mã OTP (6 số)</label>
+                        <input type="text" id="loginOtpCode" class="form-control form-control-theme tabular-nums" placeholder="123456" maxlength="6" />
+                    </div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="rememberMe" checked />
+                    <label class="form-check-label small text-secondary-theme" for="rememberMe">Ghi nhớ đăng nhập</label>
+                </div>
+
+                <div id="authFeedback" class="small mb-3 d-none fw-semibold"></div>
+
+                <button type="submit" class="btn-brand w-100 py-2 mb-3">Đăng Nhập</button>
+            </form>
+
+            <div class="text-center small text-secondary-theme">
+                Chưa có tài khoản?
+                <a href="/Account/Register" class="text-danger fw-bold text-decoration-none ms-1">Đăng ký ngay</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+    let loginMode = "pass";
+    function switchLoginMode(m) {
+        loginMode = m;
+        document.getElementById("tabPassBtn").classList.toggle("active", m === "pass");
+        document.getElementById("tabOtpBtn").classList.toggle("active", m === "otp");
+        document.getElementById("loginPassFields").classList.toggle("d-none", m !== "pass");
+        document.getElementById("loginOtpFields").classList.toggle("d-none", m !== "otp");
+    }
+    function togglePass(id, btn) {
+        const el = document.getElementById(id);
+        const isP = el.type === "password";
+        el.type = isP ? "text" : "password";
+        btn.innerHTML = isP ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+    }
+    function showAuthMsg(msg, err) {
+        const b = document.getElementById("authFeedback");
+        b.classList.remove("d-none");
+        b.className = `small mb-3 fw-semibold ${err ? 'text-danger' : 'text-success'}`;
+        b.innerText = msg;
+    }
+    function handleLoginSubmit(e) {
+        e.preventDefault();
+        if (loginMode === "pass") {
+            const id = document.getElementById("loginIdentity").value.trim();
+            const pw = document.getElementById("loginPassword").value;
+            if (!id || pw.length < 6) { showAuthMsg("Vui lòng nhập đầy đủ tài khoản và mật khẩu (≥ 6 ký tự).", true); return; }
+        } else {
+            const otp = document.getElementById("loginOtpCode").value.trim();
+            if (otp.length < 4) { showAuthMsg("Vui lòng nhập mã OTP hợp lệ.", true); return; }
+        }
+        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@gmail.com" });
+        window.location.href = "/Account/Profile";
+    }
+</script>
+}

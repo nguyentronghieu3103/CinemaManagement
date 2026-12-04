@@ -1,0 +1,103 @@
+@{
+    ViewData["Title"] = "Danh Sách Phim";
+    var initialTab = ViewBag.InitialTab as string ?? "now";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Phim</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div class="nav-tabs-clean">
+            <button type="button" class="tab-clean-btn @(initialTab == "now" ? "active" : "")" id="tabNow" onclick="setCat('now')">Phim Đang Chiếu</button>
+            <button type="button" class="tab-clean-btn @(initialTab == "upcoming" ? "active" : "")" id="tabUp" onclick="setCat('upcoming')">Phim Sắp Chiếu</button>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="filter-pill active" onclick="setFmt('all', this)">Tất cả</button>
+            <button type="button" class="filter-pill" onclick="setFmt('2D', this)">2D</button>
+            <button type="button" class="filter-pill" onclick="setFmt('3D', this)">3D</button>
+            <button type="button" class="filter-pill" onclick="setFmt('IMAX', this)">IMAX</button>
+            <input type="text" id="movieSearch" class="form-control form-control-theme py-1 px-3" style="width: 190px;" placeholder="Tìm tên phim..." oninput="renderMovies()" />
+        </div>
+    </div>
+
+    <div class="row g-4" id="moviesCatalogGrid"></div>
+</div>
+
+@section Scripts {
+<script>
+    let curCat = "@initialTab";
+    let curFmt = "all";
+
+    function setCat(c) {
+        curCat = c;
+        document.getElementById("tabNow").classList.toggle("active", c === "now");
+        document.getElementById("tabUp").classList.toggle("active", c === "upcoming");
+        renderMovies();
+    }
+
+    function setFmt(f, btn) {
+        curFmt = f;
+        document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderMovies();
+    }
+
+    function renderMovies() {
+        const q = (document.getElementById("movieSearch").value || "").trim().toLowerCase();
+        const list = window.StorylineData.movies.filter(m => {
+            if (m.category !== curCat) return false;
+            if (curFmt !== "all" && !m.tags.includes(curFmt)) return false;
+            if (q && !m.title.toLowerCase().includes(q) && !m.genre.toLowerCase().includes(q)) return false;
+            return true;
+        });
+
+        const grid = document.getElementById("moviesCatalogGrid");
+        if (!list.length) {
+            grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không tìm thấy phim phù hợp.</div>`;
+            return;
+        }
+
+        grid.innerHTML = list.map((m, i) => {
+            const bookUrl = m.showtimes.length
+                ? `/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(m.showtimes[0].time)}&room=${encodeURIComponent(m.showtimes[0].room)}&date=04/12`
+                : `/Movies/Details/${m.id}`;
+
+            const showRow = curCat === "now"
+                ? `<div class="d-flex flex-wrap gap-1 mt-2">${m.showtimes.slice(0, 3).map(s => `<a href="/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=04/12" class="showtime-btn py-1 px-2 tabular-nums">${s.time}</a>`).join("")}</div>`
+                : `<div class="small text-muted-theme mt-1">Khởi chiếu ${m.releaseDate}</div>`;
+
+            return `
+                <div class="col-xl-3 col-lg-4 col-sm-6 reveal-up" style="transition-delay: ${Math.min(i * 60, 240)}ms;">
+                    <div class="movie-tile">
+                        <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
+                            <img src="${m.poster}" alt="${m.title}" loading="lazy" />
+                            <span class="age-pill ${m.ageClass}">${m.age}</span>
+                            <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
+                            <div class="poster-actions-overlay">
+                                <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
+                                    <i class="bi bi-ticket-perforated-fill"></i>${curCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                </a>
+                                <a href="/Movies/Details/${m.id}" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation()">Chi Tiết</a>
+                            </div>
+                        </div>
+                        <a href="/Movies/Details/${m.id}" class="movie-card-title">${m.title}</a>
+                        <div class="small text-muted-theme">${m.genre} · ${m.duration}p</div>
+                        ${showRow}
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        window.StorylineMotion.initReveal();
+        window.StorylineMotion.initPosterTilt();
+    }
+
+    document.addEventListener("DOMContentLoaded", renderMovies);
+</script>
+}

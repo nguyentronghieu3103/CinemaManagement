@@ -1,0 +1,141 @@
+@{
+    ViewData["Title"] = "Chi Tiết Phim";
+    var movieId = ViewBag.MovieId as string ?? "dm4";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item"><a href="/Movies" class="text-decoration-none text-muted-theme">Phim</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold" id="bcTitle">Chi Tiết Phim</li>
+        </ol>
+    </nav>
+
+    <!-- THÔNG TIN CHI TIẾT PHIM -->
+    <div class="surface-box p-4 mb-4">
+        <div class="row g-4 align-items-start">
+            <div class="col-md-4 col-lg-3">
+                <div class="rounded-3 overflow-hidden border" style="border-color: var(--border-color) !important;">
+                    <img id="detPoster" src="" alt="Poster" class="w-100" style="aspect-ratio: 2/3; object-fit: cover;" />
+                </div>
+            </div>
+            <div class="col-md-8 col-lg-9">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-danger" id="detAge">C13</span>
+                    <span class="badge bg-secondary" id="detFormat">2D / 3D</span>
+                    <span class="small fw-bold text-warning tabular-nums" id="detRating"><i class="bi bi-star-fill me-1"></i>9.2 / 10</span>
+                </div>
+                <h1 class="fw-extrabold text-primary-theme h2 mb-1" id="detTitle"></h1>
+                <div class="small text-muted-theme mb-3" id="detEngTitle"></div>
+
+                <p class="text-secondary-theme mb-4" id="detSynopsis"></p>
+
+                <div class="row g-2 small mb-4">
+                    <div class="col-sm-6"><span class="text-muted-theme">Thể loại:</span> <strong class="text-primary-theme" id="detGenre"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Thời lượng:</span> <strong class="text-primary-theme" id="detDuration"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Đạo diễn:</span> <strong class="text-primary-theme" id="detDirector"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Khởi chiếu:</span> <strong class="text-primary-theme" id="detRelease"></strong></div>
+                    <div class="col-12"><span class="text-muted-theme">Diễn viên:</span> <strong class="text-primary-theme" id="detCast"></strong></div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn-outline-theme" data-bs-toggle="modal" data-bs-target="#trailerModal">
+                        <i class="bi bi-play-circle-fill text-danger"></i>Xem Trailer HD
+                    </button>
+                    <a href="#movieShowtimesBox" class="btn-brand" id="btnJumpShowtime">
+                        <i class="bi bi-ticket-perforated-fill"></i>Chọn Suất Chiếu Bên Dưới
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LỊCH CHIẾU CỦA PHIM -->
+    <div class="surface-box p-4" id="movieShowtimesBox">
+        <h4 class="fw-bold text-primary-theme mb-3">Lịch Chiếu Tại Storyline Cinema</h4>
+
+        <div class="d-flex flex-wrap gap-2 mb-4" id="detDateStrip"></div>
+
+        <div id="detShowtimesList"></div>
+    </div>
+</div>
+
+<!-- Trailer Modal -->
+<div class="modal fade" id="trailerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background: var(--bg-surface); border: 1px solid var(--border-color);">
+            <div class="modal-header border-bottom" style="border-color: var(--border-color) !important;">
+                <h6 class="modal-title fw-bold text-primary-theme" id="trailerTitle">Trailer HD</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-0 bg-dark text-white d-flex flex-column align-items-center justify-content-center" style="aspect-ratio: 16/9;">
+                <i class="bi bi-play-circle-fill display-3 text-danger mb-2"></i>
+                <div class="fw-bold" id="trailerName"></div>
+                <div class="small text-white-50">Official Trailer · Dolby Atmos 7.1</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const movie = window.StorylineData.getMovie("@movieId");
+    let selectedDate = window.StorylineData.dates[0].key;
+
+    function renderDetails() {
+        document.title = movie.title + " - Storyline Cinema";
+        document.getElementById("bcTitle").innerText = movie.title;
+        document.getElementById("detPoster").src = movie.poster;
+        document.getElementById("detAge").innerText = movie.age;
+        document.getElementById("detFormat").innerText = movie.format;
+        document.getElementById("detRating").innerHTML = `<i class="bi bi-star-fill me-1"></i>${movie.rating}`;
+        document.getElementById("detTitle").innerText = movie.title;
+        document.getElementById("detEngTitle").innerText = movie.englishTitle;
+        document.getElementById("detSynopsis").innerText = movie.synopsis;
+        document.getElementById("detGenre").innerText = movie.genre;
+        document.getElementById("detDuration").innerText = movie.duration + " phút";
+        document.getElementById("detDirector").innerText = movie.director;
+        document.getElementById("detRelease").innerText = movie.releaseDate;
+        document.getElementById("detCast").innerText = movie.cast;
+        document.getElementById("trailerTitle").innerText = "Trailer · " + movie.title;
+        document.getElementById("trailerName").innerText = movie.title;
+
+        renderDateStrip();
+        renderShowtimes();
+    }
+
+    function renderDateStrip() {
+        document.getElementById("detDateStrip").innerHTML = window.StorylineData.dates.map(d => `
+            <button type="button" class="date-pill ${d.key === selectedDate ? 'active' : ''}" onclick="selectedDate='${d.key}'; renderDateStrip(); renderShowtimes();">
+                <div class="small text-muted-theme">${d.dow}</div>
+                <div class="fw-bold tabular-nums">${d.key}</div>
+            </button>
+        `).join("");
+    }
+
+    function renderShowtimes() {
+        const box = document.getElementById("detShowtimesList");
+        if (!movie.showtimes.length) {
+            box.innerHTML = `<div class="subtle-box p-4 text-center text-secondary-theme">Phim dự kiến khởi chiếu ngày <strong>${movie.releaseDate}</strong>. Vui lòng quay lại khi mở bán vé sớm.</div>`;
+            document.getElementById("btnJumpShowtime").classList.add("d-none");
+            return;
+        }
+        box.innerHTML = `
+            <div class="subtle-box p-3">
+                <div class="small fw-bold text-secondary-theme mb-3">Storyline Cinema · 123 Điện Biên Phủ (${selectedDate}/2026)</div>
+                <div class="d-flex flex-wrap gap-2">
+                    ${movie.showtimes.map(s => `
+                        <a href="/Booking/SeatSelection?movieId=${movie.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(selectedDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                            <span class="fw-bold fs-6 tabular-nums">${s.time}</span>
+                            <span style="font-size: 0.72rem; opacity: 0.8;">${s.format} · Còn ${s.seatsLeft} ghế</span>
+                        </a>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    document.addEventListener("DOMContentLoaded", renderDetails);
+</script>
+}

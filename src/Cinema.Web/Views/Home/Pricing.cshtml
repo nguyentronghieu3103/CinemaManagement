@@ -1,0 +1,80 @@
+@{
+    ViewData["Title"] = "Bảng Giá Vé & Quy Định";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Bảng Giá Vé</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <h1 class="h3 fw-extrabold text-primary-theme mb-1">Bảng Giá Vé &amp; Quy Định Rạp</h1>
+        <p class="small text-secondary-theme mb-0">Áp dụng tại Storyline Cinema · 123 Điện Biên Phủ, Bình Thạnh, TP.HCM</p>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3">Giá Vé 2D Laser</h5>
+                <table class="table-theme tabular-nums">
+                    <thead>
+                        <tr><th>Loại ghế / Đối tượng</th><th class="text-end">Thứ 2 – 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Ghế Thường (Standard)</td><td class="text-end fw-semibold">85.000đ</td><td class="text-end fw-semibold">95.000đ</td></tr>
+                        <tr><td>Ghế VIP Trung Tâm (E–G)</td><td class="text-end fw-bold text-danger">105.000đ</td><td class="text-end fw-bold text-danger">115.000đ</td></tr>
+                        <tr><td>Ghế Đôi Sweetbox (2 người)</td><td class="text-end fw-semibold">220.000đ</td><td class="text-end fw-semibold">240.000đ</td></tr>
+                        <tr><td>Học sinh / Sinh viên (U22)</td><td class="text-end fw-bold text-success">65.000đ</td><td class="text-end fw-bold text-success">75.000đ</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3">Giá Vé 3D Atmos &amp; IMAX Laser</h5>
+                <table class="table-theme tabular-nums">
+                    <thead>
+                        <tr><th>Loại vé</th><th class="text-end">Thứ 2 – 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Ghế Thường 3D (kèm kính)</td><td class="text-end fw-semibold">120.000đ</td><td class="text-end fw-semibold">135.000đ</td></tr>
+                        <tr><td>Ghế VIP 3D Atmos</td><td class="text-end fw-bold text-danger">145.000đ</td><td class="text-end fw-bold text-danger">160.000đ</td></tr>
+                        <tr><td>Vé IMAX Laser Khổ Lớn</td><td class="text-end fw-bold text-danger">180.000đ</td><td class="text-end fw-bold text-danger">195.000đ</td></tr>
+                        <tr><td>Sweetbox Đôi 3D Atmos</td><td class="text-end fw-semibold">280.000đ</td><td class="text-end fw-semibold">300.000đ</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3">Quy Định Phân Loại Độ Tuổi</h5>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-success" style="min-width: 42px;">P</span><span class="text-secondary-theme">Phim phổ biến cho khán giả ở mọi độ tuổi.</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-warning text-dark" style="min-width: 42px;">C13</span><span class="text-secondary-theme">Dành cho khán giả từ đủ 13 tuổi trở lên.</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-danger" style="min-width: 42px;">C16</span><span class="text-secondary-theme">Từ đủ 16 tuổi (kiểm tra CCCD/VNeID tại cổng soát vé).</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-dark" style="min-width: 42px;">C18</span><span class="text-secondary-theme">Từ đủ 18 tuổi (bắt buộc xuất trình CCCD hợp lệ).</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3">Hạng Hội Viên &amp; Chính Sách Hoàn Vé</h5>
+                <ul class="small text-secondary-theme d-flex flex-column gap-2 mb-3">
+                    <li><strong class="text-primary-theme">Silver (0 – 99 điểm):</strong> Tích lũy 5% giá trị đơn vé, nhận ngay 50 điểm khi đăng ký.</li>
+                    <li><strong class="text-primary-theme">Gold (100 – 299 điểm):</strong> Tích lũy 10% giá trị đơn vé, ưu tiên chọn ghế VIP.</li>
+                    <li><strong class="text-primary-theme">Diamond (300+ điểm):</strong> Tích lũy 12%, tặng 2 vé 2D miễn phí dịp sinh nhật.</li>
+                    <li><strong class="text-primary-theme">Hoàn / Hủy vé:</strong> Hỗ trợ gửi yêu cầu hoàn vé trước giờ chiếu tối thiểu 60 phút (phí xử lý cố định 10.000đ/đơn).</li>
+                </ul>
+                <a href="/Account/Register" class="btn-brand py-2 px-4">Đăng Ký Hội Viên Miễn Phí</a>
+            </div>
+        </div>
+    </div>
+</div>

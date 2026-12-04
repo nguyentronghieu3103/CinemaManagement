@@ -1,0 +1,162 @@
+@{
+    ViewData["Title"] = "Tài Khoản Hội Viên";
+    var activeTab = ViewBag.ActiveTab as string ?? "overview";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Tài Khoản Hội Viên</li>
+        </ol>
+    </nav>
+
+    <div class="row g-4">
+        <!-- Sidebar Hội Viên -->
+        <div class="col-lg-3">
+            <div class="surface-box p-3">
+                <div class="text-center pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <div class="user-avatar mx-auto mb-2" style="width: 56px; height: 56px; font-size: 1.15rem;" id="pfAvatar">AN</div>
+                    <div class="fw-bold text-primary-theme" id="pfName">Nguyễn Văn An</div>
+                    <div class="small text-muted-theme" id="pfTier">Gold Member · SL-882194</div>
+                </div>
+
+                <div class="d-flex flex-column gap-1">
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3" id="pfBtnOverview" onclick="switchPfTab('overview')"><i class="bi bi-person-vcard me-2"></i>Thông Tin &amp; Thẻ</button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3" id="pfBtnTickets" onclick="switchPfTab('tickets')"><i class="bi bi-ticket-perforated me-2"></i>Vé Của Tôi</button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3" id="pfBtnRewards" onclick="switchPfTab('rewards')"><i class="bi bi-gift me-2"></i>Đổi Điểm Thưởng</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Nội dung chính -->
+        <div class="col-lg-9">
+            <!-- Tab Tổng Quan -->
+            <div id="pfTabOverview" class="surface-box p-4">
+                <h5 class="fw-bold text-primary-theme mb-3">Thẻ Thành Viên Điện Tử</h5>
+                <div class="row g-3 align-items-center mb-4">
+                    <div class="col-md-6">
+                        <div class="p-4 rounded-4 text-white" style="background: linear-gradient(135deg, #0f172a 0%, #991b1b 100%);">
+                            <div class="small text-white-50">STORYLINE CINEMA</div>
+                            <div class="fw-extrabold fs-5 mb-3" id="pfCardTier">GOLD MEMBER</div>
+                            <div class="fw-semibold" id="pfCardName">Nguyễn Văn An</div>
+                            <div class="d-flex justify-content-between small text-white-50 mt-1 tabular-nums">
+                                <span>SL-882194</span>
+                                <span class="text-warning fw-bold" id="pfCardPoints">250 điểm</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="subtle-box p-3 mb-2">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-secondary-theme">Tiến trình lên hạng Diamond</span>
+                                <strong class="text-primary-theme tabular-nums" id="pfProgressText">250 / 300đ</strong>
+                            </div>
+                            <div class="progress" style="height: 8px;">
+                                <div class="progress-bar bg-danger" id="pfProgressBar" style="width: 83%;"></div>
+                            </div>
+                        </div>
+                        <div class="subtle-box p-3 d-flex justify-content-between small">
+                            <span class="text-secondary-theme">Tỉ lệ tích điểm hiện tại</span>
+                            <strong class="text-success">10% giá trị đơn vé</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Vé Của Tôi -->
+            <div id="pfTabTickets" class="surface-box p-4 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-primary-theme mb-0">Vé Đã Đặt Của Tôi</h5>
+                    <a href="/Showtimes" class="btn-brand btn-sm">Đặt Thêm Vé</a>
+                </div>
+                <div class="d-flex flex-column gap-3" id="pfTicketsList"></div>
+            </div>
+
+            <!-- Tab Đổi Điểm -->
+            <div id="pfTabRewards" class="surface-box p-4 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-primary-theme mb-0">Kho Quà Đổi Điểm</h5>
+                    <span class="badge bg-warning text-dark fs-6 tabular-nums" id="pfRewardPts">250 điểm</span>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Vé 2D Miễn Phí</div><div class="small text-secondary-theme mb-3">100 điểm · Áp dụng mọi ngày</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(100, 'Vé 2D Miễn Phí')">Đổi 100 điểm</button></div></div>
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Combo Couple</div><div class="small text-secondary-theme mb-3">80 điểm · 1 Bắp lớn + 2 Nước</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(80, 'Combo Couple')">Đổi 80 điểm</button></div></div>
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Voucher 40.000đ</div><div class="small text-secondary-theme mb-3">40 điểm · Trừ trực tiếp hóa đơn</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(40, 'Voucher 40.000đ')">Đổi 40 điểm</button></div></div>
+                </div>
+                <div id="pfRedeemMsg" class="small fw-semibold mt-3 d-none"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function loadProfile() {
+        let u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.location.href = "/Account/Login";
+            return;
+        }
+        document.getElementById("pfAvatar").innerText = window.StorylineAuth.initials(u.name);
+        document.getElementById("pfName").innerText = u.name;
+        document.getElementById("pfTier").innerText = `${u.tier} Member · SL-882194`;
+        document.getElementById("pfCardTier").innerText = `${u.tier.toUpperCase()} MEMBER`;
+        document.getElementById("pfCardName").innerText = u.name;
+        document.getElementById("pfCardPoints").innerText = `${u.points} điểm`;
+        document.getElementById("pfRewardPts").innerText = `${u.points} điểm`;
+        document.getElementById("pfProgressText").innerText = `${u.points} / 300đ`;
+        document.getElementById("pfProgressBar").style.width = `${Math.min(100, Math.round(u.points / 3))}%`;
+
+        const tickets = window.StorylineAuth.getTickets();
+        document.getElementById("pfTicketsList").innerHTML = tickets.map(t => `
+            <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge ${t.status === 'Đã vào rạp' ? 'bg-secondary' : 'bg-success'}">${t.status}</span>
+                        <strong class="text-primary-theme">${t.movie}</strong>
+                    </div>
+                    <div class="small text-secondary-theme tabular-nums">${t.room} · ${t.time} (${t.date}) · Ghế: <strong class="text-danger">${t.seats.join(", ")}</strong> · Mã: ${t.code}</div>
+                </div>
+                <a href="/Tickets/Lookup?code=${t.code}" class="btn-outline-theme btn-sm flex-shrink-0">Xem QR</a>
+            </div>
+        `).join("");
+    }
+
+    function switchPfTab(tab) {
+        ["overview", "tickets", "rewards"].forEach(t => {
+            const cap = t.charAt(0).toUpperCase() + t.slice(1);
+            document.getElementById(`pfTab${cap}`).classList.toggle("d-none", t !== tab);
+            const btn = document.getElementById(`pfBtn${cap}`);
+            if (t === tab) {
+                btn.style.background = "var(--brand-primary-soft)";
+                btn.style.color = "var(--brand-primary)";
+            } else {
+                btn.style.background = "transparent";
+                btn.style.color = "var(--text-primary)";
+            }
+        });
+    }
+
+    function doRedeem(cost, name) {
+        const u = window.StorylineAuth.getUser();
+        const msg = document.getElementById("pfRedeemMsg");
+        msg.classList.remove("d-none");
+        if (u.points < cost) {
+            msg.className = "small fw-semibold mt-3 text-danger";
+            msg.innerText = `Bạn cần thêm ${cost - u.points} điểm để đổi ${name}.`;
+            return;
+        }
+        u.points -= cost;
+        window.StorylineAuth.login(u);
+        loadProfile();
+        msg.className = "small fw-semibold mt-3 text-success";
+        msg.innerText = `Đã đổi thành công "${name}" (-${cost} điểm).`;
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        loadProfile();
+        switchPfTab("@activeTab");
+    });
+</script>
+}

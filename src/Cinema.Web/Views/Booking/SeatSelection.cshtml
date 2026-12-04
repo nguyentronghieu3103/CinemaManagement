@@ -1,0 +1,394 @@
+@{
+    ViewData["Title"] = "Đặt Vé & Chọn Ghế";
+    var movieId = ViewBag.MovieId as string ?? "dm4";
+    var showtime = ViewBag.Showtime as string ?? "19:30";
+    var room = ViewBag.Room as string ?? "Phòng 01";
+    var date = ViewBag.Date as string ?? "04/12";
+}
+
+<div class="container-xl py-4">
+    <!-- Stepper + Countdown -->
+    <div class="surface-box p-3 mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="step-chip active" id="st1">1. Chọn Ghế</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st2">2. Bắp Nước</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st3">3. Thanh Toán</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st4">4. Vé Điện Tử</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small text-secondary-theme">Thời gian giữ ghế:</span>
+            <span class="badge bg-danger fs-6 tabular-nums px-3 py-2" id="bkCountdown">05:00</span>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <!-- CỘT TRÁI: NỘI DUNG TỪNG BƯỚC -->
+        <div class="col-lg-8">
+            <!-- BƯỚC 1: SƠ ĐỒ GHẾ -->
+            <div id="bkStep1" class="surface-box p-4">
+                <div class="text-center mb-4">
+                    <div class="cinema-screen-bar"></div>
+                    <div class="small fw-bold text-muted-theme" style="letter-spacing: 0.2em;">MÀN HÌNH CHIẾU</div>
+                </div>
+
+                <div class="seat-grid" id="seatGrid"></div>
+
+                <div class="d-flex justify-content-center flex-wrap gap-3 mt-4 pt-3 border-top small text-secondary-theme" style="border-color: var(--border-color) !important;">
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-std" style="width:18px;height:18px;cursor:default;"></span>Thường (85k)</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-vip" style="width:18px;height:18px;cursor:default;"></span>VIP (105k)</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-pair" style="width:28px;height:18px;cursor:default;"></span>Đôi Sweetbox (220k)</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-picked" style="width:18px;height:18px;cursor:default;"></span>Đang chọn</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-taken" style="width:18px;height:18px;cursor:default;"></span>Đã bán</span>
+                </div>
+            </div>
+
+            <!-- BƯỚC 2: BẮP NƯỚC -->
+            <div id="bkStep2" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-1">Chọn Combo Bắp Nước</h5>
+                <p class="small text-secondary-theme mb-4">Nhận nhanh tại quầy Fast-Track bằng mã QR sau khi thanh toán.</p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="combo-photo-card">
+                            <img src="https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=500&auto=format&fit=crop&q=80" alt="Combo Solo" class="combo-photo-img" />
+                            <div class="p-3 d-flex flex-column flex-grow-1">
+                                <div class="fw-bold text-primary-theme">Combo Solo</div>
+                                <div class="small text-secondary-theme mb-2">1 Bắp ngọt (M) + 1 Nước 32oz</div>
+                                <div class="fw-bold text-danger tabular-nums mb-3">85.000đ</div>
+                                <div class="d-flex align-items-center gap-2 mt-auto">
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('solo', -1)">−</button>
+                                    <span class="fw-bold px-2 tabular-nums" id="qSolo">0</span>
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('solo', 1)">+</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="combo-photo-card" style="border-color: var(--brand-primary);">
+                            <img src="https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=500&auto=format&fit=crop&q=80" alt="Combo Couple" class="combo-photo-img" />
+                            <div class="p-3 d-flex flex-column flex-grow-1">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold text-primary-theme">Combo Couple</span>
+                                    <span class="badge bg-danger">HOT</span>
+                                </div>
+                                <div class="small text-secondary-theme mb-2">1 Bắp lớn + 2 Nước 32oz</div>
+                                <div class="fw-bold text-danger tabular-nums mb-3">110.000đ</div>
+                                <div class="d-flex align-items-center gap-2 mt-auto">
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('couple', -1)">−</button>
+                                    <span class="fw-bold px-2 tabular-nums" id="qCouple">0</span>
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('couple', 1)">+</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="combo-photo-card">
+                            <img src="https://images.unsplash.com/photo-1505686994434-e3cc5abf1330?w=500&auto=format&fit=crop&q=80" alt="Combo Gia Đình" class="combo-photo-img" />
+                            <div class="p-3 d-flex flex-column flex-grow-1">
+                                <div class="fw-bold text-primary-theme">Combo Gia Đình</div>
+                                <div class="small text-secondary-theme mb-2">2 Bắp lớn + 3 Nước + 1 Xúc xích</div>
+                                <div class="fw-bold text-danger tabular-nums mb-3">165.000đ</div>
+                                <div class="d-flex align-items-center gap-2 mt-auto">
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('family', -1)">−</button>
+                                    <span class="fw-bold px-2 tabular-nums" id="qFamily">0</span>
+                                    <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('family', 1)">+</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BƯỚC 3: THANH TOÁN VIETQR -->
+            <div id="bkStep3" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến VietQR</h5>
+
+                <div class="row g-4 align-items-center">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="guestPhone">Số điện thoại nhận vé</label>
+                            <input type="tel" id="guestPhone" class="form-control form-control-theme" value="0912345678" placeholder="0912 345 678" />
+                        </div>
+                        <div class="form-check p-3 rounded-3 mb-3" style="background: var(--brand-gold-soft); border: 1px dashed var(--brand-gold);">
+                            <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="recalcTotals()" />
+                            <label class="form-check-label small fw-semibold text-primary-theme" for="chkPoints">
+                                Dùng 40 điểm hội viên để giảm 40.000đ
+                            </label>
+                        </div>
+                        <div id="ageAlert" class="alert alert-danger py-2 small d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Phim phân loại <strong id="ageAlertCode"></strong>: Vui lòng mang CCCD/VNeID khi vào rạp.
+                        </div>
+                    </div>
+                    <div class="col-md-6 text-center">
+                        <div class="p-4 rounded-4 bg-white text-dark border d-inline-block" style="max-width: 280px; width: 100%;">
+                            <div class="fw-bold small mb-1">QUÉT MÃ VIETQR</div>
+                            <div class="small text-muted mb-2">MB Bank · STK 0912345678</div>
+                            <svg width="160" height="160" viewBox="0 0 180 180" class="mb-2">
+                                <rect width="180" height="180" fill="#fff"/>
+                                <rect x="14" y="14" width="44" height="44" fill="#0f172a"/><rect x="22" y="22" width="28" height="28" fill="#fff"/><rect x="28" y="28" width="16" height="16" fill="#0f172a"/>
+                                <rect x="122" y="14" width="44" height="44" fill="#0f172a"/><rect x="130" y="22" width="28" height="28" fill="#fff"/><rect x="136" y="28" width="16" height="16" fill="#0f172a"/>
+                                <rect x="14" y="122" width="44" height="44" fill="#0f172a"/><rect x="22" y="130" width="28" height="28" fill="#fff"/><rect x="28" y="136" width="16" height="16" fill="#0f172a"/>
+                                <rect x="74" y="22" width="16" height="16" fill="#0f172a"/><rect x="74" y="74" width="32" height="32" fill="#0f172a"/>
+                                <rect x="22" y="74" width="16" height="16" fill="#0f172a"/><rect x="122" y="74" width="16" height="16" fill="#0f172a"/>
+                                <rect x="122" y="122" width="44" height="44" fill="#0f172a"/>
+                            </svg>
+                            <div class="fw-bold fs-5 text-danger tabular-nums" id="qrAmt">0đ</div>
+                            <div class="small text-muted">Nội dung: <strong class="text-dark" id="qrRef">VE990128</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BƯỚC 4: VÉ ĐIỆN TỬ HOÀN TẤT -->
+            <div id="bkStep4" class="surface-box p-4 d-none text-center">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 56px; height: 56px; background: var(--brand-green-soft); color: var(--brand-green);">
+                    <i class="bi bi-check-lg fs-2"></i>
+                </div>
+                <h4 class="fw-bold text-primary-theme mb-1">Đặt Vé Thành Công!</h4>
+                <p class="small text-secondary-theme mb-4">Vé đã được lưu vào mục Tra Cứu Vé &amp; Tài Khoản Hội Viên của bạn.</p>
+
+                <div class="subtle-box p-4 text-start mx-auto" style="max-width: 440px;">
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                        <strong class="text-primary-theme">STORYLINE E-TICKET</strong>
+                        <span class="badge bg-danger" id="doneCode">VE990128</span>
+                    </div>
+                    <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
+                    <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
+                    <div class="text-center p-3 bg-white rounded-3 mb-3">
+                        <svg width="140" height="140" viewBox="0 0 130 130">
+                            <rect width="130" height="130" fill="#fff"/>
+                            <rect x="8" y="8" width="34" height="34" fill="#0f172a"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#0f172a"/>
+                            <rect x="88" y="8" width="34" height="34" fill="#0f172a"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#0f172a"/>
+                            <rect x="8" y="88" width="34" height="34" fill="#0f172a"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#0f172a"/>
+                            <rect x="54" y="54" width="22" height="22" fill="#0f172a"/><rect x="88" y="88" width="34" height="34" fill="#0f172a"/>
+                        </svg>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="/Tickets/Lookup" id="btnViewLookup" class="btn-outline-theme flex-fill">Tra Cứu Vé</a>
+                        <a href="/" class="btn-brand flex-fill">Về Trang Chủ</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: TÓM TẮT ĐƠN HÀNG + GÓC NHÌN TỪ GHẾ -->
+        <div class="col-lg-4">
+            <div class="surface-box p-4 sticky-top" style="top: 84px;">
+                <div class="d-flex gap-3 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <img id="sumPoster" src="" alt="Poster" class="rounded-3" style="width: 66px; height: 96px; object-fit: cover;" />
+                    <div>
+                        <span class="badge bg-danger mb-1" id="sumAge">C13</span>
+                        <div class="fw-bold text-primary-theme" id="sumTitle"></div>
+                        <div class="small text-secondary-theme">@room · @showtime (@date/2026)</div>
+                    </div>
+                </div>
+
+                <!-- Góc nhìn từ ghế -->
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold text-primary-theme">Góc nhìn từ ghế</span>
+                        <span class="fw-bold text-danger" id="viewSeatCode">F07</span>
+                    </div>
+                    <div class="seat-view-stage mb-1">
+                        <div class="seat-view-screen" id="viewSeatScreen">MÀN HÌNH 4K</div>
+                    </div>
+                    <div class="small text-muted-theme" id="viewSeatDesc">Hàng F trung tâm · Góc nhìn cân bằng nhất.</div>
+                </div>
+
+                <!-- Bảng tính giá -->
+                <div class="small d-flex flex-column gap-2 pb-3 mb-3 border-bottom tabular-nums" style="border-color: var(--border-color) !important;">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-secondary-theme">Ghế đã chọn</span>
+                        <strong class="text-primary-theme text-end" id="sumSeats">Chưa chọn</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-secondary-theme">Tiền vé</span>
+                        <span class="text-primary-theme" id="sumTicket">0đ</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-secondary-theme">Bắp nước</span>
+                        <span class="text-primary-theme" id="sumCombo">0đ</span>
+                    </div>
+                    <div class="d-flex justify-content-between d-none" id="sumDiscRow">
+                        <span class="text-success">Giảm điểm hội viên</span>
+                        <span class="text-success">-40.000đ</span>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-baseline mb-4 tabular-nums">
+                    <span class="fw-bold text-primary-theme">Tổng cộng</span>
+                    <strong class="fs-4 text-danger" id="sumTotal">0đ</strong>
+                </div>
+
+                <div class="d-flex gap-2" id="bkActionBtns">
+                    <button type="button" class="btn-outline-theme" id="btnPrev" onclick="goStep(curStep - 1)" style="display: none;">Quay Lại</button>
+                    <button type="button" class="btn-brand flex-fill" id="btnNext" onclick="nextStep()">Tiếp Tục</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const bkMovie = window.StorylineData.getMovie("@movieId");
+    const bkDate = "@date/2026", bkTime = "@showtime", bkRoom = "@room";
+    let curStep = 1;
+    let pickedSeats = ["F06", "F07"];
+    let combos = { solo: 0, couple: 0, family: 0 };
+    const newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
+
+    function seatPrice(code) {
+        if (code.startsWith("H")) return 220000;
+        const c = parseInt(code.substring(1), 10);
+        return (["E", "F", "G"].includes(code[0]) && c >= 4 && c <= 11) ? 105000 : 85000;
+    }
+
+    function renderSeats() {
+        const g = document.getElementById("seatGrid");
+        g.innerHTML = "";
+        const rows = ["A", "B", "C", "D", "E", "F", "G", "H"];
+        const sold = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
+
+        rows.forEach(r => {
+            const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+            const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = r;
+            rowEl.appendChild(lbl);
+
+            if (r === "H") {
+                for (let c = 1; c <= 7; c++) {
+                    const code = `H0${c}`;
+                    const b = document.createElement("div");
+                    b.className = "seat-btn seat-pair" + (pickedSeats.includes(code) ? " seat-picked" : "");
+                    b.innerText = code;
+                    b.onclick = () => toggleSeat(b, code);
+                    rowEl.appendChild(b);
+                }
+            } else {
+                for (let c = 1; c <= 14; c++) {
+                    const col = c < 10 ? `0${c}` : `${c}`, code = `${r}${col}`;
+                    const b = document.createElement("div");
+                    if (sold.includes(code)) {
+                        b.className = "seat-btn seat-taken"; b.innerText = "×";
+                    } else {
+                        const isVip = ["E", "F", "G"].includes(r) && c >= 4 && c <= 11;
+                        b.className = (isVip ? "seat-btn seat-vip" : "seat-btn seat-std") + (pickedSeats.includes(code) ? " seat-picked" : "");
+                        b.innerText = col;
+                        b.onclick = () => toggleSeat(b, code);
+                    }
+                    rowEl.appendChild(b);
+                    if (c === 7) { const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp); }
+                }
+            }
+            g.appendChild(rowEl);
+        });
+    }
+
+    function toggleSeat(el, code) {
+        if (pickedSeats.includes(code)) {
+            pickedSeats = pickedSeats.filter(x => x !== code);
+            el.classList.remove("seat-picked");
+        } else {
+            pickedSeats.push(code);
+            el.classList.add("seat-picked");
+            updateSeatView(code);
+        }
+        recalcTotals();
+    }
+
+    function updateSeatView(code) {
+        document.getElementById("viewSeatCode").innerText = code;
+        const r = code[0], c = parseInt(code.substring(1), 10) || 7;
+        const idx = ["A", "B", "C", "D", "E", "F", "G", "H"].indexOf(r);
+        const sc = document.getElementById("viewSeatScreen");
+        sc.style.width = `${Math.max(46, 84 - idx * 5)}%`;
+        sc.style.transform = `rotateX(${Math.max(0, 14 - idx * 2)}deg) rotateY(${((r === "H" ? 4 : 7.5) - c) * 2.2}deg)`;
+        document.getElementById("viewSeatDesc").innerText = idx <= 2 ? `Hàng ${r} · Gần màn hình, góc nhìn lớn.` : r === "H" ? `Hàng H · Ghế đôi riêng tư, bao quát phòng.` : `Hàng ${r} · Góc nhìn cân bằng, thoải mái.`;
+    }
+
+    function adjCombo(k, d) {
+        combos[k] = Math.max(0, combos[k] + d);
+        document.getElementById("qSolo").innerText = combos.solo;
+        document.getElementById("qCouple").innerText = combos.couple;
+        document.getElementById("qFamily").innerText = combos.family;
+        recalcTotals();
+    }
+
+    function recalcTotals() {
+        let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
+        const cb = combos.solo * 85000 + combos.couple * 110000 + combos.family * 165000;
+        const disc = document.getElementById("chkPoints")?.checked ? 40000 : 0;
+        const fin = Math.max(0, t + cb - disc);
+
+        document.getElementById("sumSeats").innerText = pickedSeats.length ? pickedSeats.join(", ") : "Chưa chọn";
+        document.getElementById("sumTicket").innerText = t.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumCombo").innerText = cb.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumDiscRow").classList.toggle("d-none", !disc);
+        document.getElementById("sumTotal").innerText = fin.toLocaleString("vi-VN") + "đ";
+        document.getElementById("qrAmt").innerText = fin.toLocaleString("vi-VN") + "đ";
+        return fin;
+    }
+
+    function goStep(s) {
+        curStep = s;
+        for (let i = 1; i <= 4; i++) {
+            document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
+            const c = document.getElementById(`st${i}`);
+            c.classList.remove("active", "done");
+            if (i === s) c.classList.add("active");
+            else if (i < s) c.classList.add("done");
+        }
+        document.getElementById("btnPrev").style.display = (s > 1 && s < 4) ? "inline-flex" : "none";
+        const btnNext = document.getElementById("btnNext");
+        if (s === 1) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Bắp Nước"; }
+        else if (s === 2) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Thanh Toán"; }
+        else if (s === 3) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Xác Nhận Thanh Toán"; }
+        else { btnNext.style.display = "none"; }
+    }
+
+    function nextStep() {
+        if (curStep === 1 && !pickedSeats.length) { alert("Vui lòng chọn ít nhất 1 ghế."); return; }
+        if (curStep === 3) {
+            const total = recalcTotals();
+            const phone = document.getElementById("guestPhone").value.trim() || "0912345678";
+            window.StorylineAuth.addTicket({
+                code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
+                date: bkDate, time: bkTime, seats: [...pickedSeats], total: total,
+                age: bkMovie.age, status: "Chưa soát vé", phone: phone
+            });
+            document.getElementById("doneCode").innerText = newCode;
+            document.getElementById("doneMovie").innerText = bkMovie.title;
+            document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
+            document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
+        }
+        if (curStep < 4) goStep(curStep + 1);
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        document.getElementById("sumPoster").src = bkMovie.poster;
+        document.getElementById("sumAge").innerText = bkMovie.age;
+        document.getElementById("sumTitle").innerText = bkMovie.title;
+        document.getElementById("qrRef").innerText = newCode;
+
+        if (bkMovie.age === "C16" || bkMovie.age === "C18") {
+            document.getElementById("ageAlert").classList.remove("d-none");
+            document.getElementById("ageAlertCode").innerText = bkMovie.age;
+        }
+
+        renderSeats();
+        updateSeatView("F07");
+        recalcTotals();
+
+        let sec = 300;
+        setInterval(() => {
+            if (sec <= 0) return;
+            sec--;
+            const m = String(Math.floor(sec / 60)).padStart(2, "0");
+            const s = String(sec % 60).padStart(2, "0");
+            document.getElementById("bkCountdown").innerText = `${m}:${s}`;
+        }, 1000);
+    });
+</script>
+}
