@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Cinema.Shared;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.TicketSales;
@@ -7,8 +8,9 @@ namespace Cinema.WinForms.Features.TicketSales;
 public partial class ShowtimeSelectionView : UserControl
 {
     private readonly List<MovieShowtimeCard> cards = [];
+    private readonly MoviePosterCache posters = new();
     private IReadOnlyList<ShowtimeMovie> movies = [];
-    private DateTime today;
+    private string? loadMessage;
     private int columnCount;
     private bool initialized;
 
@@ -18,6 +20,10 @@ public partial class ShowtimeSelectionView : UserControl
     }
 
     public event EventHandler<ShowtimeSelectedEventArgs>? ShowtimeSelected;
+    internal event EventHandler? DateChanged;
+    internal DateOnly SelectedDate => DateOnly.FromDateTime(dateShowtime.Value);
+
+    private static DateTime Today => DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).Date;
 
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -26,10 +32,18 @@ public partial class ShowtimeSelectionView : UserControl
     internal void SetMovies(IReadOnlyList<ShowtimeMovie> availableMovies)
     {
         movies = availableMovies;
+        loadMessage = null;
         if (initialized)
         {
             UpdateFilterOptions();
         }
+    }
+
+    internal void ShowLoadMessage(string message)
+    {
+        movies = [];
+        loadMessage = message;
+        ApplyFilters();
     }
 
     protected override void OnLoad(EventArgs e)
@@ -40,8 +54,7 @@ public partial class ShowtimeSelectionView : UserControl
             return;
         }
 
-        today = DateTime.Today;
-        dateShowtime.Value = today;
+        dateShowtime.Value = Today;
         initialized = true;
         UpdateResponsiveLayout();
         UpdateFilterOptions();
@@ -80,9 +93,23 @@ public partial class ShowtimeSelectionView : UserControl
         }
     }
 
-    private void BtnToday_Click(object? sender, EventArgs e) => dateShowtime.Value = today;
+    private void BtnToday_Click(object? sender, EventArgs e) => SelectDate(Today);
 
-    private void BtnTomorrow_Click(object? sender, EventArgs e) => dateShowtime.Value = today.AddDays(1);
+    private void BtnTomorrow_Click(object? sender, EventArgs e) => SelectDate(Today.AddDays(1));
+
+    private void SelectDate(DateTime date)
+    {
+        if (date == dateShowtime.Value.Date)
+            DateChanged?.Invoke(this, EventArgs.Empty);
+        else
+            dateShowtime.Value = date;
+    }
+
+    private void Date_Changed(object? sender, EventArgs e)
+    {
+        if (initialized)
+            DateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private void Filters_Changed(object? sender, EventArgs e)
     {
@@ -98,6 +125,7 @@ public partial class ShowtimeSelectionView : UserControl
         string search = NormalizeSearchText(txtSearch.Text.Trim());
         string? format = cboFormat.SelectedIndex > 0 ? (string?)cboFormat.SelectedItem : null;
         string? room = cboRoom.SelectedIndex > 0 ? (string?)cboRoom.SelectedItem : null;
+        DateTime today = Today;
         SetQuickDateAppearance(btnToday, selectedDate == today);
         SetQuickDateAppearance(btnTomorrow, selectedDate == today.AddDays(1));
 
@@ -138,7 +166,7 @@ public partial class ShowtimeSelectionView : UserControl
             foreach (var (movie, showtimes) in matches)
             {
                 var card = new MovieShowtimeCard { Dock = DockStyle.Fill };
-                card.SetMovie(movie, showtimes, SelectedShowtime?.Showtime.Id);
+                card.SetMovie(movie, showtimes, SelectedShowtime?.Showtime.Id, posters);
                 card.ShowtimeSelected += Card_ShowtimeSelected;
                 cards.Add(card);
             }
@@ -154,7 +182,8 @@ public partial class ShowtimeSelectionView : UserControl
         gridMovies.Visible = cards.Count > 0;
         lblEmpty.Visible = cards.Count == 0;
         lblInstruction.Visible = cards.Count > 0;
-        lblEmpty.Text = movies.Count == 0 ? "Chưa có dữ liệu suất chiếu" : "Không tìm thấy suất chiếu phù hợp";
+        lblEmpty.Text = loadMessage ?? (movies.Count == 0 ? "Không có suất chiếu đang mở bán trong ngày này"
+            : "Không tìm thấy suất chiếu phù hợp");
         UpdateSelectionLabel();
     }
 
@@ -255,7 +284,7 @@ public partial class ShowtimeSelectionView : UserControl
 }
 
 public sealed record ShowtimeOption(
-    string Id,
+    int Id,
     DateTime StartsAt,
     string Room,
     string Format,
@@ -263,19 +292,22 @@ public sealed record ShowtimeOption(
     int TotalSeats);
 
 public sealed class ShowtimeSelectedEventArgs(
-    string movieId,
+    int movieId,
     string movieTitle,
-    ShowtimeOption showtime) : EventArgs
+    ShowtimeOption showtime,
+    Uri? posterUri = null) : EventArgs
 {
-    public string MovieId { get; } = movieId;
+    public int MovieId { get; } = movieId;
     public string MovieTitle { get; } = movieTitle;
     public ShowtimeOption Showtime { get; } = showtime;
+    public Uri? PosterUri { get; } = posterUri;
 }
 
 internal sealed record ShowtimeMovie(
-    string Id,
+    int Id,
     string Title,
     string Genre,
     int DurationMinutes,
     string Rating,
-    IReadOnlyList<ShowtimeOption> Showtimes);
+    IReadOnlyList<ShowtimeOption> Showtimes,
+    Uri? PosterUri);

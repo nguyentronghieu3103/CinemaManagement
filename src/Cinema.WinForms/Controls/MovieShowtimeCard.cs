@@ -4,14 +4,19 @@ namespace Cinema.WinForms.Controls;
 
 public partial class MovieShowtimeCard : UserControl
 {
+    private readonly Image? placeholderPoster;
+    private Uri? posterUri;
+
     public MovieShowtimeCard()
     {
         InitializeComponent();
+        placeholderPoster = picPoster.Image;
     }
 
     internal event EventHandler<ShowtimeSelectedEventArgs>? ShowtimeSelected;
 
-    internal void SetMovie(ShowtimeMovie movie, IReadOnlyList<ShowtimeOption> showtimes, string? selectedId)
+    internal void SetMovie(ShowtimeMovie movie, IReadOnlyList<ShowtimeOption> showtimes, int? selectedId,
+        MoviePosterCache posters)
     {
         lblMovieTitle.Text = movie.Title;
         lblDetails.Text = $"{movie.Genre}  •  {movie.DurationMinutes} phút";
@@ -23,6 +28,11 @@ public partial class MovieShowtimeCard : UserControl
             ? Color.FromArgb(146, 64, 14)
             : Color.FromArgb(51, 65, 85);
         AccessibleName = movie.Title;
+        picPoster.AccessibleName = $"Poster {movie.Title}";
+        posterUri = movie.PosterUri;
+        SetPoster(placeholderPoster);
+        if (posterUri is { } uri)
+            _ = LoadPosterAsync(uri, posters);
 
         while (flowShowtimes.Controls.Count > 0)
         {
@@ -36,14 +46,46 @@ public partial class MovieShowtimeCard : UserControl
                 TabIndex = flowShowtimes.Controls.Count
             };
             button.Click += (_, _) =>
-                ShowtimeSelected?.Invoke(this, new ShowtimeSelectedEventArgs(movie.Id, movie.Title, showtime));
+                ShowtimeSelected?.Invoke(this, new ShowtimeSelectedEventArgs(movie.Id, movie.Title, showtime, movie.PosterUri));
             flowShowtimes.Controls.Add(button);
         }
 
         HighlightShowtime(selectedId);
     }
 
-    internal void HighlightShowtime(string? selectedId)
+    private async Task LoadPosterAsync(Uri uri, MoviePosterCache posters)
+    {
+        var image = await posters.LoadImageAsync(uri);
+        if (image is null)
+            return;
+
+        if (IsDisposed || Disposing || posterUri != uri)
+            image.Dispose();
+        else
+            SetPoster(image);
+    }
+
+    private void SetPoster(Image? image)
+    {
+        Image? previous = picPoster.Image;
+        picPoster.Image = image;
+        if (previous != placeholderPoster)
+            previous?.Dispose();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !IsDisposed)
+        {
+            if (picPoster is not null)
+                SetPoster(null);
+            placeholderPoster?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    internal void HighlightShowtime(int? selectedId)
     {
         foreach (ShowtimeButton button in flowShowtimes.Controls.OfType<ShowtimeButton>())
         {
@@ -63,7 +105,8 @@ public partial class MovieShowtimeCard : UserControl
                 + $"{showtime.SeatsRemaining}/{showtime.TotalSeats} ghế";
             FlatStyle = FlatStyle.Flat;
             UseVisualStyleBackColor = false;
-            Cursor = Cursors.Hand;
+            Enabled = showtime.SeatsRemaining > 0;
+            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
             Size = new Size(Scale(102, dpi), Scale(68, dpi));
             Margin = new Padding(0, 0, Scale(8, dpi), Scale(6, dpi));
             FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 246, 255);
@@ -82,17 +125,19 @@ public partial class MovieShowtimeCard : UserControl
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            DrawLine(e.Graphics, $"{Showtime.StartsAt:HH:mm}", timeFont, Color.FromArgb(15, 23, 42), 5, 20);
-            DrawLine(e.Graphics, $"{Showtime.Room} • {Showtime.Format}", Font, Color.FromArgb(51, 65, 85), 25, 18);
+            DrawLine(e.Graphics, $"{Showtime.StartsAt:HH:mm} · {Showtime.Format}", timeFont, Color.FromArgb(15, 23, 42), 5, 20);
+            DrawLine(e.Graphics, Showtime.Room, Font, Color.FromArgb(51, 65, 85), 25, 18);
             DrawLine(e.Graphics, $"{Showtime.SeatsRemaining}/{Showtime.TotalSeats} ghế",
                 Font, Color.FromArgb(71, 85, 105), 43, 18);
         }
 
         private void DrawLine(Graphics graphics, string text, Font font, Color color, int top, int height)
         {
-            var bounds = new Rectangle(2, LogicalToDeviceUnits(top), Width - 4, LogicalToDeviceUnits(height));
-            TextRenderer.DrawText(graphics, text, font, bounds, color,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            int inset = LogicalToDeviceUnits(4);
+            var bounds = new Rectangle(inset, LogicalToDeviceUnits(top), Width - 2 * inset, LogicalToDeviceUnits(height));
+            TextRenderer.DrawText(graphics, text, font, bounds, Enabled ? color : SystemColors.GrayText,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
         protected override void Dispose(bool disposing)

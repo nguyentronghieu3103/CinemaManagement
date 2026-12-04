@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>CinemaManagement-Local-Web-4d3d6ac0-946b-4d0c-9a6c-8761d1b0e125</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +14,6 @@
 
   <ItemGroup>
     <Folder Include="ApiControllers\" />
-    <Folder Include="Authorization\" />
   </ItemGroup>
 
 </Project>

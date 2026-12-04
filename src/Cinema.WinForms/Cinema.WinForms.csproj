@@ -10,6 +10,37 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Cinema.Shared\Cinema.Shared.csproj" />
+    <PackageReference Include="FlashCap" Version="1.13.0" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.17" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Forms\MainForm.Shifts.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Update="Forms\ForgotPasswordForm.cs;Forms\VerifyPasswordOtpForm.cs;Forms\ResetPasswordForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Forms\ForgotPasswordForm.Designer.cs">
+      <DependentUpon>ForgotPasswordForm.cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Forms\ForgotPasswordForm.resx">
+      <DependentUpon>ForgotPasswordForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <Compile Update="Forms\VerifyPasswordOtpForm.Designer.cs">
+      <DependentUpon>VerifyPasswordOtpForm.cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Forms\VerifyPasswordOtpForm.resx">
+      <DependentUpon>VerifyPasswordOtpForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <Compile Update="Forms\ResetPasswordForm.Designer.cs">
+      <DependentUpon>ResetPasswordForm.cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Forms\ResetPasswordForm.resx">
+      <DependentUpon>ResetPasswordForm.cs</DependentUpon>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

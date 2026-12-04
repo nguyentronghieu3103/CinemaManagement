@@ -127,7 +127,7 @@ partial class ShowtimeSelectionView
         dateShowtime.Name = "dateShowtime";
         dateShowtime.Size = new Size(128, 30);
         dateShowtime.TabIndex = 2;
-        dateShowtime.ValueChanged += Filters_Changed;
+        dateShowtime.ValueChanged += Date_Changed;
         // 
         // txtSearch
         // 

@@ -1,3 +1,4 @@
+using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Forms;
 
 namespace Cinema.WinForms
@@ -5,15 +6,47 @@ namespace Cinema.WinForms
     internal static class Program
     {
         [STAThread]
-        static void Main(string[] args)
+        static void Main()
         {
             ApplicationConfiguration.Initialize();
-            Form mainForm = args.Contains("--checkin", StringComparer.OrdinalIgnoreCase) || args.Contains("--soatve", StringComparer.OrdinalIgnoreCase)
-                ? new TicketCheckInForm()
-                : args.Contains("--management", StringComparer.OrdinalIgnoreCase)
-                    ? new ManagementForm()
-                    : new MainForm();
-            Application.Run(mainForm);
+            string apiUrl = Environment.GetEnvironmentVariable("CINEMA_API_BASE_URL")
+                ?? "https://localhost:7280/";
+            if (!Uri.TryCreate(apiUrl.TrimEnd('/') + "/", UriKind.Absolute, out var apiAddress) ||
+                apiAddress.Scheme != Uri.UriSchemeHttps)
+            {
+                MessageBox.Show("Địa chỉ API nội bộ phải là URL HTTPS hợp lệ.", "Đăng nhập nội bộ");
+                return;
+            }
+
+            while (RunSession(apiAddress))
+            {
+            }
+        }
+
+        private static bool RunSession(Uri apiAddress)
+        {
+            using var auth = new InternalAuthApiClient(apiAddress);
+            using var login = new Form1(auth);
+            if (login.ShowDialog() != DialogResult.OK || login.SignedInUser is not { } user)
+                return false;
+
+            bool logoutRequested = false;
+            void RequestLogout(Form form)
+            {
+                logoutRequested = true;
+                form.Close();
+            }
+
+            using Form workspace = user.RoleCode switch
+            {
+                "Employee" => new MainForm(user, auth.CreatePosClient(), RequestLogout),
+                "Manager" or "Admin" => new ManagementForm(user, auth.CreatePosClient(), RequestLogout),
+                _ => throw new InvalidOperationException("Vai trò nội bộ không hợp lệ.")
+            };
+
+            Application.Run(workspace);
+            auth.LogoutAsync().GetAwaiter().GetResult();
+            return logoutRequested;
         }
     }
 }

@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Inventory;
 using Cinema.WinForms.Features.Members;
@@ -16,11 +18,23 @@ namespace Cinema.WinForms.Forms
     {
         private Button? activeMenuBtn;
         private Button[] menuButtons = Array.Empty<Button>();
+        private readonly InternalPosApiClient? posApi;
+        private readonly int userId;
 
         public ManagementForm()
         {
             InitializeComponent();
             SetupRuntime();
+        }
+
+        internal ManagementForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
+        {
+            this.posApi = posApi;
+            userId = user.UserAccountId;
+            lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
+            var logout = new ToolStripStatusLabel("Đăng xuất") { IsLink = true };
+            logout.Click += (_, _) => requestLogout(this);
+            statusStrip.Items.Add(logout);
         }
 
         private void SetupRuntime()
@@ -40,7 +54,7 @@ namespace Cinema.WinForms.Forms
             };
             topbar.Resize += (_, __) => { lblBell.Left = topbar.Width - 70; lblBadge.Left = topbar.Width - 48; };
             lblBell.Click += (_, __) => OpenApprovalQueue();
-            lblBadge.Click += (_, __) => OpenApprovalQueue();
+            lblBadge.Hide();
             lblStatusTime.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
 
             // Z-order fix: in WinForms, higher index (back) docks first, index 0 (front) docks last.
@@ -83,7 +97,7 @@ namespace Cinema.WinForms.Forms
                 1 => new UcMoviesAndHalls(),
                 2 => new UcScheduleCoordinator(),
                 3 => new UcFnBConcession(),
-                4 => new UcShiftApproval(),
+                4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
                 5 => new UcCustomerLoyalty(),
                 _ => new UcDashboard()
             };
@@ -92,6 +106,8 @@ namespace Cinema.WinForms.Forms
 
         private void ShowView(UserControl view, Button menuBtn)
         {
+            if (view is UcDashboard dashboard)
+                dashboard.RefundQueueRequested += OpenApprovalQueue;
             if (contentHost.Controls.Count > 0)
             {
                 contentHost.Controls[0].Dispose();
@@ -128,7 +144,9 @@ namespace Cinema.WinForms.Forms
 
         private void OpenApprovalQueue()
         {
-            using var f = new FrmApprovalQueue();
+            if (posApi is null)
+                return;
+            using var f = new FrmApprovalQueue(posApi, userId);
             f.ShowDialog(this);
         }
     }

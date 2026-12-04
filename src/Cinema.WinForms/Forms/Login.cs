@@ -1,7 +1,15 @@
+using System.Text.Json;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
+
 namespace Cinema.WinForms.Forms
 {
     public partial class Form1 : Form
     {
+        private readonly InternalAuthApiClient? authApi;
+
+        internal InternalUser? SignedInUser { get; private set; }
+
         public Form1()
         {
             InitializeComponent();
@@ -24,6 +32,11 @@ namespace Cinema.WinForms.Forms
                 }
             }
             catch { }
+        }
+
+        internal Form1(InternalAuthApiClient authApi) : this()
+        {
+            this.authApi = authApi;
         }
 
         private void CredentialFrame_Enter(object? sender, EventArgs e)
@@ -50,7 +63,7 @@ namespace Cinema.WinForms.Forms
             }
         }
 
-        private void BtnLogin_Click(object? sender, EventArgs e)
+        private async void BtnLogin_Click(object? sender, EventArgs e)
         {
             string username = txtUsername.Text.Trim();
             string password = txtPassword.Text;
@@ -69,8 +82,54 @@ namespace Cinema.WinForms.Forms
                 return;
             }
 
-            // Call the authentication API here when it becomes available.
-            lblError.Text = "Chức năng đăng nhập chưa được kết nối.";
+            if (authApi is null || !btnLogin.Enabled)
+                return;
+
+            lblError.Text = string.Empty;
+            btnLogin.Enabled = false;
+            txtUsername.ReadOnly = true;
+            txtPassword.ReadOnly = true;
+
+            using var cancellation = new CancellationTokenSource();
+            void CancelOnClose(object? sender, FormClosedEventArgs e) => cancellation.Cancel();
+            FormClosed += CancelOnClose;
+
+            try
+            {
+                var (user, error) = await authApi.LoginAsync(
+                    new InternalLoginRequest(username, password), cancellation.Token);
+                if (IsDisposed || !Visible)
+                    return;
+
+                txtPassword.Clear();
+                if (user?.RoleCode is not ("Employee" or "Manager" or "Admin"))
+                {
+                    lblError.Text = error ?? "Máy chủ trả về tài khoản không hợp lệ.";
+                    txtPassword.Focus();
+                    return;
+                }
+
+                SignedInUser = user;
+                DialogResult = DialogResult.OK;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+            {
+                if (!IsDisposed && Visible && !cancellation.IsCancellationRequested)
+                {
+                    txtPassword.Clear();
+                    lblError.Text = "Không thể hoàn tất đăng nhập với máy chủ.";
+                }
+            }
+            finally
+            {
+                FormClosed -= CancelOnClose;
+                if (!IsDisposed)
+                {
+                    btnLogin.Enabled = true;
+                    txtUsername.ReadOnly = false;
+                    txtPassword.ReadOnly = false;
+                }
+            }
         }
 
         private void Credentials_TextChanged(object? sender, EventArgs e)
@@ -91,8 +150,16 @@ namespace Cinema.WinForms.Forms
 
         private void LnkForgotPassword_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
         {
-            // Open ForgotPasswordForm here when the recovery flow is available.
-            lblError.Text = "Chức năng quên mật khẩu chưa được kết nối.";
+            if (authApi is null || !btnLogin.Enabled)
+                return;
+
+            if (ForgotPasswordForm.RunRecovery(this, authApi))
+            {
+                txtPassword.Clear();
+                MessageBox.Show(this, "Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới.",
+                    "Đặt lại mật khẩu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                txtUsername.Focus();
+            }
         }
 
         private void BtnExit_Click(object? sender, EventArgs e)
