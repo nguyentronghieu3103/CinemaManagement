@@ -1,5 +1,6 @@
 // ============================================================================
-// STORYLINE CINEMA - SHARED FRONTEND DATA, REAL MOVIE POSTERS, AUTH & THEME
+// STORYLINE CINEMA - COMPLETE FRONTEND DATA, I18N (VI/EN), TRAILERS, REVIEWS,
+// FAVORITES, TICKETS, AUTH, THEME & TOAST ENGINE
 // ============================================================================
 window.StorylineData = {
     movies: [
@@ -11,6 +12,7 @@ window.StorylineData = {
             cast: "Steve Carell, Kristen Wiig, Will Ferrell",
             language: "Phụ đề & Lồng tiếng",
             room: "Phòng 01", seatsLeft: 82, totalSeats: 140,
+            trailerId: "LtNYaH61dXY",
             synopsis: "Gru cùng đại gia đình đón chào quý tử Gru Jr., nhưng cuộc sống yên bình bị đảo lộn khi Maxime Le Mal trốn ngục quyết tâm trả thù cùng biệt đội Mega Minions.",
             poster: "https://image.tmdb.org/t/p/w500/wWba3TaojhK7NdycRhoQpsG0FaH.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/wWba3TaojhK7NdycRhoQpsG0FaH.jpg",
@@ -29,9 +31,10 @@ window.StorylineData = {
             cast: "Timothée Chalamet, Zendaya, Rebecca Ferguson",
             language: "Tiếng Anh - Phụ đề Việt",
             room: "Phòng 03", seatsLeft: 34, totalSeats: 140,
+            trailerId: "Way9Dexny3w",
             synopsis: "Paul Atreides hợp nhất với Chani và người Fremen trên hành tinh cát Arrakis trong hành trình báo thù và đối mặt định mệnh của cả vũ trụ.",
-            poster: "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY0VCNxlf.jpg",
-            backdrop: "https://image.tmdb.org/t/p/w1280/8b8R8l88Qje9dn9OE8PY0VCNxlf.jpg",
+            poster: "https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg",
+            backdrop: "https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg",
             showtimes: [
                 { time: "16:30", room: "Phòng 03", format: "IMAX Laser", seatsLeft: 54 },
                 { time: "19:45", room: "Phòng 03", format: "IMAX Laser", seatsLeft: 34 },
@@ -46,6 +49,7 @@ window.StorylineData = {
             cast: "Jack Black, Awkwafina, Viola Davis",
             language: "Lồng tiếng & Phụ đề",
             room: "Phòng 02", seatsLeft: 65, totalSeats: 120,
+            trailerId: "_inKs4eeHiI",
             synopsis: "Po được chọn trở thành Thủ lĩnh Tinh thần và phải tìm kiếm Thần Long Đại Hiệp kế nhiệm trước khi phù thủy Tắc Kè Bông triệu hồi tất cả phản diện cũ.",
             poster: "https://image.tmdb.org/t/p/w500/kDp1vUBnMpe8ak4rjgl3cLELqjU.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/kDp1vUBnMpe8ak4rjgl3cLELqjU.jpg",
@@ -63,6 +67,7 @@ window.StorylineData = {
             cast: "Lupita Nyong'o, Pedro Pascal, Kit Connor",
             language: "Lồng tiếng & Phụ đề",
             room: "Phòng 04", seatsLeft: 26, totalSeats: 120,
+            trailerId: "67vbA5ZJdKQ",
             synopsis: "Chuyến phiêu lưu đầy cảm xúc của chú robot Roz lạc trên hòn đảo hoang, học cách thích nghi với thiên nhiên và trở thành người mẹ bất đắc dĩ của một chú ngỗng con.",
             poster: "https://image.tmdb.org/t/p/w500/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg",
@@ -80,6 +85,7 @@ window.StorylineData = {
             cast: "Rebecca Hall, Brian Tyree Henry, Dan Stevens",
             language: "Tiếng Anh - Phụ đề Việt",
             room: "Phòng 03", seatsLeft: 51, totalSeats: 140,
+            trailerId: "lV1OOlGwExM",
             synopsis: "Kong và Godzilla buộc phải hợp sức đối đầu với một mối đe dọa khổng lồ chưa từng được biết đến ẩn sâu bên dưới Trái Đất Rỗng.",
             poster: "https://image.tmdb.org/t/p/w500/z1p34vh7dEOnLDmyCrlUVLuoDzd.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/z1p34vh7dEOnLDmyCrlUVLuoDzd.jpg",
@@ -97,6 +103,7 @@ window.StorylineData = {
             cast: "Choi Min-sik, Kim Go-eun, Lee Do-hyun",
             language: "Tiếng Hàn - Phụ đề Việt",
             room: "Phòng 05", seatsLeft: 18, totalSeats: 100,
+            trailerId: "4b6wT1t2wY4",
             synopsis: "Hai pháp sư trẻ cùng thầy phong thủy hợp tác thực hiện nghi lễ khai quật một ngôi mộ bí ẩn và vô tình đánh thức thế lực hắc ám ngàn năm.",
             poster: "https://image.tmdb.org/t/p/w500/pQYHouPsDw32FhDLr7E3jmw0WTk.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/pQYHouPsDw32FhDLr7E3jmw0WTk.jpg",
@@ -114,6 +121,7 @@ window.StorylineData = {
             cast: "Ryan Reynolds, Hugh Jackman",
             language: "Tiếng Anh - Phụ đề Việt",
             room: "Phòng 03", seatsLeft: 0, totalSeats: 140,
+            trailerId: "73_1biulkYk",
             synopsis: "Wade Wilson hợp tác bất đắc dĩ cùng Wolverine trong một nhiệm vụ xuyên đa vũ trụ đầy kịch tính và hài hước.",
             poster: "https://image.tmdb.org/t/p/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg",
@@ -127,6 +135,7 @@ window.StorylineData = {
             cast: "Amy Poehler, Maya Hawke",
             language: "Lồng tiếng & Phụ đề",
             room: "Phòng 01", seatsLeft: 0, totalSeats: 140,
+            trailerId: "LEjhY15eCx0",
             synopsis: "Trụ sở cảm xúc trong tâm trí Riley bước vào tuổi thiếu niên bất ngờ chào đón những cảm xúc mới đầy hỗn loạn.",
             poster: "https://image.tmdb.org/t/p/w500/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/vpnVM9B6NMmQpWeZvzLvDESb2QY.jpg",
@@ -140,11 +149,21 @@ window.StorylineData = {
             cast: "Paul Mescal, Pedro Pascal, Denzel Washington",
             language: "Tiếng Anh - Phụ đề Việt",
             room: "Phòng 03", seatsLeft: 0, totalSeats: 140,
+            trailerId: "4rgYUipGJNo",
             synopsis: "Nhiều năm sau cái chết của Maximus, Lucius buộc phải bước vào đấu trường Colosseum để giành lại danh dự cho Rome.",
             poster: "https://image.tmdb.org/t/p/w500/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg",
             showtimes: []
         }
+    ],
+
+    combos: [
+        { id: "solo", name: "Combo Solo", desc: "1 Bắp ngọt (M) + 1 Nước ngọt 32oz", price: 85000, badge: "", img: "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=500&auto=format&fit=crop&q=80" },
+        { id: "couple", name: "Combo Couple", desc: "1 Bắp lớn (Phô mai/Caramel) + 2 Nước 32oz", price: 110000, badge: "HOT", img: "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=500&auto=format&fit=crop&q=80" },
+        { id: "family", name: "Combo Gia Đình", desc: "2 Bắp lớn + 3 Nước 32oz + 1 Xúc xích nướng", price: 165000, badge: "TIẾT KIỆM", img: "https://images.unsplash.com/photo-1505686994434-e3cc5abf1330?w=500&auto=format&fit=crop&q=80" },
+        { id: "imax", name: "Combo Galaxy IMAX", desc: "1 Bắp Caramel đặc biệt + 2 Trà đào cam sả + 1 Khoai lắc", price: 145000, badge: "ONLINE ONLY", img: "https://images.unsplash.com/photo-1572177191856-3cde618dee1f?w=500&auto=format&fit=crop&q=80" },
+        { id: "popcorn", name: "Bắp Phô Mai Lớn (L)", desc: "Bắp nổ bơ thơm giòn phủ bột phô mai đậm vị", price: 55000, badge: "", img: "https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?w=500&auto=format&fit=crop&q=80" },
+        { id: "drink", name: "Nước Ngọt / Trà Đào (L)", desc: "Pepsi / 7Up / Trà đào cam sả tươi mát 32oz", price: 39000, badge: "", img: "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=500&auto=format&fit=crop&q=80" }
     ],
 
     dates: [
@@ -161,73 +180,240 @@ window.StorylineData = {
 };
 
 // ============================================================================
-// THEME MANAGER (LIGHT DEFAULT / DARK TOGGLE WITH SMOOTH SPIN)
+// I18N (FULL VI / EN LANGUAGE SWITCHER ACROSS ENTIRE SITE)
+// ============================================================================
+window.StorylineI18n = {
+    KEY: "storyline_lang",
+    dict: {
+        vi: {
+            nav_home: "Trang Chủ", nav_movies: "Phim", nav_showtimes: "Lịch Chiếu",
+            nav_pricing: "Giá Vé", nav_lookup: "Tra Cứu Vé",
+            nav_login: "Đăng Nhập", nav_register: "Đăng Ký", nav_search: "Tìm phim...",
+            dd_profile: "Tài Khoản Hội Viên", dd_tickets: "Vé Của Tôi", dd_rewards: "Đổi Điểm Thưởng", dd_logout: "Đăng Xuất",
+            stage_badge: "SÂN KHẤU PHIM 3D NGÂN HÀ", stage_hint: "· Kéo chuột hoặc bấm poster để xoay 3D",
+            flt_all_now: "Tất Cả Đang Chiếu", flt_anim: "Hoạt Hình", flt_action: "Hành Động / Viễn Tưởng",
+            flt_horror: "Kinh Dị", flt_upcoming: "Sắp Chiếu", flt_all: "Tất cả",
+            sec_movies: "DANH MỤC PHIM", sec_live: "SUẤT CHIẾU SẮP BẮT ĐẦU HÔM NAY",
+            sec_promo: "ƯU ĐÃI & COMBO ĐỘC QUYỀN", sec_tech: "TRẢI NGHIỆM CÔNG NGHỆ RẠP STORYLINE",
+            tab_now: "Đang Chiếu", tab_up: "Sắp Chiếu",
+            btn_buy: "Mua Vé Ngay", btn_more: "Xem Thêm", btn_details: "Chi tiết",
+            link_full_schedule: "Lịch chiếu đầy đủ", link_pricing: "Xem bảng giá",
+            promo1_tag: "COMBO BẮP NƯỚC", promo1_title: "Combo Couple Chỉ 110K", promo1_desc: "1 Bắp lớn + 2 Nước 32oz · Nhận nhanh Fast-Track",
+            promo2_tag: "ƯU ĐÃI U22", promo2_title: "Đồng Giá Học Sinh 65K", promo2_desc: "Áp dụng mọi suất chiếu 2D từ Thứ 2 đến Thứ 5",
+            promo3_tag: "STORYLINE MEMBER", promo3_title: "Tặng 50 Điểm Thành Viên", promo3_desc: "Tích đến 12% mỗi giao dịch · Đổi vé 2D miễn phí",
+            tech1_title: "Màn Hình IMAX 4K", tech1_desc: "Hình ảnh Laser siêu sắc nét, độ tương phản cao trên màn hình cong khổ lớn.",
+            tech2_title: "Âm Thanh Dolby Atmos", tech2_desc: "Hệ thống âm thanh vòm 360° sống động đến từng chi tiết nhỏ nhất.",
+            tech3_title: "Ghế Đôi Sweetbox", tech3_desc: "Hàng ghế đôi riêng tư, êm ái dành riêng cho các cặp đôi và gia đình.",
+            tech4_title: "Soát Vé QR Fast-Track", tech4_desc: "Không cần in vé giấy — quét mã QR trực tiếp tại cửa phòng chiếu trong 3 giây.",
+            ft_movies_col: "Phim & Lịch", ft_account_col: "Tài Khoản & Vé", ft_policy_col: "Chính Sách Rạp",
+            ft_now: "Phim Đang Chiếu", ft_up: "Phim Sắp Chiếu", ft_sch: "Lịch Chiếu Theo Ngày", ft_price: "Bảng Giá Vé",
+            ft_lookup: "Tra Cứu Mã Vé", ft_login: "Đăng Nhập Hội Viên", ft_reg: "Đăng Ký Thành Viên", ft_pts: "Quản Lý Điểm Thưởng",
+            ft_p1: "Thanh toán VietQR tự động xác nhận", ft_p2: "Vào rạp nhanh bằng mã QR điện tử", ft_p3: "Hoàn / hủy vé trước giờ chiếu 60 phút",
+            ft_copy: "© 2026 Storyline Cinema. Cổng đặt vé trực tuyến dành cho khách hàng.",
+            login_title: "Đăng Nhập", login_sub: "Dành cho khách hàng & hội viên Storyline Cinema",
+            login_or: "hoặc tiếp tục với", login_no_acc: "Chưa có tài khoản?",
+            reg_title: "Đăng Ký Hội Viên", reg_sub: "Nhập thông tin cá nhân để tạo tài khoản Storyline Cinema",
+            reg_btn: "Tạo Tài Khoản & Nhận 50 Điểm", reg_or: "hoặc đăng ký nhanh với", reg_has_acc: "Đã có tài khoản?",
+            bk_step1: "1. Chọn Ghế", bk_step2: "2. Bắp Nước (6 Combo)", bk_step3: "3. Thanh Toán", bk_step4: "4. Vé Điện Tử",
+            bk_hold: "Thời gian giữ ghế:", bk_screen: "MÀN HÌNH CHIẾU", bk_total: "Tổng cộng",
+            sch_title: "Lịch Chiếu Tại Rạp Storyline", price_title: "Bảng Giá Vé, Bắp Nước & Ưu Đãi", lookup_title: "Tra Cứu Vé Điện Tử",
+            sup_title: "Trung Tâm Hỗ Trợ & Chỉ Đường Đến Rạp", sup_faq: "Câu Hỏi Thường Gặp (FAQ)",
+            news_title: "Góc Điện Ảnh & Sự Kiện Rạp", cta_book: "Đặt Vé"
+        },
+        en: {
+            nav_home: "Home", nav_movies: "Movies", nav_showtimes: "Showtimes",
+            nav_pricing: "Pricing", nav_lookup: "Ticket Lookup",
+            nav_login: "Sign In", nav_register: "Sign Up", nav_search: "Search movies...",
+            dd_profile: "Member Account", dd_tickets: "My Tickets", dd_rewards: "Redeem Points", dd_logout: "Sign Out",
+            stage_badge: "3D GALAXY FILM STAGE", stage_hint: "· Drag or click any poster to spin in 3D",
+            flt_all_now: "All Now Showing", flt_anim: "Animation", flt_action: "Action / Sci-Fi",
+            flt_horror: "Horror", flt_upcoming: "Coming Soon", flt_all: "All",
+            sec_movies: "MOVIE CATALOG", sec_live: "STARTING SOON TODAY",
+            sec_promo: "EXCLUSIVE PROMOS & COMBOS", sec_tech: "STORYLINE CINEMA EXPERIENCE",
+            tab_now: "Now Showing", tab_up: "Coming Soon",
+            btn_buy: "Book Tickets", btn_more: "View All", btn_details: "Details",
+            link_full_schedule: "Full schedule", link_pricing: "View pricing",
+            promo1_tag: "CONCESSION DEAL", promo1_title: "Couple Combo Only 110K", promo1_desc: "1 Large Popcorn + 2 Sodas 32oz · Fast-Track pickup",
+            promo2_tag: "STUDENT U22", promo2_title: "Flat 65K For Students", promo2_desc: "Valid for all 2D showtimes Monday to Thursday",
+            promo3_tag: "STORYLINE MEMBER", promo3_title: "Free 50 Welcome Points", promo3_desc: "Earn up to 12% per order · Redeem free 2D tickets",
+            tech1_title: "IMAX 4K Laser", tech1_desc: "Ultra-sharp Laser projection with vivid contrast on a giant curved screen.",
+            tech2_title: "Dolby Atmos 7.1", tech2_desc: "Immersive 360° surround sound bringing every cinematic detail to life.",
+            tech3_title: "Sweetbox Couple Seats", tech3_desc: "Cozy private double seating designed for couples and families.",
+            tech4_title: "Fast-Track QR Check-in", tech4_desc: "Paperless entry — scan your e-ticket QR code at the gate in 3 seconds.",
+            ft_movies_col: "Movies & Schedule", ft_account_col: "Account & Tickets", ft_policy_col: "Cinema Policies",
+            ft_now: "Now Showing", ft_up: "Coming Soon", ft_sch: "Daily Showtimes", ft_price: "Ticket Pricing",
+            ft_lookup: "Ticket Lookup", ft_login: "Member Sign In", ft_reg: "Join Membership", ft_pts: "Manage Rewards",
+            ft_p1: "Instant VietQR payment verification", ft_p2: "Fast-Track entry via QR e-ticket", ft_p3: "Online refund requests up to 60 mins prior",
+            ft_copy: "© 2026 Storyline Cinema. Online customer ticket booking portal.",
+            login_title: "Sign In", login_sub: "For Storyline Cinema guests & members",
+            login_or: "or continue with", login_no_acc: "Don't have an account?",
+            reg_title: "Join Membership", reg_sub: "Create your Storyline Cinema member account",
+            reg_btn: "Create Account & Get 50 Points", reg_or: "or sign up with", reg_has_acc: "Already have an account?",
+            bk_step1: "1. Select Seats", bk_step2: "2. Concessions (6 Combos)", bk_step3: "3. Payment", bk_step4: "4. E-Ticket",
+            bk_hold: "Seat hold timer:", bk_screen: "CINEMA SCREEN", bk_total: "Total",
+            sch_title: "Daily Showtimes at Storyline", price_title: "Ticket Pricing, Combos & Offers", lookup_title: "E-Ticket Lookup",
+            sup_title: "Support Center & Cinema Directions", sup_faq: "Frequently Asked Questions (FAQ)",
+            news_title: "Cinema News & Movie Reviews", cta_book: "Book Now"
+        }
+    },
+    getLang() { return localStorage.getItem(this.KEY) || "vi"; },
+    t(key) {
+        const lang = this.getLang();
+        return (this.dict[lang] && this.dict[lang][key]) || this.dict.vi[key] || key;
+    },
+    init() { this.apply(this.getLang(), false); },
+    apply(lang, notify = true) {
+        localStorage.setItem(this.KEY, lang);
+        document.documentElement.lang = lang;
+        const d = this.dict[lang] || this.dict.vi;
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+            const key = el.getAttribute("data-i18n");
+            if (d[key]) el.textContent = d[key];
+        });
+        document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+            const key = el.getAttribute("data-i18n-placeholder");
+            if (d[key]) el.placeholder = d[key];
+        });
+        const lbl = document.getElementById("langToggleLabel");
+        if (lbl) lbl.textContent = lang.toUpperCase();
+        window.dispatchEvent(new CustomEvent("storyline:lang-changed", { detail: lang }));
+        if (notify) {
+            window.StorylineToast.show(lang === "en" ? "Switched language to English" : "Đã chuyển ngôn ngữ sang Tiếng Việt", "info");
+        }
+    },
+    toggle() {
+        const next = this.getLang() === "vi" ? "en" : "vi";
+        this.apply(next, true);
+    }
+};
+
+// ============================================================================
+// TOAST NOTIFICATION SYSTEM (THAY CHO ALERT THÔ)
+// ============================================================================
+window.StorylineToast = {
+    show(message, type = "info") {
+        let wrap = document.getElementById("storylineToastWrap");
+        if (!wrap) {
+            wrap = document.createElement("div");
+            wrap.id = "storylineToastWrap";
+            wrap.className = "toast-wrap";
+            document.body.appendChild(wrap);
+        }
+        const icon = type === "success" ? "bi-check-circle-fill text-success"
+            : type === "error" ? "bi-exclamation-circle-fill text-danger"
+            : "bi-stars text-brand";
+        const el = document.createElement("div");
+        el.className = "cinema-toast";
+        el.innerHTML = `<i class="bi ${icon}"></i><span>${message}</span>`;
+        wrap.appendChild(el);
+        setTimeout(() => { el.classList.add("hide"); setTimeout(() => el.remove(), 300); }, 3200);
+    }
+};
+
+// ============================================================================
+// THEME MANAGER (LIGHT / DARK)
 // ============================================================================
 window.StorylineTheme = {
     KEY: "storyline_theme",
-    init() {
-        const saved = localStorage.getItem(this.KEY) || "light";
-        this.apply(saved);
-    },
+    init() { this.apply(localStorage.getItem(this.KEY) || "light"); },
     apply(theme) {
         document.documentElement.setAttribute("data-theme", theme);
         localStorage.setItem(this.KEY, theme);
         const icon = document.getElementById("themeToggleIcon");
-        if (icon) {
-            icon.className = theme === "dark" ? "bi bi-sun-fill" : "bi bi-moon-stars-fill";
-        }
+        if (icon) icon.className = theme === "dark" ? "bi bi-sun-fill" : "bi bi-moon-stars-fill";
     },
     toggle() {
         const cur = document.documentElement.getAttribute("data-theme") || "light";
         const btn = document.getElementById("btnThemeToggle");
-        if (btn) {
-            btn.classList.remove("theme-spin");
-            void btn.offsetWidth;
-            btn.classList.add("theme-spin");
-        }
+        if (btn) { btn.classList.remove("theme-spin"); void btn.offsetWidth; btn.classList.add("theme-spin"); }
         this.apply(cur === "dark" ? "light" : "dark");
     }
 };
 
 // ============================================================================
-// AUTH & TICKET STORE (LOCALSTORAGE DEMO)
+// AUTH, TICKETS, REVIEWS & FAVORITES STORE
 // ============================================================================
 window.StorylineAuth = {
     KEY: "storyline_member_demo",
     TICKETS_KEY: "storyline_tickets_demo",
-    getUser() {
-        try { const r = localStorage.getItem(this.KEY); return r ? JSON.parse(r) : null; } catch { return null; }
+    FAV_KEY: "storyline_fav_movies",
+    REVIEWS_KEY: "storyline_movie_reviews",
+
+    getUser() { try { const r = localStorage.getItem(this.KEY); return r ? JSON.parse(r) : null; } catch { return null; } },
+    login(user) { localStorage.setItem(this.KEY, JSON.stringify(user)); this.syncNavbar(); },
+    logout() { localStorage.removeItem(this.KEY); this.syncNavbar(); },
+
+    getFavorites() { try { return JSON.parse(localStorage.getItem(this.FAV_KEY) || "[]"); } catch { return []; } },
+    toggleFavorite(movieId, title) {
+        let favs = this.getFavorites();
+        const exists = favs.includes(movieId);
+        favs = exists ? favs.filter(x => x !== movieId) : [...favs, movieId];
+        localStorage.setItem(this.FAV_KEY, JSON.stringify(favs));
+        window.StorylineToast.show(exists ? `Đã bỏ "${title}" khỏi yêu thích` : `Đã lưu "${title}" vào danh sách yêu thích`, exists ? "info" : "success");
+        return !exists;
     },
-    login(user) {
-        localStorage.setItem(this.KEY, JSON.stringify(user));
-        this.syncNavbar();
-    },
-    logout() {
-        localStorage.removeItem(this.KEY);
-        this.syncNavbar();
-    },
-    getTickets() {
-        const defaults = [
-            {
-                code: "VE882194", movie: "Kẻ Trộm Mặt Trăng 4", room: "Phòng 01", format: "2D Phụ đề",
-                date: "04/12/2026", time: "19:30", seats: ["F06", "F07"], total: 320000,
-                age: "C13", status: "Chưa soát vé", phone: "0912345678"
-            },
-            {
-                code: "VE771203", movie: "Dune: Hành Tinh Cát 2", room: "Phòng 03", format: "IMAX Laser",
-                date: "15/11/2026", time: "20:00", seats: ["E06", "E07"], total: 360000,
-                age: "C16", status: "Đã vào rạp", phone: "0912345678"
-            }
+
+    getReviews(movieId) {
+        const seed = [
+            { author: "Minh Quân", stars: 5, date: "03/12/2026", text: "Hình ảnh IMAX 4K siêu nét, âm thanh Dolby Atmos cực đã! Rất đáng xem ngoài rạp." },
+            { author: "Thảo Vy", stars: 4, date: "02/12/2026", text: "Phim cuốn từ đầu tới cuối, ghế VIP hàng F ngồi rất thoải mái, soát vé QR nhanh." }
         ];
         try {
-            const raw = localStorage.getItem(this.TICKETS_KEY);
-            return raw ? JSON.parse(raw) : defaults;
-        } catch { return defaults; }
+            const all = JSON.parse(localStorage.getItem(this.REVIEWS_KEY) || "{}");
+            return all[movieId] || seed;
+        } catch { return seed; }
+    },
+    addReview(movieId, review) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem(this.REVIEWS_KEY) || "{}"); } catch {}
+        const list = all[movieId] || this.getReviews(movieId);
+        list.unshift(review);
+        all[movieId] = list;
+        localStorage.setItem(this.REVIEWS_KEY, JSON.stringify(all));
+    },
+
+    getTickets() {
+        const defaults = [
+            { code: "VE882194", movie: "Kẻ Trộm Mặt Trăng 4", room: "Phòng 01", format: "2D Phụ đề", date: "04/12/2026", time: "19:30", seats: ["F06", "F07"], total: 320000, age: "C13", status: "Chưa soát vé", phone: "0912345678" },
+            { code: "VE771203", movie: "Dune: Hành Tinh Cát 2", room: "Phòng 03", format: "IMAX Laser", date: "15/11/2026", time: "20:00", seats: ["E06", "E07"], total: 360000, age: "C16", status: "Đã vào rạp", phone: "0912345678" }
+        ];
+        try { const raw = localStorage.getItem(this.TICKETS_KEY); return raw ? JSON.parse(raw) : defaults; } catch { return defaults; }
     },
     addTicket(ticket) {
         const list = this.getTickets();
         list.unshift(ticket);
         localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
+    },
+    updateTicketStatus(code, status) {
+        const list = this.getTickets();
+        const target = list.find(t => t.code.toUpperCase() === (code || "").toUpperCase());
+        if (target) {
+            target.status = status;
+            localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
+        }
+        return target;
+    },
+    addCombosToTicket(code, addedItems, extraTotal) {
+        const list = this.getTickets();
+        const target = list.find(t => t.code.toUpperCase() === (code || "").toUpperCase());
+        if (target) {
+            target.combos = target.combos || [];
+            addedItems.forEach(item => {
+                const ex = target.combos.find(c => c.name === item.name);
+                if (ex) ex.qty += item.qty;
+                else target.combos.push({ name: item.name, qty: item.qty });
+            });
+            target.total = (target.total || 0) + extraTotal;
+            localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
+        }
+        return target;
+    },
+    updateUserProfile(patch) {
+        const u = this.getUser();
+        if (!u) return null;
+        const next = { ...u, ...patch };
+        this.login(next);
+        return next;
     },
     findTicket(query) {
         const q = (query || "").trim().toUpperCase();
@@ -247,7 +433,7 @@ window.StorylineAuth = {
         if (u) {
             document.getElementById("navAvatarInitials").innerText = this.initials(u.name);
             document.getElementById("navUserName").innerText = u.name;
-            document.getElementById("navUserPoints").innerText = `${u.points}đ`;
+            document.getElementById("navUserPoints").innerText = `${u.points} điểm`;
             document.getElementById("ddUserName").innerText = u.name;
             document.getElementById("ddUserTier").innerText = `${u.tier} Member · SL-882194`;
         }
@@ -255,22 +441,14 @@ window.StorylineAuth = {
 };
 
 // ============================================================================
-// GLOBAL SCROLL REVEAL & 3D POSTER TILT HELPER
+// MOTION HELPERS (SCROLL REVEAL + 3D TILT GLARE)
 // ============================================================================
 window.StorylineMotion = {
     initReveal() {
         const els = document.querySelectorAll(".reveal-up");
-        if (!("IntersectionObserver" in window)) {
-            els.forEach(el => el.classList.add("is-visible"));
-            return;
-        }
+        if (!("IntersectionObserver" in window)) { els.forEach(el => el.classList.add("is-visible")); return; }
         const obs = new IntersectionObserver((entries) => {
-            entries.forEach(en => {
-                if (en.isIntersecting) {
-                    en.target.classList.add("is-visible");
-                    obs.unobserve(en.target);
-                }
-            });
+            entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add("is-visible"); obs.unobserve(en.target); } });
         }, { threshold: 0.08 });
         els.forEach(el => obs.observe(el));
     },
@@ -287,9 +465,114 @@ window.StorylineMotion = {
                 card.style.setProperty("--gy", `${(py * 100).toFixed(1)}%`);
                 card.style.transform = `perspective(760px) rotateX(${(-(py - 0.5) * 8).toFixed(2)}deg) rotateY(${((px - 0.5) * 8).toFixed(2)}deg) translateY(-4px)`;
             });
-            card.addEventListener("mouseleave", () => {
-                card.style.transform = "";
-            });
+            card.addEventListener("mouseleave", () => { card.style.transform = ""; });
         });
+    }
+};
+
+// ============================================================================
+// E-TICKET PNG IMAGE EXPORTER (100% FRONTEND HTML5 CANVAS)
+// ============================================================================
+window.StorylineTicketExport = {
+    downloadPng(ticket) {
+        if (!ticket) return;
+        const c = document.createElement("canvas");
+        c.width = 820; c.height = 420;
+        const ctx = c.getContext("2d");
+
+        // Deep Cosmic Galaxy Card Background
+        const bg = ctx.createLinearGradient(0, 0, 820, 420);
+        bg.addColorStop(0, "#12092e");
+        bg.addColorStop(0.55, "#2b1363");
+        bg.addColorStop(1, "#6b1556");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 820, 420, 26);
+        ctx.fill();
+
+        // Perforated divider line + ticket notches
+        ctx.strokeStyle = "rgba(196, 181, 253, 0.35)";
+        ctx.setLineDash([7, 7]);
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(545, 28); ctx.lineTo(545, 392); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#080418";
+        ctx.beginPath(); ctx.arc(545, 0, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(545, 420, 18, 0, Math.PI * 2); ctx.fill();
+
+        // Left Info Side
+        ctx.fillStyle = "#7dd3fc";
+        ctx.font = "800 14px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("STORYLINE CINEMA · E-TICKET", 36, 48);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 28px 'Plus Jakarta Sans', sans-serif";
+        const title = (ticket.movie || "Phim").substring(0, 30);
+        ctx.fillText(title, 36, 98);
+
+        ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+        ctx.font = "600 15px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(`${ticket.format || "2D"}  ·  Phân loại ${ticket.age || "P"}  ·  ${ticket.room || "Phòng 01"}`, 36, 130);
+
+        const drawField = (lbl, val, x, y, valColor = "#ffffff") => {
+            ctx.fillStyle = "rgba(203, 213, 225, 0.72)";
+            ctx.font = "600 12px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText(lbl, x, y);
+            ctx.fillStyle = valColor;
+            ctx.font = "800 18px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText(val, x, y + 24);
+        };
+
+        drawField("SUẤT CHIẾU", `${ticket.time || "19:30"} · ${ticket.date || "04/12/2026"}`, 36, 182);
+        drawField("GHẾ NGỒI", Array.isArray(ticket.seats) ? ticket.seats.join(", ") : (ticket.seats || "F07"), 36, 250, "#67e8f9");
+        drawField("TỔNG THANH TOÁN", `${(ticket.total || 0).toLocaleString("vi-VN")}đ`, 300, 182, "#f9a8d4");
+        drawField("TRẠNG THÁI", ticket.status || "Chưa soát vé", 300, 250, "#86efac");
+
+        ctx.fillStyle = "rgba(226, 232, 240, 0.65)";
+        ctx.font = "500 13px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM · Hotline 1900 8888", 36, 378);
+
+        // Right QR Stub
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(584, 62, 196, 196, 16);
+        ctx.fill();
+
+        // Crisp stylized QR blocks seeded by ticket code
+        const seedStr = String(ticket.code || "VE882194");
+        ctx.fillStyle = "#14112e";
+        const drawFinder = (fx, fy) => {
+            ctx.fillStyle = "#14112e"; ctx.fillRect(fx, fy, 42, 42);
+            ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 6, fy + 6, 30, 30);
+            ctx.fillStyle = "#14112e"; ctx.fillRect(fx + 12, fy + 12, 18, 18);
+        };
+        drawFinder(600, 78); drawFinder(722, 78); drawFinder(600, 200);
+        for (let r = 0; r < 9; r++) {
+            for (let col = 0; col < 9; col++) {
+                if ((r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)) continue;
+                const hash = (seedStr.charCodeAt((r * 9 + col) % seedStr.length) + r * 17 + col * 31) % 3;
+                if (hash !== 0) {
+                    ctx.fillStyle = (r === 4 && col === 4) ? "#7c3aed" : "#14112e";
+                    ctx.fillRect(602 + col * 18, 80 + r * 18, 14, 14);
+                }
+            }
+        }
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(ticket.code || "VE882194", 682, 300);
+
+        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+        ctx.font = "600 13px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("Quét mã QR tại cổng soát vé", 682, 330);
+        ctx.fillText("Fast-Track 3 Giây", 682, 350);
+
+        const link = document.createElement("a");
+        link.download = `Storyline_Ticket_${ticket.code || "ETicket"}.png`;
+        link.href = c.toDataURL("image/png");
+        link.click();
+        window.StorylineToast.show(`Đã tải ảnh vé ${ticket.code || ""}!`, "success");
     }
 };

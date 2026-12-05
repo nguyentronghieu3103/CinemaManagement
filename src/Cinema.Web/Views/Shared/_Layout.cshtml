@@ -8,8 +8,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Storyline Cinema</title>
+    <meta name="description" content="@(ViewData["MetaDescription"] ?? "Storyline Cinema — Đặt vé xem phim trực tuyến IMAX 4K, Dolby Atmos 7.1, xem trước phòng chiếu 3D 360°, thanh toán VietQR & soát vé QR Fast-Track 3 giây.")" />
+    <meta name="keywords" content="Storyline Cinema, đặt vé xem phim, lịch chiếu phim, rạp chiếu phim IMAX, Dolby Atmos, vé điện tử QR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="@ViewData["Title"] - Storyline Cinema" />
+    <meta property="og:description" content="@(ViewData["MetaDescription"] ?? "Trải nghiệm đặt vé xem phim 3D 360° chuẩn rạp IMAX 4K & Dolby Atmos tại Storyline Cinema.")" />
+    <meta property="og:image" content="/images/fpv/fpv-center.jpg" />
+    <link rel="icon" type="image/png" href="~/images/storyline_logo.png" />
 
-    <!-- Tránh chớp màu khi tải lại trang -->
     <script>
         (function () {
             var saved = localStorage.getItem('storyline_theme') || 'light';
@@ -26,9 +32,9 @@
     <link rel="stylesheet" href="~/css/cinema-customer.css" asp-append-version="true" />
 </head>
 <body>
-    <!-- TOP NAVBAR (MULTI-PAGE + LIGHT/DARK TOGGLE) -->
+    <!-- SINGLE-ROW REAL CINEMA HEADER (CLEAN, NO DUPLICATES, BE-READY) -->
     <header class="sticky-top">
-        <nav class="navbar navbar-expand-lg cinema-navbar">
+        <nav class="navbar navbar-expand-xl cinema-navbar">
             <div class="container-xl">
                 <a class="brand-link" href="/">
                     <img src="~/images/storyline_logo.png" alt="Storyline Cinema" class="brand-logo" />
@@ -43,34 +49,56 @@
                 </button>
 
                 <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-1">
-                        <li class="nav-item">
-                            <a class="nav-link nav-item-link @(currentController == "Home" && currentAction == "Index" ? "active" : "")" href="/">Trang Chủ</a>
+                    <ul class="navbar-nav mx-auto mb-2 mb-xl-0 gap-1">
+                        <li class="nav-item dropdown">
+                            <a class="nav-link nav-item-link dropdown-toggle @(currentController == "Movies" ? "active" : "")" href="/Movies" role="button" data-bs-toggle="dropdown" aria-expanded="false" data-i18n="nav_movies">
+                                Phim
+                            </a>
+                            <ul class="dropdown-menu theme-dropdown mt-1">
+                                <li><a class="dropdown-item" href="/Movies?tab=now"><i class="bi bi-film me-2 text-brand"></i>Phim Đang Chiếu</a></li>
+                                <li><a class="dropdown-item" href="/Movies?tab=upcoming"><i class="bi bi-calendar-event me-2 text-brand"></i>Phim Sắp Chiếu</a></li>
+                                <li><hr class="dropdown-divider my-1" style="border-color: var(--border-color);"></li>
+                                <li><a class="dropdown-item" href="/Home/News"><i class="bi bi-newspaper me-2 text-brand"></i>Góc Điện Ảnh &amp; Review</a></li>
+                            </ul>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link nav-item-link @(currentController == "Movies" ? "active" : "")" href="/Movies">Phim</a>
+                            <a class="nav-link nav-item-link @(currentController == "Showtimes" ? "active" : "")" href="/Showtimes" data-i18n="nav_showtimes">Lịch Chiếu</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link nav-item-link @(currentController == "Showtimes" ? "active" : "")" href="/Showtimes">Lịch Chiếu</a>
+                            <a class="nav-link nav-item-link @(currentController == "Home" && currentAction == "Pricing" ? "active" : "")" href="/Home/Pricing" data-i18n="nav_pricing">Giá Vé</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link nav-item-link @(currentController == "Home" && currentAction == "Pricing" ? "active" : "")" href="/Home/Pricing">Giá Vé</a>
+                            <a class="nav-link nav-item-link" href="/Home/Pricing#uu-dai">Ưu Đãi</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link nav-item-link @(currentController == "Tickets" ? "active" : "")" href="/Tickets/Lookup">Tra Cứu Vé</a>
+                            <a class="nav-link nav-item-link @(currentController == "Tickets" ? "active" : "")" href="/Tickets/Lookup" data-i18n="nav_lookup">Tra Cứu Vé</a>
                         </li>
                     </ul>
 
-                    <div class="d-flex align-items-center gap-2 pt-2 pt-lg-0">
-                        <!-- Nút chuyển đổi Sáng / Tối -->
-                        <button type="button" class="theme-toggle-btn" id="btnThemeToggle" onclick="window.StorylineTheme.toggle()" title="Chuyển chế độ Sáng / Tối" aria-label="Chuyển chế độ Sáng Tối">
+                    <div class="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xl-0">
+                        <!-- Tìm kiếm nhanh xổ kết quả tức thì -->
+                        <div class="nav-search-wrap">
+                            <i class="bi bi-search nav-search-icon"></i>
+                            <input type="text" class="nav-search-input" id="navSearchInput" data-i18n-placeholder="nav_search" placeholder="Tìm phim..." autocomplete="off" />
+                            <div class="nav-search-dropdown d-none" id="navSearchResults"></div>
+                        </div>
+
+                        <!-- Nút tiện ích phẳng không viền thừa -->
+                        <button type="button" class="nav-ghost-btn" id="btnLangToggle" onclick="window.StorylineI18n.toggle()" title="Chuyển ngôn ngữ VI / EN">
+                            <i class="bi bi-globe2"></i>
+                            <span id="langToggleLabel">VI</span>
+                        </button>
+
+                        <button type="button" class="nav-ghost-btn" id="btnThemeToggle" onclick="window.StorylineTheme.toggle()" title="Chuyển chế độ Sáng / Tối" aria-label="Chuyển Sáng Tối">
                             <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
                         </button>
 
-                        <!-- PRE-LOGIN -->
-                        <div id="preLoginAuthArea" class="d-flex align-items-center gap-2">
-                            <a href="/Account/Login" class="btn-outline-theme py-2 px-3">Đăng Nhập</a>
-                            <a href="/Account/Register" class="btn-brand py-2 px-3">Đăng Ký</a>
+                        <!-- PRE-LOGIN: 1 link Đăng nhập gọn gàng -->
+                        <div id="preLoginAuthArea" class="d-inline-flex align-items-center">
+                            <a href="/Account/Login" class="nav-ghost-btn text-decoration-none px-2">
+                                <i class="bi bi-person-circle fs-6"></i>
+                                <span data-i18n="nav_login">Đăng Nhập</span>
+                            </a>
                         </div>
 
                         <!-- POST-LOGIN -->
@@ -79,7 +107,7 @@
                                 <button class="user-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     <span class="user-avatar" id="navAvatarInitials">AN</span>
                                     <span id="navUserName">Nguyễn Văn An</span>
-                                    <span class="badge rounded-pill tabular-nums" style="background: var(--brand-gold-soft); color: var(--brand-gold);" id="navUserPoints">250đ</span>
+                                    <span class="badge rounded-pill tabular-nums" style="background: var(--brand-primary-soft); color: var(--brand-primary);" id="navUserPoints">250 điểm</span>
                                     <i class="bi bi-chevron-down small text-muted-theme"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end theme-dropdown mt-2">
@@ -87,14 +115,21 @@
                                         <div class="fw-bold small text-primary-theme" id="ddUserName">Nguyễn Văn An</div>
                                         <div class="small text-muted-theme" id="ddUserTier">Gold Member · SL-882194</div>
                                     </li>
-                                    <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person-vcard me-2"></i>Tài Khoản Hội Viên</a></li>
-                                    <li><a class="dropdown-item" href="/Account/Profile?tab=tickets"><i class="bi bi-ticket-perforated me-2"></i>Vé Của Tôi</a></li>
-                                    <li><a class="dropdown-item" href="/Account/Profile?tab=rewards"><i class="bi bi-gift me-2"></i>Đổi Điểm Thưởng</a></li>
+                                    <li><a class="dropdown-item" href="/Account/Profile"><i class="bi bi-person-vcard me-2"></i><span data-i18n="dd_profile">Tài Khoản Hội Viên</span></a></li>
+                                    <li><a class="dropdown-item" href="/Account/Profile?tab=tickets"><i class="bi bi-ticket-perforated me-2"></i><span data-i18n="dd_tickets">Vé Của Tôi</span></a></li>
+                                    <li><a class="dropdown-item" href="/Account/Profile?tab=favorites"><i class="bi bi-heart me-2"></i><span>Phim Yêu Thích</span></a></li>
+                                    <li><a class="dropdown-item" href="/Account/Profile?tab=rewards"><i class="bi bi-gift me-2"></i><span data-i18n="dd_rewards">Đổi Điểm Thưởng</span></a></li>
                                     <li><hr class="dropdown-divider my-1" style="border-color: var(--border-color);"></li>
-                                    <li><a class="dropdown-item text-danger" href="javascript:void(0)" id="btnLogoutUser"><i class="bi bi-box-arrow-right me-2"></i>Đăng Xuất</a></li>
+                                    <li><a class="dropdown-item text-danger" href="javascript:void(0)" id="btnLogoutUser"><i class="bi bi-box-arrow-right me-2"></i><span data-i18n="dd_logout">Đăng Xuất</span></a></li>
                                 </ul>
                             </div>
                         </div>
+
+                        <!-- Nút CTA nổi bật duy nhất trên Header: ĐẶT VÉ NGAY -->
+                        <a href="/Showtimes" class="btn-brand py-2 px-3" style="height: 38px;">
+                            <i class="bi bi-ticket-perforated-fill"></i>
+                            <span data-i18n="cta_book">Đặt Vé</span>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -109,57 +144,97 @@
     {
         <footer class="cinema-footer">
             <div class="container-xl">
+                <!-- Newsletter Bar (BE-ready: POST /api/newsletter) -->
+                <div class="footer-newsletter-bar mb-5">
+                    <div class="row align-items-center g-3">
+                        <div class="col-lg-6">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="badge bg-galaxy">BẢN TIN NGÂN HÀ</span>
+                                <span class="small text-white-50">Cập nhật mỗi thứ 5</span>
+                            </div>
+                            <h5 class="fw-extrabold text-white mb-0">Nhận Lịch Chiếu Sớm &amp; Mã Giảm Giá Độc Quyền</h5>
+                        </div>
+                        <div class="col-lg-6">
+                            <form class="d-flex gap-2" onsubmit="event.preventDefault(); const inp=document.getElementById('ftNewsEmail'); if(inp.value.trim()){ window.StorylineToast.show('Đã đăng ký nhận bản tin ưu đãi cho ' + inp.value.trim(), 'success'); inp.value=''; }">
+                                <input type="email" id="ftNewsEmail" class="form-control rounded-pill px-3 border-0" placeholder="Nhập email của bạn..." required />
+                                <button type="submit" class="btn-brand rounded-pill px-4 flex-shrink-0">Đăng Ký</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="row g-4">
                     <div class="col-lg-4 col-md-6">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <img src="~/images/storyline_logo.png" alt="Storyline Cinema" style="width: 34px; height: 34px; object-fit: contain;" />
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <img src="~/images/storyline_logo.png" alt="Storyline Cinema" style="width: 38px; height: 38px; object-fit: contain;" />
                             <div>
-                                <div class="fw-bold text-primary-theme">STORYLINE CINEMA</div>
-                                <div class="small text-muted-theme">Laser 4K · Dolby Atmos 7.1</div>
+                                <div class="fw-extrabold text-primary-theme">STORYLINE CINEMA</div>
+                                <div class="small text-muted-theme">IMAX Laser 4K · Dolby Atmos 7.1</div>
                             </div>
                         </div>
                         <p class="small text-secondary-theme mb-2">
-                            123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM · Mở cửa 08:00 – 24:00 hằng ngày.
+                            <i class="bi bi-geo-alt-fill me-1 text-brand"></i>123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM
                         </p>
-                        <div class="small text-secondary-theme">
-                            <i class="bi bi-telephone-fill me-1 text-danger"></i>Hotline: <strong class="text-primary-theme">1900 8888</strong>
+                        <p class="small text-secondary-theme mb-2">
+                            <i class="bi bi-clock me-1 text-brand"></i>Giờ mở cửa: 08:00 – 24:00 (Tất cả các ngày kể cả Lễ, Tết)
+                        </p>
+                        <p class="small text-secondary-theme mb-3">
+                            <i class="bi bi-telephone-fill me-1 text-brand"></i>Hotline: <strong class="text-primary-theme">1900 8888</strong> · <i class="bi bi-envelope-fill ms-2 me-1 text-brand"></i>cskh&#64;storylinecinema.vn
+                        </p>
+                        <div class="d-flex gap-2">
+                            <a href="javascript:void(0)" class="footer-social-btn" aria-label="Facebook"><i class="bi bi-facebook"></i></a>
+                            <a href="javascript:void(0)" class="footer-social-btn" aria-label="TikTok"><i class="bi bi-tiktok"></i></a>
+                            <a href="javascript:void(0)" class="footer-social-btn" aria-label="Instagram"><i class="bi bi-instagram"></i></a>
+                            <a href="javascript:void(0)" class="footer-social-btn" aria-label="YouTube"><i class="bi bi-youtube"></i></a>
                         </div>
                     </div>
 
                     <div class="col-lg-2 col-md-3 col-6">
-                        <div class="fw-bold text-primary-theme small mb-2">Phim &amp; Lịch</div>
-                        <ul class="list-unstyled d-flex flex-column gap-1 mb-0">
-                            <li><a href="/Movies">Phim Đang Chiếu</a></li>
-                            <li><a href="/Movies?tab=upcoming">Phim Sắp Chiếu</a></li>
-                            <li><a href="/Showtimes">Lịch Chiếu Theo Ngày</a></li>
-                            <li><a href="/Home/Pricing">Bảng Giá Vé</a></li>
+                        <div class="fw-bold text-primary-theme small text-uppercase mb-3" data-i18n="ft_movies_col">Phim &amp; Lịch</div>
+                        <ul class="list-unstyled d-flex flex-column gap-2 mb-0 small">
+                            <li><a href="/Movies?tab=now" data-i18n="ft_now">Phim Đang Chiếu</a></li>
+                            <li><a href="/Movies?tab=upcoming" data-i18n="ft_up">Phim Sắp Chiếu</a></li>
+                            <li><a href="/Showtimes" data-i18n="ft_sch">Lịch Chiếu Theo Ngày</a></li>
+                            <li><a href="/Home/Pricing" data-i18n="ft_price">Bảng Giá Vé &amp; Bắp Nước</a></li>
+                            <li><a href="/Home/News">Góc Điện Ảnh &amp; Sự Kiện</a></li>
+                            <li><a href="/Home/Pricing#uu-dai">Chương Trình Ưu Đãi</a></li>
                         </ul>
                     </div>
 
                     <div class="col-lg-3 col-md-3 col-6">
-                        <div class="fw-bold text-primary-theme small mb-2">Tài Khoản &amp; Vé</div>
-                        <ul class="list-unstyled d-flex flex-column gap-1 mb-0">
-                            <li><a href="/Tickets/Lookup">Tra Cứu Mã Vé</a></li>
-                            <li><a href="/Account/Login">Đăng Nhập Hội Viên</a></li>
-                            <li><a href="/Account/Register">Đăng Ký Thành Viên</a></li>
-                            <li><a href="/Account/Profile">Quản Lý Điểm Thưởng</a></li>
+                        <div class="fw-bold text-primary-theme small text-uppercase mb-3" data-i18n="ft_account_col">Khách Hàng &amp; Vé</div>
+                        <ul class="list-unstyled d-flex flex-column gap-2 mb-0 small">
+                            <li><a href="/Tickets/Lookup" data-i18n="ft_lookup">Tra Cứu Mã Vé &amp; QR</a></li>
+                            <li><a href="/Account/Profile" data-i18n="ft_pts">Thẻ Thành Viên &amp; Tích Điểm</a></li>
+                            <li><a href="/Account/Profile?tab=favorites">Danh Sách Phim Yêu Thích</a></li>
+                            <li><a href="/Home/Support">Câu Hỏi Thường Gặp (FAQ)</a></li>
+                            <li><a href="/Home/Support">Bản Đồ &amp; Chỉ Đường Rạp</a></li>
                         </ul>
                     </div>
 
                     <div class="col-lg-3 col-md-12">
-                        <div class="fw-bold text-primary-theme small mb-2">Chính Sách Rạp</div>
-                        <ul class="list-unstyled d-flex flex-column gap-1 mb-0 small text-secondary-theme">
-                            <li>Thanh toán VietQR tự động xác nhận</li>
-                            <li>Vào rạp nhanh bằng mã QR điện tử</li>
-                            <li>Hoàn / hủy vé trước giờ chiếu 60 phút</li>
-                        </ul>
+                        <div class="fw-bold text-primary-theme small text-uppercase mb-3">Thanh Toán &amp; Bảo Mật</div>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <span class="footer-pay-pill"><i class="bi bi-qr-code me-1 text-brand"></i>VietQR</span>
+                            <span class="footer-pay-pill"><i class="bi bi-wallet2 me-1 text-brand"></i>MoMo</span>
+                            <span class="footer-pay-pill"><i class="bi bi-credit-card me-1 text-brand"></i>VNPay</span>
+                            <span class="footer-pay-pill"><i class="bi bi-credit-card-2-front me-1 text-brand"></i>Visa / Master</span>
+                        </div>
+                        <div class="subtle-box p-2 px-3 small text-secondary-theme">
+                            <div class="fw-semibold text-primary-theme mb-1"><i class="bi bi-shield-check me-1 text-success"></i>Công Ty TNHH Storyline Cinema</div>
+                            <div style="font-size: 0.74rem;">GCN ĐKDN: 0318889999 · Sở KH&amp;ĐT TP.HCM cấp.</div>
+                        </div>
                     </div>
                 </div>
 
                 <hr class="my-4" style="border-color: var(--border-color);" />
-                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small text-muted-theme">
-                    <div>© 2026 Storyline Cinema. Cổng đặt vé trực tuyến dành cho khách hàng.</div>
-                    <div>Giao diện Sáng / Tối · Responsive Web</div>
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 small text-muted-theme">
+                    <div data-i18n="ft_copy">© 2026 Storyline Cinema. Bản quyền thuộc Công ty TNHH Storyline Cinema Việt Nam.</div>
+                    <div class="d-flex gap-3">
+                        <a href="/Home/Pricing" class="text-muted-theme text-decoration-none">Điều khoản sử dụng</a>
+                        <a href="/Home/Pricing" class="text-muted-theme text-decoration-none">Chính sách bảo mật</a>
+                        <a href="/Home/Support" class="text-muted-theme text-decoration-none">Hỗ trợ &amp; FAQ</a>
+                    </div>
                 </div>
             </div>
         </footer>
@@ -171,18 +246,138 @@
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             window.StorylineTheme.init();
+            window.StorylineI18n.init();
             window.StorylineAuth.syncNavbar();
 
             document.getElementById("btnLogoutUser")?.addEventListener("click", function () {
                 window.StorylineAuth.logout();
+                window.StorylineToast.show("Đã đăng xuất khỏi tài khoản hội viên.", "info");
                 if (window.location.pathname.toLowerCase().includes("/account/profile")) {
                     window.location.href = "/";
                 } else {
-                    window.location.reload();
+                    setTimeout(() => window.location.reload(), 300);
                 }
             });
+
+            // Live Navbar Search Dropdown
+            const inp = document.getElementById("navSearchInput");
+            const dd = document.getElementById("navSearchResults");
+            if (inp && dd) {
+                inp.addEventListener("input", () => {
+                    const q = inp.value.trim().toLowerCase();
+                    if (!q) { dd.classList.add("d-none"); return; }
+                    const matches = window.StorylineData.movies.filter(m =>
+                        m.title.toLowerCase().includes(q) || m.englishTitle.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q)
+                    );
+                    dd.classList.remove("d-none");
+                    if (!matches.length) {
+                        dd.innerHTML = `<div class="p-3 text-center small text-muted-theme">Không tìm thấy phim "${inp.value}"</div>`;
+                        return;
+                    }
+                    dd.innerHTML = matches.slice(0, 5).map(m => `
+                        <a href="/Movies/Details/${m.id}" class="nav-search-item">
+                            <img src="${m.poster}" alt="${m.title}" class="rounded-2 flex-shrink-0" style="width: 36px; height: 50px; object-fit: cover;" />
+                            <div class="overflow-hidden">
+                                <div class="fw-bold small text-truncate">${m.title}</div>
+                                <div style="font-size: 0.72rem;" class="text-muted-theme">${m.age} · ${m.format} · ★ ${m.rating}</div>
+                            </div>
+                        </a>
+                    `).join("");
+                });
+                document.addEventListener("click", e => {
+                    if (!e.target.closest(".nav-search-wrap")) dd.classList.add("d-none");
+                });
+            }
         });
     </script>
+    <!-- TRỢ LÝ GỢI Ý PHIM NHANH (100% FRONTEND) -->
+    <button type="button" class="cinema-bot-fab" id="cinemaBotFab" onclick="toggleCinemaBot()" title="Trợ lý gợi ý phim Storyline" aria-label="Mở trợ lý phim">
+        <i class="bi bi-chat-dots-fill" id="cinemaBotFabIcon"></i>
+    </button>
+
+    <div class="cinema-bot-panel d-none" id="cinemaBotPanel">
+        <div class="cinema-bot-head">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-stars fs-5 text-info"></i>
+                <div>
+                    <div class="fw-bold small">Trợ Lý Storyline Cinema</div>
+                    <div style="font-size: 0.7rem; opacity: 0.8;">Gợi ý phim · Giá vé · Chính sách rạp</div>
+                </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white btn-sm" onclick="toggleCinemaBot()" aria-label="Đóng"></button>
+        </div>
+
+        <div class="cinema-bot-body" id="cinemaBotBody">
+            <div class="bot-msg ai">
+                Xin chào! Mình là trợ lý <strong>Storyline Cinema</strong>. Bạn cần tìm phim hay hôm nay, xem giá vé hay kiểm tra hoàn vé?
+            </div>
+            <div class="d-flex flex-wrap gap-1" id="botQuickChips">
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Hôm nay có phim gì hay?')">Phim gì hay?</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim cho gia đình / trẻ em?')">Phim gia đình</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim IMAX hôm nay?')">Phim IMAX</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Giá vé sinh viên bao nhiêu?')">Giá vé U22</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Làm sao hoàn vé?')">Hoàn vé</button>
+            </div>
+        </div>
+
+        <form class="cinema-bot-foot" onsubmit="event.preventDefault(); const i=document.getElementById('cinemaBotInput'); if(i.value.trim()){ askCinemaBot(i.value.trim()); i.value=''; }">
+            <input type="text" id="cinemaBotInput" class="form-control form-control-theme py-1 px-3 small" placeholder="Hỏi về phim, giá vé, combo..." autocomplete="off" />
+            <button type="submit" class="btn-brand px-3 py-1"><i class="bi bi-send-fill"></i></button>
+        </form>
+    </div>
+
+    <script>
+        function toggleCinemaBot() {
+            const p = document.getElementById("cinemaBotPanel");
+            const ic = document.getElementById("cinemaBotFabIcon");
+            const hidden = p.classList.toggle("d-none");
+            ic.className = hidden ? "bi bi-chat-dots-fill" : "bi bi-x-lg";
+        }
+
+        function askCinemaBot(question) {
+            const body = document.getElementById("cinemaBotBody");
+            const uDiv = document.createElement("div");
+            uDiv.className = "bot-msg user";
+            uDiv.innerText = question;
+            body.appendChild(uDiv);
+
+            const q = question.toLowerCase();
+            const movies = window.StorylineData ? window.StorylineData.movies.filter(m => m.category === "now") : [];
+            let replyHtml = "";
+
+            if (q.includes("gia đình") || q.includes("trẻ em") || q.includes("hoạt hình")) {
+                const fam = movies.filter(m => m.age === "P" || m.genre.toLowerCase().includes("hoạt hình"));
+                replyHtml = `Phim cực hợp cho gia đình & trẻ em hôm nay:<br>` + fam.map(m =>
+                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (${m.age} · ★${m.rating})`
+                ).join("<br>");
+            } else if (q.includes("imax") || q.includes("3d")) {
+                const im = movies.filter(m => m.tags.includes("IMAX") || m.tags.includes("3D"));
+                replyHtml = `Các phim chiếu chuẩn <strong>IMAX / 3D Atmos</strong>:<br>` + im.map(m =>
+                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (${m.format})`
+                ).join("<br>");
+            } else if (q.includes("sinh viên") || q.includes("u22") || q.includes("giá")) {
+                replyHtml = `Vé 2D Thường <strong>85.000đ</strong>, VIP <strong>105.000đ</strong>. Học sinh/Sinh viên <strong>U22 đồng giá 65.000đ</strong> (T2–T5) và 75.000đ cuối tuần! <a href="/Home/Pricing" class="fw-bold text-brand">Xem bảng giá →</a>`;
+            } else if (q.includes("hoàn") || q.includes("hủy")) {
+                replyHtml = `Rạp hỗ trợ yêu cầu <strong>hoàn / hủy vé trước giờ chiếu 60 phút</strong> (phí xử lý 10.000đ/đơn). Bạn vào <a href="/Tickets/Lookup" class="fw-bold text-brand">Tra Cứu Vé →</a> nhập mã vé để gửi yêu cầu nhé!`;
+            } else if (q.includes("combo") || q.includes("bắp") || q.includes("voucher") || q.includes("mã")) {
+                replyHtml = `Combo Couple chỉ <strong>110.000đ</strong> (1 Bắp lớn + 2 Nước). Nhập mã <code>COUPLE110</code> hoặc <code>U22GALAXY</code> ở bước Thanh Toán để giảm thêm đến 30.000đ!`;
+            } else if (q.includes("địa chỉ") || q.includes("ở đâu") || q.includes("hotline")) {
+                replyHtml = `Storyline Cinema nằm tại <strong>123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM</strong> (Mở cửa 08:00–24:00 · Hotline <strong>1900 8888</strong>).`;
+            } else {
+                const top = [...movies].sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating)).slice(0, 3);
+                replyHtml = `Top 3 phim được chấm điểm cao nhất hôm nay:<br>` + top.map(m =>
+                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (★${m.rating} · ${m.format})`
+                ).join("<br>") + `<br><a href="/Showtimes" class="fw-bold text-brand">Xem lịch chiếu hôm nay →</a>`;
+            }
+
+            const aDiv = document.createElement("div");
+            aDiv.className = "bot-msg ai";
+            aDiv.innerHTML = replyHtml;
+            body.appendChild(aDiv);
+            body.scrollTop = body.scrollHeight;
+        }
+    </script>
+
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

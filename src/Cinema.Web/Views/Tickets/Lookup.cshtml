@@ -14,17 +14,19 @@
     <div class="row justify-content-center">
         <div class="col-lg-7">
             <div class="surface-box p-4 mb-4">
-                <h1 class="h4 fw-extrabold text-primary-theme mb-1">Tra Cứu Vé Điện Tử</h1>
+                <h1 class="h4 fw-extrabold text-primary-theme mb-1" data-i18n="lookup_title">Tra Cứu Vé Điện Tử</h1>
                 <p class="small text-secondary-theme mb-3">Nhập mã vé (VD: <code>VE882194</code>) hoặc số điện thoại đặt vé để kiểm tra trạng thái và mở mã QR vào rạp.</p>
 
                 <div class="d-flex gap-2 mb-2">
-                    <input type="text" id="lookupInput" class="form-control form-control-theme" placeholder="Nhập mã vé hoặc số điện thoại..." value="@(string.IsNullOrEmpty(initCode) ? "VE882194" : initCode)" />
-                    <button type="button" class="btn-brand px-4 flex-shrink-0" onclick="runLookup()">Tra Cứu</button>
+                    <input type="text" id="lookupInput" class="form-control form-control-theme" placeholder="Nhập mã vé hoặc số điện thoại..." value="@(string.IsNullOrEmpty(initCode) ? "VE882194" : initCode)" onkeydown="if(event.key==='Enter') runLookup()" />
+                    <button type="button" class="btn-brand px-4 flex-shrink-0" onclick="runLookup()">
+                        <i class="bi bi-search"></i>Tra Cứu
+                    </button>
                 </div>
                 <div class="small text-muted-theme">
                     Thử nhanh:
-                    <button type="button" class="btn btn-link p-0 small text-danger text-decoration-none me-2" onclick="document.getElementById('lookupInput').value='VE882194'; runLookup();">VE882194</button>
-                    <button type="button" class="btn btn-link p-0 small text-danger text-decoration-none" onclick="document.getElementById('lookupInput').value='VE771203'; runLookup();">VE771203</button>
+                    <button type="button" class="btn btn-link p-0 small text-brand fw-semibold text-decoration-none me-2" onclick="document.getElementById('lookupInput').value='VE882194'; runLookup();">VE882194</button>
+                    <button type="button" class="btn btn-link p-0 small text-brand fw-semibold text-decoration-none" onclick="document.getElementById('lookupInput').value='VE771203'; runLookup();">VE771203</button>
                 </div>
             </div>
 
@@ -33,28 +35,82 @@
     </div>
 </div>
 
+<!-- MODAL MUA THÊM COMBO BẮP NƯỚC GẮN VÀO MÃ VÉ -->
+<div class="modal fade" id="addComboModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0">
+                        <i class="bi bi-cup-straw me-2 text-brand"></i>Mua Thêm Combo Bắp Nước — <span id="addComboTicketCode">VE882194</span>
+                    </h5>
+                    <div class="small text-secondary-theme">Combo sẽ được gắn trực tiếp vào cùng mã QR vé của bạn để nhận nhanh tại quầy Fast-Track.</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-4" id="addComboGrid"></div>
+                <div class="subtle-box p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="tabular-nums">
+                        <span class="small text-secondary-theme me-2">Tổng tiền combo thêm:</span>
+                        <strong class="fs-5 text-brand" id="addComboTotal">0đ</strong>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn-outline-theme" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn-brand px-4" onclick="confirmAddCombos()">
+                            <i class="bi bi-check2-circle"></i>Xác Nhận &amp; Gắn Vào Vé
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
+    let currentFoundTicket = null;
+
+    function downloadCurrentLookupTicket() {
+        if (currentFoundTicket && window.StorylineTicketExport) {
+            window.StorylineTicketExport.downloadPng(currentFoundTicket);
+        }
+    }
+
+    function copyTicketCode(code) {
+        if (navigator.clipboard) navigator.clipboard.writeText(code);
+        window.StorylineToast.show(`Đã sao chép mã vé ${code}`, "success");
+    }
+
     function runLookup() {
         const q = document.getElementById("lookupInput").value.trim();
         const box = document.getElementById("lookupResult");
-        if (!q) { box.innerHTML = `<div class="surface-box p-4 text-center text-danger small">Vui lòng nhập mã vé hoặc số điện thoại.</div>`; return; }
+        if (!q) { box.innerHTML = `<div class="surface-box p-4 text-center text-brand small">Vui lòng nhập mã vé hoặc số điện thoại.</div>`; return; }
 
         const tk = window.StorylineAuth.findTicket(q);
+        currentFoundTicket = tk;
         if (!tk) {
-            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${q}</strong>. Hãy kiểm tra lại mã vé.</div>`;
+            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${q}</strong>. Hãy kiểm tra lại mã vé hoặc số điện thoại.</div>`;
             return;
         }
 
         const isCheckedIn = tk.status === "Đã vào rạp";
+        const isRefundPending = tk.status === "Chờ duyệt hoàn vé";
+        const badgeCls = isCheckedIn ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : "bg-success";
+
         box.innerHTML = `
             <div class="surface-box p-4">
-                <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
                     <div>
                         <div class="small text-muted-theme">MÃ VÉ ĐIỆN TỬ</div>
-                        <div class="fw-bold fs-5 text-primary-theme">${tk.code}</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-bold fs-5 text-primary-theme tabular-nums">${tk.code}</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" style="font-size:0.72rem;" onclick="copyTicketCode('${tk.code}')" title="Sao chép mã vé">
+                                <i class="bi bi-copy me-1"></i>Copy
+                            </button>
+                        </div>
                     </div>
-                    <span class="badge ${isCheckedIn ? 'bg-secondary' : 'bg-success'} px-3 py-2">${tk.status}</span>
+                    <span class="badge ${badgeCls} px-3 py-2">${tk.status}</span>
                 </div>
 
                 <div class="row g-3 align-items-center">
@@ -64,34 +120,106 @@
                         <div class="small d-flex flex-column gap-1 tabular-nums">
                             <div><span class="text-muted-theme">Suất chiếu:</span> <strong class="text-primary-theme">${tk.time} · ${tk.date}</strong></div>
                             <div><span class="text-muted-theme">Phòng chiếu:</span> <strong class="text-primary-theme">${tk.room}</strong></div>
-                            <div><span class="text-muted-theme">Ghế ngồi:</span> <strong class="text-danger">${tk.seats.join(", ")}</strong></div>
+                            <div><span class="text-muted-theme">Ghế ngồi:</span> <strong class="text-brand">${tk.seats.join(", ")}</strong></div>
+                            ${tk.combos && tk.combos.length ? `<div><span class="text-muted-theme">Bắp nước đi kèm:</span> <strong class="text-primary-theme">${tk.combos.map(c => `${c.name} ×${c.qty}`).join(", ")}</strong></div>` : ''}
                             <div><span class="text-muted-theme">Tổng thanh toán:</span> <strong class="text-primary-theme">${tk.total.toLocaleString("vi-VN")}đ</strong></div>
                         </div>
-                        ${!isCheckedIn ? `<button type="button" class="btn-outline-theme btn-sm mt-3" onclick="requestDemoRefund('${tk.code}', ${tk.total})">Gửi Yêu Cầu Hoàn Vé</button>` : ''}
+
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <button type="button" class="btn-brand btn-sm" onclick="downloadCurrentLookupTicket()">
+                                <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
+                            </button>
+                            ${!isCheckedIn && !isRefundPending ? `<button type="button" class="btn-outline-theme btn-sm" onclick="openAddComboModal()"><i class="bi bi-cup-straw me-1 text-brand"></i>Mua Thêm Bắp Nước</button>` : ''}
+                            <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()">
+                                <i class="bi bi-printer me-1"></i>In Vé
+                            </button>
+                            ${!isCheckedIn && !isRefundPending ? `<button type="button" class="btn-outline-theme btn-sm" onclick="requestDemoRefund('${tk.code}', ${tk.total})"><i class="bi bi-arrow-counterclockwise me-1"></i>Yêu Cầu Hoàn Vé</button>` : ''}
+                        </div>
                     </div>
                     <div class="col-md-5 text-center">
                         <div class="p-3 bg-white rounded-3 border d-inline-block">
                             <svg width="140" height="140" viewBox="0 0 130 130">
                                 <rect width="130" height="130" fill="#fff"/>
-                                <rect x="8" y="8" width="34" height="34" fill="#0f172a"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#0f172a"/>
-                                <rect x="88" y="8" width="34" height="34" fill="#0f172a"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#0f172a"/>
-                                <rect x="8" y="88" width="34" height="34" fill="#0f172a"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#0f172a"/>
-                                <rect x="54" y="54" width="22" height="22" fill="#0f172a"/><rect x="88" y="88" width="34" height="34" fill="#0f172a"/>
+                                <rect x="8" y="8" width="34" height="34" fill="#14112e"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#14112e"/>
+                                <rect x="88" y="8" width="34" height="34" fill="#14112e"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#14112e"/>
+                                <rect x="8" y="88" width="34" height="34" fill="#14112e"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#14112e"/>
+                                <rect x="54" y="54" width="22" height="22" fill="#7c3aed"/><rect x="88" y="88" width="34" height="34" fill="#14112e"/>
                             </svg>
                             <div class="small text-muted mt-1">Quét tại cổng soát vé</div>
                         </div>
                     </div>
                 </div>
-                <div id="refundMsg" class="small mt-3 d-none text-success fw-semibold"></div>
+                ${isRefundPending ? `<div class="small mt-3 text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Yêu cầu hoàn vé đã được ghi nhận (phí xử lý 10.000đ · dự kiến hoàn ${Math.max(0, tk.total - 10000).toLocaleString("vi-VN")}đ).</div>` : ''}
             </div>
         `;
     }
 
     function requestDemoRefund(code, total) {
+        window.StorylineAuth.updateTicketStatus(code, "Chờ duyệt hoàn vé");
         const net = Math.max(0, total - 10000);
-        const msg = document.getElementById("refundMsg");
-        msg.classList.remove("d-none");
-        msg.innerText = `Đã gửi yêu cầu hoàn vé ${code} (Phí hoàn 10.000đ · Dự kiến hoàn lại ${net.toLocaleString("vi-VN")}đ · Trạng thái: Chờ duyệt).`;
+        window.StorylineToast.show(`Đã gửi yêu cầu hoàn vé ${code} (dự kiến hoàn ${net.toLocaleString("vi-VN")}đ).`, "info");
+        runLookup();
+    }
+
+    const addComboQty = {};
+
+    function openAddComboModal() {
+        if (!currentFoundTicket) return;
+        document.getElementById("addComboTicketCode").innerText = currentFoundTicket.code;
+        window.StorylineData.combos.forEach(c => addComboQty[c.id] = 0);
+        document.getElementById("addComboGrid").innerHTML = window.StorylineData.combos.map(c => `
+            <div class="col-md-4 col-sm-6">
+                <div class="combo-photo-card">
+                    <img src="${c.img}" alt="${c.name}" class="combo-photo-img" loading="lazy" />
+                    <div class="p-3 d-flex flex-column flex-grow-1">
+                        <div class="fw-bold text-primary-theme small mb-1">${c.name}</div>
+                        <div class="text-secondary-theme mb-2" style="font-size: 0.74rem;">${c.desc}</div>
+                        <div class="fw-bold text-brand small tabular-nums mb-2">${c.price.toLocaleString("vi-VN")}đ</div>
+                        <div class="d-flex align-items-center gap-2 mt-auto">
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${c.id}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums small" id="addQty_${c.id}">0</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${c.id}', 1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+        updateAddComboTotal();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("addComboModal")).show();
+    }
+
+    function adjAddCombo(id, delta) {
+        addComboQty[id] = Math.max(0, (addComboQty[id] || 0) + delta);
+        document.getElementById(`addQty_${id}`).innerText = addComboQty[id];
+        updateAddComboTotal();
+    }
+
+    function updateAddComboTotal() {
+        let sum = 0;
+        window.StorylineData.combos.forEach(c => sum += (addComboQty[c.id] || 0) * c.price);
+        document.getElementById("addComboTotal").innerText = sum.toLocaleString("vi-VN") + "đ";
+        return sum;
+    }
+
+    function confirmAddCombos() {
+        if (!currentFoundTicket) return;
+        const added = [];
+        let extra = 0;
+        window.StorylineData.combos.forEach(c => {
+            const q = addComboQty[c.id] || 0;
+            if (q > 0) {
+                added.push({ name: c.name, qty: q });
+                extra += q * c.price;
+            }
+        });
+        if (!added.length) {
+            window.StorylineToast.show("Vui lòng chọn ít nhất 1 combo bắp nước.", "error");
+            return;
+        }
+        window.StorylineAuth.addCombosToTicket(currentFoundTicket.code, added, extra);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("addComboModal")).hide();
+        window.StorylineToast.show(`Đã gắn thêm combo (+${extra.toLocaleString("vi-VN")}đ) vào mã vé ${currentFoundTicket.code}!`, "success");
+        runLookup();
     }
 
     document.addEventListener("DOMContentLoaded", runLookup);
