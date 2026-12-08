@@ -1071,7 +1071,8 @@
                             orderId: activeOrderId,
                             paymentMethod: selectedPayMethod,
                             usePoints: !!document.getElementById("chkPoints")?.checked,
-                            combos: combosPayload
+                            combos: combosPayload,
+                            voucherCode: appliedVoucher ? appliedVoucher.code : null
                         })
                     });
                     const data = await res.json().catch(() => ({}));
