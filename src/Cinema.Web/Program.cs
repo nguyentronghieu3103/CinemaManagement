@@ -29,6 +29,7 @@ namespace Cinema.Web
             builder.Services.AddScoped<PosShowtimeService>();
             builder.Services.AddScoped<CustomerMovieService>();
             builder.Services.AddScoped<CustomerAuthService>();
+            builder.Services.AddScoped<CustomerBookingService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
