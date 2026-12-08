@@ -54,6 +54,14 @@ namespace Cinema.Web
                             PermitLimit = 20,
                             Window = TimeSpan.FromMinutes(1)
                         }));
+                options.AddPolicy(CustomerAuth.AuthRateLimitPolicy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1)
+                        }));
             });
             builder.Services.AddDbContext<CinemaDbContext>(options =>
                 options.UseSqlServer(

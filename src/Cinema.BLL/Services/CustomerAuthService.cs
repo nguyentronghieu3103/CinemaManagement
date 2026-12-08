@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
@@ -27,8 +28,7 @@ public sealed record CustomerUpdateProfileRequest(
     string? NewPassword);
 
 public sealed record CustomerRedeemRequest(
-    int Cost,
-    string Title);
+    string RewardCode);
 
 public sealed record CustomerUserDto(
     int UserAccountId,
@@ -86,6 +86,12 @@ public sealed class CustomerAuthService(
 {
     private static readonly Regex VnPhoneRegex = new(@"^0(3|5|7|8|9)\d{8}$", RegexOptions.Compiled);
     private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
+    private static readonly Dictionary<string, (int Cost, string Title)> RewardCatalog = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["FREE_2D_TICKET"] = (100, "Vé 2D Miễn Phí"),
+        ["COMBO_COUPLE"] = (80, "Combo Couple"),
+        ["VOUCHER_40K"] = (40, "Voucher 40.000đ")
+    };
 
     public async Task<CustomerAuthResult<CustomerUserDto>> RegisterAsync(
         CustomerRegisterRequest req,
@@ -112,14 +118,14 @@ public sealed class CustomerAuthService(
         if (duplicateAccount)
             return new(false, "Số điện thoại hoặc Email này đã được đăng ký tài khoản.");
 
-        var existingMember = await db.Members
-            .FirstOrDefaultAsync(m => m.Phone == phone || (m.Email != null && m.Email == email), ct);
-        if (existingMember is not null && existingMember.UserAccountId is not null)
-            return new(false, "Hội viên với số điện thoại hoặc email này đã có tài khoản đăng nhập.");
+        bool duplicateMember = await db.Members.AsNoTracking()
+            .AnyAsync(m => m.Phone == phone || (m.Email != null && m.Email == email), ct);
+        if (duplicateMember)
+            return new(false, "Số điện thoại hoặc Email này đã tồn tại trên hệ thống hội viên. Nếu bạn từng đăng ký tại quầy, vui lòng liên hệ CSKH để xác minh liên kết tài khoản.");
 
         DateTime nowUtc = DateTime.UtcNow;
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
             var account = new UserAccount
@@ -137,51 +143,37 @@ public sealed class CustomerAuthService(
             db.UserAccounts.Add(account);
             await db.SaveChangesAsync(ct);
 
-            Member member;
-            bool isNewMember = existingMember is null;
-            if (isNewMember)
+            string memberCode = await GenerateUniqueMemberCodeAsync(ct);
+            var member = new Member
             {
-                string memberCode = await GenerateUniqueMemberCodeAsync(ct);
-                member = new Member
-                {
-                    MemberCode = memberCode,
-                    UserAccountId = account.UserAccountId,
-                    FullName = name,
-                    Phone = phone,
-                    Email = email,
-                    TermsAcceptedAtUtc = nowUtc,
-                    TermsVersion = "1",
-                    TierCode = "Silver",
-                    TierPoints = 0,
-                    SpendablePoints = 0,
-                    IsActive = true,
-                    JoinedAtUtc = nowUtc
-                };
-                db.Members.Add(member);
-                await db.SaveChangesAsync(ct);
+                MemberCode = memberCode,
+                UserAccountId = account.UserAccountId,
+                FullName = name,
+                Phone = phone,
+                Email = email,
+                TermsAcceptedAtUtc = nowUtc,
+                TermsVersion = "1",
+                TierCode = "Silver",
+                TierPoints = 0,
+                SpendablePoints = 0,
+                IsActive = true,
+                JoinedAtUtc = nowUtc
+            };
+            db.Members.Add(member);
+            await db.SaveChangesAsync(ct);
 
-                db.PointTransactions.Add(new PointTransaction
-                {
-                    MemberId = member.MemberId,
-                    EntryType = "Adjust",
-                    TierPointsDelta = 50,
-                    SpendablePointsDelta = 50,
-                    Note = "Điểm chào mừng hội viên mới đăng ký trực tuyến",
-                    CreatedByUserId = account.UserAccountId,
-                    CreatedAtUtc = nowUtc
-                });
-                await db.SaveChangesAsync(ct);
-                await db.Entry(member).ReloadAsync(ct);
-            }
-            else
+            db.PointTransactions.Add(new PointTransaction
             {
-                member = existingMember!;
-                member.UserAccountId = account.UserAccountId;
-                member.FullName = name;
-                member.Email = email;
-                member.Phone = phone;
-                await db.SaveChangesAsync(ct);
-            }
+                MemberId = member.MemberId,
+                EntryType = "Adjust",
+                TierPointsDelta = 50,
+                SpendablePointsDelta = 50,
+                Note = "Điểm chào mừng hội viên mới đăng ký trực tuyến",
+                CreatedByUserId = account.UserAccountId,
+                CreatedAtUtc = nowUtc
+            });
+            await db.SaveChangesAsync(ct);
+            await db.Entry(member).ReloadAsync(ct);
 
             await tx.CommitAsync(ct);
             return new(true, null, MapUser(account, member));
@@ -357,11 +349,14 @@ public sealed class CustomerAuthService(
         if (account?.Member is null)
             return new(false, "Không tìm thấy tài khoản hội viên.");
 
-        bool conflict = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
+        bool conflictAccount = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
             u.UserAccountId != userAccountId &&
             (u.Phone == phone || u.Email == email || u.LoginName == phone || u.LoginName == email), ct);
-        if (conflict)
-            return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản khác.");
+        bool conflictMember = await db.Members.AsNoTracking().AnyAsync(m =>
+            m.MemberId != account.Member.MemberId &&
+            (m.Phone == phone || (m.Email != null && m.Email == email)), ct);
+        if (conflictAccount || conflictMember)
+            return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản hội viên khác.");
 
         account.DisplayName = name;
         account.Email = email;
@@ -385,32 +380,40 @@ public sealed class CustomerAuthService(
         CustomerRedeemRequest req,
         CancellationToken ct = default)
     {
-        if (req.Cost <= 0 || req.Cost > 100000)
-            return new(false, "Số điểm đổi quà không hợp lệ.");
+        string code = (req.RewardCode ?? string.Empty).Trim();
+        if (!RewardCatalog.TryGetValue(code, out var reward))
+            return new(false, "Phần quà đổi điểm không hợp lệ hoặc đã ngừng áp dụng.");
 
-        string title = string.IsNullOrWhiteSpace(req.Title) ? "Ưu đãi hội viên" : req.Title.Trim();
+        int? memberId = await db.Members.AsNoTracking()
+            .Where(m => m.UserAccountId == userAccountId && m.IsActive)
+            .Select(m => (int?)m.MemberId)
+            .SingleOrDefaultAsync(ct);
+        if (memberId is null)
+            return new(false, "Không tìm thấy hồ sơ hội viên.");
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
+            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Member:{memberId.Value}", ct);
+
             var member = await db.Members
-                .FirstOrDefaultAsync(m => m.UserAccountId == userAccountId && m.IsActive, ct);
+                .FirstOrDefaultAsync(m => m.MemberId == memberId.Value && m.IsActive, ct);
 
             if (member is null)
                 return new(false, "Không tìm thấy hồ sơ hội viên.");
 
-            if (member.SpendablePoints < req.Cost)
-                return new(false, $"Bạn cần {req.Cost} điểm nhưng hiện chỉ còn {member.SpendablePoints} điểm.");
+            if (member.SpendablePoints < reward.Cost)
+                return new(false, $"Bạn cần {reward.Cost} điểm để đổi \"{reward.Title}\" nhưng hiện chỉ còn {member.SpendablePoints} điểm.");
 
-            string voucher = $"SL-{Random.Shared.Next(100000, 999999)}";
+            string voucher = $"SL-{Guid.NewGuid():N}"[..11].ToUpperInvariant();
 
             db.PointTransactions.Add(new PointTransaction
             {
                 MemberId = member.MemberId,
                 EntryType = "Redeem",
                 TierPointsDelta = 0,
-                SpendablePointsDelta = -req.Cost,
-                Note = $"Đổi quà: {title} (Mã {voucher})",
+                SpendablePointsDelta = -reward.Cost,
+                Note = $"Đổi quà: {reward.Title} (Mã {voucher})",
                 CreatedByUserId = userAccountId,
                 CreatedAtUtc = DateTime.UtcNow
             });
@@ -422,7 +425,7 @@ public sealed class CustomerAuthService(
             return new(true, null, new CustomerRedeemResultDto(
                 member.SpendablePoints,
                 voucher,
-                $"Đổi thành công \"{title}\"! Mã ưu đãi: {voucher}."));
+                $"Đổi thành công \"{reward.Title}\"! Mã ưu đãi: {voucher}."));
         }
         catch
         {

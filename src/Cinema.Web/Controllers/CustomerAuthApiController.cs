@@ -4,6 +4,8 @@ using Cinema.Web.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.Web.Controllers;
 
@@ -11,17 +13,26 @@ namespace Cinema.Web.Controllers;
 [Route("api/customer/auth")]
 public sealed class CustomerAuthApiController(CustomerAuthService authService) : ControllerBase
 {
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] CustomerRegisterRequest req, CancellationToken ct)
     {
-        var result = await authService.RegisterAsync(req, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Đăng ký thất bại." });
+        try
+        {
+            var result = await authService.RegisterAsync(req, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Đăng ký thất bại." });
 
-        await SignInCustomerAsync(result.Data, rememberMe: true);
-        return Ok(new { user = result.Data });
+            await SignInCustomerAsync(result.Data, rememberMe: true);
+            return Ok(new { user = result.Data });
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Số điện thoại hoặc Email vừa được đăng ký. Vui lòng kiểm tra lại." });
+        }
     }
 
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] CustomerLoginRequest req, CancellationToken ct)
     {
@@ -81,12 +92,19 @@ public sealed class CustomerAuthApiController(CustomerAuthService authService) :
         if (!TryGetCurrentUserId(out int userId))
             return Unauthorized(new { message = "Phiên đăng nhập hết hạn." });
 
-        var result = await authService.UpdateProfileAsync(userId, req, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Không thể cập nhật hồ sơ." });
+        try
+        {
+            var result = await authService.UpdateProfileAsync(userId, req, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể cập nhật hồ sơ." });
 
-        await SignInCustomerAsync(result.Data, rememberMe: true);
-        return Ok(new { user = result.Data });
+            await SignInCustomerAsync(result.Data, rememberMe: true);
+            return Ok(new { user = result.Data });
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Số điện thoại hoặc Email này đã tồn tại trên hệ thống." });
+        }
     }
 
     [Authorize(Policy = CustomerAuth.Policy)]
@@ -96,11 +114,18 @@ public sealed class CustomerAuthApiController(CustomerAuthService authService) :
         if (!TryGetCurrentUserId(out int userId))
             return Unauthorized(new { message = "Phiên đăng nhập hết hạn." });
 
-        var result = await authService.RedeemPointsAsync(userId, req, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Đổi điểm thất bại." });
+        try
+        {
+            var result = await authService.RedeemPointsAsync(userId, req, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Đổi điểm thất bại." });
 
-        return Ok(result.Data);
+            return Ok(result.Data);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Giao dịch đổi điểm đang được xử lý. Vui lòng thử lại." });
+        }
     }
 
     private bool TryGetCurrentUserId(out int userId) =>
