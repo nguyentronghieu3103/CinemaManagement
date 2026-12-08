@@ -261,7 +261,197 @@ window.StorylineI18n = {
         const lang = this.getLang();
         return (this.dict[lang] && this.dict[lang][key]) || this.dict.vi[key] || key;
     },
-    init() { this.apply(this.getLang(), false); },
+    _origText: new WeakMap(),
+    _origPlaceholder: new WeakMap(),
+    _observer: null,
+    _obsTimer: null,
+    viToEnPhrases: {
+        "Ưu Đãi": "Offers",
+        "Phim Đang Chiếu": "Now Showing",
+        "Phim Sắp Chiếu": "Coming Soon",
+        "Góc Điện Ảnh & Review": "Cinema News & Reviews",
+        "Góc Điện Ảnh & Sự Kiện": "Cinema News & Events",
+        "Chương Trình Ưu Đãi": "Promotions & Offers",
+        "Tra Cứu Mã Vé & QR": "Ticket Lookup & QR",
+        "Thẻ Thành Viên & Tích Điểm": "Membership & Points",
+        "Danh Sách Phim Yêu Thích": "Favorite Movies",
+        "Phim Yêu Thích": "Favorite Movies",
+        "Câu Hỏi Thường Gặp (FAQ)": "Frequently Asked Questions (FAQ)",
+        "Bản Đồ & Chỉ Đường Rạp": "Cinema Map & Directions",
+        "Thanh Toán & Bảo Mật": "Payment & Security",
+        "Điều khoản sử dụng": "Terms of Use",
+        "Chính sách bảo mật": "Privacy Policy",
+        "Hỗ trợ & FAQ": "Support & FAQ",
+        "Trang Chủ": "Home",
+        "Phim": "Movies",
+        "Lịch Chiếu": "Showtimes",
+        "Giá Vé": "Pricing",
+        "Tra Cứu Vé": "Ticket Lookup",
+        "Đăng Nhập": "Sign In",
+        "Đăng Ký": "Sign Up",
+        "Đăng Ký Hội Viên": "Member Sign Up",
+        "Đăng ký ngay": "Sign up now",
+        "Đăng nhập": "Sign in",
+        "Đăng Xuất": "Sign Out",
+        "Số điện thoại hoặc Email": "Phone number or Email",
+        "Mật khẩu": "Password",
+        "Quên mật khẩu?": "Forgot password?",
+        "Ghi nhớ đăng nhập": "Remember me",
+        "hoặc tiếp tục với": "or continue with",
+        "hoặc đăng ký nhanh với": "or sign up with",
+        "Chưa có tài khoản?": "Don't have an account?",
+        "Đã có tài khoản?": "Already have an account?",
+        "Họ và tên": "Full Name",
+        "Số điện thoại": "Phone Number",
+        "Email nhận vé điện tử & mã OTP": "Email for E-Ticket & OTP",
+        "Email nhận vé điện tử": "Email for E-Ticket",
+        "Mã OTP xác thực Email (6 chữ số)": "Email Verification OTP (6 digits)",
+        "Mã OTP (6 chữ số)": "OTP Code (6 digits)",
+        "Gửi OTP": "Send OTP",
+        "Gửi lại OTP": "Resend OTP",
+        "Nhập lại mật khẩu": "Confirm Password",
+        "Mật khẩu mới": "New Password",
+        "Tôi đồng ý với điều khoản thành viên Storyline Cinema": "I agree to the Storyline Cinema membership terms",
+        "Tạo Tài Khoản & Nhận 50 Điểm": "Create Account & Get 50 Points",
+        "Khôi Phục Mật Khẩu": "Reset Password",
+        "Xác thực mã OTP 6 số gửi qua Email đã đăng ký": "Verify the 6-digit OTP sent to your registered email",
+        "Email tài khoản": "Account Email",
+        "Đặt Lại Mật Khẩu": "Reset Password",
+        "MIỄN PHÍ TRỌN ĐỜI": "FREE FOR LIFE",
+        "Đặt vé nhanh hơn, tích điểm thưởng cho mỗi suất chiếu.": "Book faster and earn loyalty points on every showtime.",
+        "Đăng ký hội viên, nhận ngay 50 điểm chào mừng.": "Join membership and get 50 welcome points instantly.",
+        "Tích lũy 5% – 12% điểm thưởng mỗi đơn vé": "Earn 5% – 12% reward points on every ticket order",
+        "Quản lý vé điện tử QR & lịch sử giao dịch": "Manage QR e-tickets & booking history",
+        "Đổi điểm lấy vé 2D & combo bắp nước miễn phí": "Redeem points for free 2D tickets & combos",
+        "Tạo thẻ thành viên điện tử chỉ trong 30 giây": "Create your digital membership card in 30 seconds",
+        "Hỗ trợ hoàn / hủy vé trực tuyến trước 60 phút": "Online refund requests up to 60 minutes before showtime",
+        "Quà tặng vé xem phim miễn phí dịp sinh nhật": "Free movie ticket gift on your birthday",
+        "Tất cả": "All",
+        "Mọi thể loại": "All Genres",
+        "Mặc định": "Default",
+        "Điểm cao nhất": "Highest Rated",
+        "Thời lượng dài nhất": "Longest Duration",
+        "Mọi khung giờ": "All Time Slots",
+        "Sáng (trước 12:00)": "Morning (before 12:00)",
+        "Chiều (12:00 – 18:00)": "Afternoon (12:00 – 18:00)",
+        "Tối (sau 18:00)": "Evening (after 18:00)",
+        "Mua Vé Ngay": "Book Tickets",
+        "Xem Chi Tiết": "View Details",
+        "Chi Tiết": "Details",
+        "Đặt Vé": "Book Now",
+        "Đặt Vé Trải Nghiệm Ngay": "Book Experience Now",
+        "Trailer HD": "HD Trailer",
+        "Trước": "Prev",
+        "Sau": "Next",
+        "Hôm nay": "Today",
+        "Ngày mai": "Tomorrow",
+        "Chọn ghế (tối đa 8 ghế)": "Select seats (max 8)",
+        "Vào 3D 360° khi bấm ghế": "Enter 3D 360° on seat click",
+        "Gợi ý ghế đẹp:": "Smart pick:",
+        "2 ghế": "2 seats",
+        "4 ghế": "4 seats",
+        "Góc Nhìn 3D 360°": "3D 360° View",
+        "Phòng Chiếu 3D: BẬT": "3D Hall: ON",
+        "Phòng Chiếu 2D: PHẲNG": "2D Hall: FLAT",
+        "Tiếp Tục: Bắp Nước": "Continue: Concessions",
+        "Tiếp Tục: Thanh Toán": "Continue: Payment",
+        "Xác Nhận Thanh Toán": "Confirm Payment",
+        "Quay lại": "Back",
+        "Tổng cộng": "Total",
+        "Chưa chọn": "None",
+        "Lưu Ảnh Vé (.PNG)": "Download Ticket (.PNG)",
+        "Mua Thêm Bắp Nước": "Add Concessions",
+        "In Vé": "Print Ticket",
+        "In Hóa Đơn": "Print Invoice",
+        "Yêu Cầu Hoàn Vé": "Request Refund",
+        "Hóa Đơn": "Invoice",
+        "Xem QR": "View QR",
+        "Kho Quà Đổi Điểm": "Rewards Catalog",
+        "Cập Nhật Thông Tin Cá Nhân": "Update Personal Info",
+        "Lưu Thay Đổi": "Save Changes",
+        "Trợ Lý Storyline Cinema": "Storyline Cinema Assistant",
+        "Gợi ý phim · Giá vé · Chính sách rạp": "Movie tips · Pricing · Policies",
+        "Phim gì hay?": "Top movies?",
+        "Phim gia đình": "Family movies",
+        "Phim IMAX": "IMAX / 3D",
+        "Giá vé U22": "Student U22",
+        "Hoàn vé": "Refunds",
+        "Mở Google Maps": "Open Google Maps",
+        "Xem Lịch Chiếu": "View Showtimes",
+        "Bảng Giá Vé & Bắp Nước": "Ticket & Combo Pricing"
+    },
+    _translateText(viText) {
+        const trimmed = viText.trim();
+        if (!trimmed) return viText;
+        if (this.viToEnPhrases[trimmed]) {
+            return viText.replace(trimmed, this.viToEnPhrases[trimmed]);
+        }
+        // Handle common dynamic patterns
+        let out = viText;
+        if (/^\d+\s+suất$/.test(trimmed)) return trimmed.replace("suất", "shows");
+        if (/^Còn\s+\d+\/\d+\s+ghế$/.test(trimmed)) return trimmed.replace("Còn", "Left:").replace("ghế", "seats");
+        if (/^Còn\s+\d+\s+ghế$/.test(trimmed)) return trimmed.replace("Còn", "Left:").replace("ghế", "seats");
+        if (/^Trang\s+\d+\s*\/\s*\d+$/.test(trimmed)) return trimmed.replace("Trang", "Page");
+        if (/^Tìm thấy\s+[\d.,]+\s+phim/.test(trimmed)) {
+            return trimmed
+                .replace("Tìm thấy", "Found")
+                .replace("phim đang chiếu", "now showing movies")
+                .replace("phim sắp chiếu", "upcoming movies");
+        }
+        if (/^\d+\s+điểm$/.test(trimmed)) return trimmed.replace("điểm", "pts");
+        if (/^Đổi\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Đổi", "Redeem").replace("điểm", "pts");
+        return out;
+    },
+    _applyTree(lang) {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                const tag = p.tagName;
+                if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT" || tag === "CODE" || p.closest("[data-i18n]")) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                return node.nodeValue && node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+            }
+        });
+        let n;
+        while ((n = walker.nextNode())) {
+            if (!this._origText.has(n)) this._origText.set(n, n.nodeValue);
+            const orig = this._origText.get(n);
+            n.nodeValue = lang === "en" ? this._translateText(orig) : orig;
+        }
+        document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
+            if (el.hasAttribute("data-i18n-placeholder")) return;
+            if (!this._origPlaceholder.has(el)) this._origPlaceholder.set(el, el.placeholder);
+            const orig = this._origPlaceholder.get(el);
+            const map = {
+                "Tìm tên phim...": "Search movie title...",
+                "Tìm phim...": "Search movies...",
+                "Hỏi về phim, giá vé, combo...": "Ask about movies, pricing, combos...",
+                "0912345678 hoặc email@domain.com": "Phone number or email@domain.com",
+                "Nhập mật khẩu": "Enter password",
+                "Nhập 6 số OTP": "Enter 6-digit OTP",
+                "Nhập 6 số OTP nhận được": "Enter the 6-digit OTP",
+                "≥ 6 ký tự": "≥ 6 characters",
+                "Xác nhận": "Confirm",
+                "12 chữ số": "12 digits"
+            };
+            el.placeholder = lang === "en" ? (map[orig] || orig) : orig;
+        });
+    },
+    _ensureObserver() {
+        if (this._observer) return;
+        this._observer = new MutationObserver(() => {
+            if (this.getLang() !== "en") return;
+            clearTimeout(this._obsTimer);
+            this._obsTimer = setTimeout(() => this._applyTree("en"), 60);
+        });
+        this._observer.observe(document.body, { childList: true, subtree: true });
+    },
+    init() {
+        this._ensureObserver();
+        this.apply(this.getLang(), false);
+    },
     apply(lang, notify = true) {
         localStorage.setItem(this.KEY, lang);
         document.documentElement.lang = lang;
@@ -274,6 +464,7 @@ window.StorylineI18n = {
             const key = el.getAttribute("data-i18n-placeholder");
             if (d[key]) el.placeholder = d[key];
         });
+        this._applyTree(lang);
         const lbl = document.getElementById("langToggleLabel");
         if (lbl) lbl.textContent = lang.toUpperCase();
         window.dispatchEvent(new CustomEvent("storyline:lang-changed", { detail: lang }));
