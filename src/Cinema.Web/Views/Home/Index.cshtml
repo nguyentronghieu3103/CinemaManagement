@@ -280,7 +280,10 @@
                 <div class="hall-3d-viewport mb-3" style="height: 430px;">
                     <div class="fpv-modal-hud-top">
                         <span class="fpv-modal-hud-pill" id="tech3dBadge">01 / IMAX 4K Laser</span>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="fpv-modal-hud-pill" id="btnTech3dAudio" onclick="toggleTech3dAudio()" style="cursor:pointer;">
+                                <i class="bi bi-volume-mute-fill me-1 text-secondary"></i>Âm Thanh Atmos: Tắt
+                            </button>
                             <button type="button" class="fpv-modal-hud-pill" id="btnTech3dLights" onclick="toggleTech3dLights()" style="cursor:pointer;">
                                 <i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng / Tối
                             </button>
@@ -481,12 +484,141 @@
         }
     };
 
+    /* ==================== DOLBY ATMOS 360° SPATIAL AUDIO ENGINE (WEB AUDIO API) ==================== */
+    let atmosCtx = null;
+    let atmosMaster = null;
+    let atmosNodes = [];
+    let atmosOrbitTimer = null;
+    let atmosPlaying = false;
+
+    function updateAtmosBtn() {
+        const btn = document.getElementById("btnTech3dAudio");
+        if (!btn) return;
+        btn.innerHTML = atmosPlaying
+            ? '<span class="atmos-wave me-1"><span></span><span></span><span></span><span></span></span>Dolby Atmos 360°: BẬT'
+            : '<i class="bi bi-volume-up-fill me-1 text-info"></i>Bật Âm Thanh Atmos 360°';
+    }
+
+    function startAtmosAudio() {
+        if (atmosPlaying) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        atmosCtx = new AudioCtx();
+        const now = atmosCtx.currentTime;
+        atmosMaster = atmosCtx.createGain();
+        atmosMaster.gain.setValueAtTime(0.001, now);
+        atmosMaster.gain.exponentialRampToValueAtTime(0.24, now + 1.4);
+        atmosMaster.connect(atmosCtx.destination);
+
+        // 1. Warm Cinema Sub-Bass Foundation (55Hz + 110Hz Dolby Swell)
+        const bassFilter = atmosCtx.createBiquadFilter();
+        bassFilter.type = "lowpass";
+        bassFilter.frequency.setValueAtTime(160, now);
+        bassFilter.frequency.exponentialRampToValueAtTime(420, now + 3.0);
+        bassFilter.connect(atmosMaster);
+
+        [55, 82.41, 110].forEach((freq, idx) => {
+            const osc = atmosCtx.createOscillator();
+            osc.type = idx === 0 ? "sine" : "triangle";
+            osc.frequency.setValueAtTime(freq, now);
+            const g = atmosCtx.createGain();
+            g.gain.value = idx === 0 ? 0.42 : 0.16;
+            osc.connect(g);
+            g.connect(bassFilter);
+            osc.start(now);
+            atmosNodes.push(osc);
+        });
+
+        // 2. 360° Orbiting Spatial Surround Shimmer (HRTF Panner rotating around your seat!)
+        const panner = atmosCtx.createPanner();
+        panner.panningModel = "HRTF";
+        panner.distanceModel = "inverse";
+        panner.refDistance = 1;
+        panner.connect(atmosMaster);
+
+        const padFilter = atmosCtx.createBiquadFilter();
+        padFilter.type = "bandpass";
+        padFilter.frequency.setValueAtTime(520, now);
+        padFilter.Q.value = 1.6;
+        padFilter.connect(panner);
+
+        [220, 277.18, 329.63, 440].forEach(freq => {
+            const osc = atmosCtx.createOscillator();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(freq, now);
+            const g = atmosCtx.createGain();
+            g.gain.value = 0.055;
+            osc.connect(g);
+            g.connect(padFilter);
+            osc.start(now);
+            atmosNodes.push(osc);
+        });
+
+        // Orbit the surround sound smoothly 360° around the viewer's head
+        let angle = 0;
+        atmosOrbitTimer = setInterval(() => {
+            if (!atmosCtx || !atmosPlaying) return;
+            angle += 0.06;
+            const r = 3.2;
+            const x = Math.sin(angle) * r;
+            const z = Math.cos(angle) * r;
+            const y = Math.sin(angle * 0.5) * 0.8;
+            if (panner.positionX) {
+                panner.positionX.setValueAtTime(x, atmosCtx.currentTime);
+                panner.positionY.setValueAtTime(y, atmosCtx.currentTime);
+                panner.positionZ.setValueAtTime(z, atmosCtx.currentTime);
+            } else {
+                panner.setPosition(x, y, z);
+            }
+            // Subtle harmonic filter sweep as sound circles behind & in front
+            padFilter.frequency.setTargetAtTime(420 + Math.abs(Math.cos(angle)) * 460, atmosCtx.currentTime, 0.1);
+        }, 50);
+
+        atmosPlaying = true;
+        updateAtmosBtn();
+    }
+
+    function stopAtmosAudio() {
+        if (atmosOrbitTimer) { clearInterval(atmosOrbitTimer); atmosOrbitTimer = null; }
+        if (atmosCtx && atmosMaster) {
+            try {
+                const now = atmosCtx.currentTime;
+                atmosMaster.gain.cancelScheduledValues(now);
+                atmosMaster.gain.setValueAtTime(Math.max(0.001, atmosMaster.gain.value), now);
+                atmosMaster.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+                const oldCtx = atmosCtx;
+                const oldNodes = [...atmosNodes];
+                setTimeout(() => {
+                    oldNodes.forEach(n => { try { n.stop(); } catch {} });
+                    try { oldCtx.close(); } catch {}
+                }, 380);
+            } catch {}
+        }
+        atmosCtx = null;
+        atmosMaster = null;
+        atmosNodes = [];
+        atmosPlaying = false;
+        updateAtmosBtn();
+    }
+
+    function toggleTech3dAudio() {
+        if (atmosPlaying) stopAtmosAudio();
+        else startAtmosAudio();
+    }
+
     function openTech3D(key) {
         pendingTechKey = key || "imax";
         const info = TECH_SPOTS[pendingTechKey] || TECH_SPOTS.imax;
         document.getElementById("tech3dTitle").innerText = info.title;
         document.getElementById("tech3dBadge").innerText = info.badge;
         document.getElementById("tech3dDesc").innerText = info.desc;
+        // Auto-start Dolby Atmos 360° surround sound directly on user click for Audio card!
+        if (pendingTechKey === "atmos") {
+            startAtmosAudio();
+        } else {
+            updateAtmosBtn();
+        }
         bootstrap.Modal.getOrCreateInstance(document.getElementById("tech3dModal")).show();
     }
 
@@ -496,6 +628,7 @@
         document.getElementById("tech3dTitle").innerText = info.title;
         document.getElementById("tech3dBadge").innerText = info.badge;
         document.getElementById("tech3dDesc").innerText = info.desc;
+        if (key === "atmos" && !atmosPlaying) startAtmosAudio();
         if (!techHall3d) return;
         if (info.seat) {
             techHall3d.syncPickedSeats([info.seat], info.seat);
@@ -663,6 +796,9 @@
                     techHall3d.flyToOverview();
                     setTimeout(() => focusTechSpot(pendingTechKey), 140);
                 }
+            });
+            techModalEl.addEventListener("hidden.bs.modal", function () {
+                stopAtmosAudio();
             });
         }
 

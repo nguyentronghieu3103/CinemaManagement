@@ -149,7 +149,8 @@
 
     function submitMovieReview() {
         const txt = document.getElementById("txtReviewContent").value.trim();
-        if (!txt) { window.StorylineToast.show("Vui lòng nhập nội dung đánh giá.", "error"); return; }
+        if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
+        if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
         const u = window.StorylineAuth.getUser();
         window.StorylineAuth.addReview(movie.id, {
             author: u ? u.name : "Khách xem phim",

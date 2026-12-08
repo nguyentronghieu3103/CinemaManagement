@@ -576,3 +576,18 @@ window.StorylineTicketExport = {
         window.StorylineToast.show(`Đã tải ảnh vé ${ticket.code || ""}!`, "success");
     }
 };
+
+// ============================================================================
+// SHARED FRONTEND INTEGRITY VALIDATOR (PHONE, EMAIL, CCCD, OTP, PASSWORD)
+// ============================================================================
+window.StorylineValidator = {
+    cleanPhone(v) { return String(v || "").replace(/[\s.-]/g, ""); },
+    isValidPhone(v) { return /^(03|05|07|08|09)\d{8}$/.test(this.cleanPhone(v)); },
+    isValidEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim()); },
+    isValidCccd(v) {
+        const s = String(v || "").trim();
+        return s === "" || /^\d{12}$/.test(s);
+    },
+    isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
+    isValidName(v) { return String(v || "").trim().length >= 2; }
+};

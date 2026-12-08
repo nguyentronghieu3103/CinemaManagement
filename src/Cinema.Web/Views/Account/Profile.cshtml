@@ -261,10 +261,17 @@
 
     function saveProfileSettings(e) {
         e.preventDefault();
+        const V = window.StorylineValidator;
         const name = document.getElementById("pfEditName").value.trim();
         const email = document.getElementById("pfEditEmail").value.trim();
-        const phone = document.getElementById("pfEditPhone").value.trim();
-        if (!name || !email) return;
+        const phone = V.cleanPhone(document.getElementById("pfEditPhone").value);
+        const newPass = document.getElementById("pfEditPass").value;
+
+        if (!V.isValidName(name)) { window.StorylineToast.show("Họ và tên cần ít nhất 2 ký tự.", "error"); return; }
+        if (!V.isValidEmail(email)) { window.StorylineToast.show("Email không đúng định dạng.", "error"); return; }
+        if (!V.isValidPhone(phone)) { window.StorylineToast.show("Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).", "error"); return; }
+        if (newPass && newPass.length < 6) { window.StorylineToast.show("Mật khẩu mới phải có tối thiểu 6 ký tự.", "error"); return; }
+
         window.StorylineAuth.updateUserProfile({ name, email, phone });
         document.getElementById("pfEditPass").value = "";
         loadProfile();

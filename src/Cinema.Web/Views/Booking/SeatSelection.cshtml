@@ -758,7 +758,12 @@
     }
 
     function adjCombo(id, d) {
-        comboQty[id] = Math.max(0, (comboQty[id] || 0) + d);
+        const next = Math.max(0, Math.min(10, (comboQty[id] || 0) + d));
+        if (d > 0 && (comboQty[id] || 0) >= 10) {
+            window.StorylineToast.show("Mỗi loại combo chỉ chọn tối đa 10 phần/đơn.", "info");
+            return;
+        }
+        comboQty[id] = next;
         document.getElementById(`qty_${id}`).innerText = comboQty[id];
         recalcTotals();
     }
@@ -815,7 +820,11 @@
         return fin;
     }
 
+    let isSubmittingOrder = false;
+
     function goStep(s) {
+        // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
+        if (curStep === 4 && s < 4) return;
         curStep = s;
         for (let i = 1; i <= 4; i++) {
             document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
@@ -927,8 +936,19 @@
             }
         }
         if (curStep === 3) {
+            if (isSubmittingOrder) return;
+            const phoneInput = document.getElementById("guestPhone");
+            const phone = window.StorylineValidator.cleanPhone(phoneInput.value);
+            if (!window.StorylineValidator.isValidPhone(phone)) {
+                phoneInput.focus();
+                window.StorylineToast.show("Số điện thoại nhận vé không hợp lệ (cần 10 số, đầu 03/05/07/08/09).", "error");
+                return;
+            }
+            isSubmittingOrder = true;
+            const btnNext = document.getElementById("btnNext");
+            btnNext.disabled = true;
+
             const total = recalcTotals();
-            const phone = document.getElementById("guestPhone").value.trim() || "0912345678";
             // Update member points realistically (deduct 40 if used + award 10% loyalty points)
             const u = window.StorylineAuth.getUser();
             if (u) {

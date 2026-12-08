@@ -99,19 +99,26 @@
     }
     function handleRegSubmit(e) {
         e.preventDefault();
+        const V = window.StorylineValidator;
         const name = document.getElementById("regName").value.trim();
-        const phone = document.getElementById("regPhone").value.trim();
+        const phone = V.cleanPhone(document.getElementById("regPhone").value);
+        const cccd = document.getElementById("regCccd").value.trim();
         const email = document.getElementById("regEmail").value.trim();
         const pw = document.getElementById("regPass").value;
         const cf = document.getElementById("regConfirm").value;
         const msg = document.getElementById("regMsg");
+        const fail = (t) => { msg.classList.remove("d-none"); msg.innerText = t; };
 
-        if (!name || !phone || !email) { msg.classList.remove("d-none"); msg.innerText = "Vui lòng điền đầy đủ họ tên, SĐT và email."; return; }
-        if (pw.length < 6) { msg.classList.remove("d-none"); msg.innerText = "Mật khẩu tối thiểu 6 ký tự."; return; }
-        if (pw !== cf) { msg.classList.remove("d-none"); msg.innerText = "Mật khẩu nhập lại không khớp."; return; }
-        if (!document.getElementById("regTerms").checked) { msg.classList.remove("d-none"); msg.innerText = "Vui lòng đồng ý điều khoản thành viên."; return; }
+        if (!V.isValidName(name)) { fail("Họ và tên cần ít nhất 2 ký tự."); return; }
+        if (!V.isValidPhone(phone)) { fail("Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09)."); return; }
+        if (!V.isValidCccd(cccd)) { fail("Số CCCD/VNeID phải gồm đúng 12 chữ số (hoặc để trống)."); return; }
+        if (!V.isValidEmail(email)) { fail("Địa chỉ email không đúng định dạng."); return; }
+        if (pw.length < 6) { fail("Mật khẩu tối thiểu 6 ký tự."); return; }
+        if (pw !== cf) { fail("Mật khẩu nhập lại không khớp."); return; }
+        if (!document.getElementById("regTerms").checked) { fail("Vui lòng đồng ý điều khoản thành viên."); return; }
 
-        window.StorylineAuth.login({ name, tier: "Silver", points: 50, phone, email });
+        msg.classList.add("d-none");
+        window.StorylineAuth.login({ name, tier: "Silver", points: 50, phone, email, cccd });
         window.location.href = "/Account/Profile";
     }
 </script>

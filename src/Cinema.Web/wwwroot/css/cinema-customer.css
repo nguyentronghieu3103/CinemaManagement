@@ -2011,3 +2011,105 @@ body {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
   .reveal-up { opacity: 1; transform: none; }
 }
+
+/* ==========================================================================
+   DISNEY 12 PRINCIPLES MOTION SYSTEM (SPRING OVERSHOOT, SQUASH & FOLLOW-THROUGH)
+   ========================================================================== */
+:root {
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-anticipation: cubic-bezier(0.68, -0.35, 0.265, 1.35);
+}
+
+/* 1. Tactile Squash & Stretch press feedback on interactive controls */
+.btn-brand,
+.btn-outline-theme,
+.filter-pill,
+.showtime-btn,
+.date-pill,
+.voucher-code-pill,
+.bot-quick-btn {
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms var(--ease-out-expo), background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+.btn-brand:active,
+.btn-outline-theme:active,
+.filter-pill:active,
+.showtime-btn:active,
+.date-pill:active,
+.voucher-code-pill:active,
+.bot-quick-btn:active {
+  transform: scale(0.94, 0.96) !important;
+  transition-duration: 90ms;
+}
+
+/* 2. Seat selection with Anticipation -> Overshoot -> Settle */
+@keyframes seatDisneyPop {
+  0%   { transform: scale(1); }
+  25%  { transform: scale(0.84, 1.12); }
+  62%  { transform: scale(1.18, 0.92); }
+  84%  { transform: scale(0.97, 1.03); }
+  100% { transform: scale(1); }
+}
+.seat-picked {
+  animation: seatDisneyPop 380ms var(--ease-spring) !important;
+}
+.seat-btn {
+  transition: transform 200ms var(--ease-spring), background-color 160ms ease, box-shadow 200ms ease !important;
+}
+.seat-btn:hover:not(.seat-taken):not(.seat-held) {
+  transform: translateY(-3px) scale(1.12);
+}
+
+/* 3. Modal & Chatbot Pop-in with subtle Overshoot & Follow-through */
+.modal.fade .modal-dialog {
+  transition: transform 360ms var(--ease-spring), opacity 240ms ease !important;
+  transform: translateY(22px) scale(0.95);
+}
+.modal.show .modal-dialog {
+  transform: translateY(0) scale(1);
+}
+
+@keyframes botPanelPop {
+  0%   { opacity: 0; transform: translateY(18px) scale(0.92); transform-origin: bottom right; }
+  100% { opacity: 1; transform: translateY(0) scale(1); transform-origin: bottom right; }
+}
+.cinema-bot-panel:not(.d-none) {
+  animation: botPanelPop 320ms var(--ease-spring);
+}
+
+@keyframes botMsgSlide {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.bot-msg {
+  animation: botMsgSlide 260ms var(--ease-out-expo);
+}
+
+/* 4. Smooth card lift with follow-through shadow */
+.movie-tile,
+.voucher-card,
+.tech-visual-card,
+.combo-photo-card {
+  transition: transform 320ms var(--ease-spring), box-shadow 320ms var(--ease-out-expo), border-color 220ms ease;
+}
+
+/* 5. Dolby Atmos live sound-wave indicator */
+.atmos-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+.atmos-wave span {
+  width: 2.5px;
+  background: #38bdf8;
+  border-radius: 2px;
+  animation: atmosBar 0.85s ease-in-out infinite;
+}
+.atmos-wave span:nth-child(2) { animation-delay: 0.15s; background: #a855f7; }
+.atmos-wave span:nth-child(3) { animation-delay: 0.30s; background: #ec4899; }
+.atmos-wave span:nth-child(4) { animation-delay: 0.45s; background: #38bdf8; }
+@keyframes atmosBar {
+  0%, 100% { height: 4px; }
+  50% { height: 12px; }
+}

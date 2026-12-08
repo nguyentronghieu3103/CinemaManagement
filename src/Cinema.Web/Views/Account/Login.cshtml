@@ -133,15 +133,22 @@
     }
     function handleLoginSubmit(e) {
         e.preventDefault();
+        const V = window.StorylineValidator;
         if (loginMode === "pass") {
             const id = document.getElementById("loginIdentity").value.trim();
             const pw = document.getElementById("loginPassword").value;
-            if (!id || pw.length < 6) { showAuthMsg("Vui lòng nhập đầy đủ tài khoản và mật khẩu (≥ 6 ký tự).", true); return; }
+            if (!V.isValidPhone(id) && !V.isValidEmail(id)) {
+                showAuthMsg("Tài khoản phải là Số điện thoại Việt Nam (10 số) hoặc Email hợp lệ.", true);
+                return;
+            }
+            if (pw.length < 6) { showAuthMsg("Mật khẩu tối thiểu 6 ký tự.", true); return; }
         } else {
+            const otpPhone = V.cleanPhone(document.getElementById("loginOtpPhone").value);
             const otp = document.getElementById("loginOtpCode").value.trim();
-            if (otp.length < 4) { showAuthMsg("Vui lòng nhập mã OTP hợp lệ.", true); return; }
+            if (!V.isValidPhone(otpPhone)) { showAuthMsg("Số điện thoại nhận OTP không hợp lệ (10 số, đầu 03/05/07/08/09).", true); return; }
+            if (!V.isValidOtp(otp)) { showAuthMsg("Mã OTP phải gồm đúng 6 chữ số (VD: 123456).", true); return; }
         }
-        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@gmail.com" });
+        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@@gmail.com" });
         window.location.href = "/Account/Profile";
     }
 </script>
