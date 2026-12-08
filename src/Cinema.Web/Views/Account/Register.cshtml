@@ -42,8 +42,16 @@
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary-theme" for="regEmail">Email nhận vé điện tử</label>
-                    <input type="email" id="regEmail" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                    <label class="form-label small fw-semibold text-secondary-theme" for="regEmail">Email nhận vé điện tử &amp; mã OTP</label>
+                    <div class="input-group">
+                        <input type="email" id="regEmail" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                        <button type="button" class="btn btn-outline-theme" id="btnSendRegOtp" onclick="sendRegOtp()">Gửi OTP</button>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary-theme" for="regOtp">Mã OTP xác thực Email (6 chữ số)</label>
+                    <input type="text" id="regOtp" class="form-control form-control-theme tabular-nums" placeholder="Nhập 6 số OTP nhận được" maxlength="6" required />
+                    <div id="regOtpHint" class="small text-success fw-semibold mt-1 d-none"></div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
@@ -93,6 +101,61 @@
 @section Scripts {
 <script>
     let regSubmitting = false;
+    let regOtpCountdown = 0;
+    let regOtpTimer = null;
+
+    async function sendRegOtp() {
+        const V = window.StorylineValidator;
+        const email = document.getElementById("regEmail").value.trim();
+        const msg = document.getElementById("regMsg");
+        const hint = document.getElementById("regOtpHint");
+        msg.classList.add("d-none");
+        hint.classList.add("d-none");
+
+        if (!V.isValidEmail(email)) {
+            msg.classList.remove("d-none");
+            msg.innerText = "Vui lòng nhập địa chỉ email hợp lệ trước khi gửi OTP.";
+            return;
+        }
+
+        const btn = document.getElementById("btnSendRegOtp");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/customer/auth/register/send-otp", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                msg.classList.remove("d-none");
+                msg.innerText = data.message || "Không thể gửi mã OTP.";
+                btn.disabled = false;
+                return;
+            }
+            hint.classList.remove("d-none");
+            hint.innerText = data.message || "Mã OTP đã được gửi tới email của bạn.";
+            window.StorylineToast.show("Đã phát hành mã OTP xác thực email!", "success");
+
+            regOtpCountdown = 60;
+            btn.innerText = `${regOtpCountdown}s`;
+            clearInterval(regOtpTimer);
+            regOtpTimer = setInterval(() => {
+                regOtpCountdown--;
+                if (regOtpCountdown <= 0) {
+                    clearInterval(regOtpTimer);
+                    btn.disabled = false;
+                    btn.innerText = "Gửi lại OTP";
+                } else {
+                    btn.innerText = `${regOtpCountdown}s`;
+                }
+            }, 1000);
+        } catch {
+            msg.classList.remove("d-none");
+            msg.innerText = "Lỗi kết nối máy chủ.";
+            btn.disabled = false;
+        }
+    }
 
     async function handleRegSubmit(e) {
         e.preventDefault();
@@ -102,6 +165,7 @@
         const phone = V.cleanPhone(document.getElementById("regPhone").value);
         const cccd = document.getElementById("regCccd").value.trim();
         const email = document.getElementById("regEmail").value.trim();
+        const otpCode = document.getElementById("regOtp").value.trim();
         const pw = document.getElementById("regPass").value;
         const cf = document.getElementById("regConfirm").value;
         const termsAccepted = document.getElementById("regTerms").checked;
@@ -112,6 +176,7 @@
         if (!V.isValidPhone(phone)) { fail("Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09)."); return; }
         if (!V.isValidCccd(cccd)) { fail("Số CCCD/VNeID phải gồm đúng 12 chữ số (hoặc để trống)."); return; }
         if (!V.isValidEmail(email)) { fail("Địa chỉ email không đúng định dạng."); return; }
+        if (!V.isValidOtp(otpCode)) { fail("Vui lòng bấm Gửi OTP và nhập đúng mã OTP 6 chữ số."); return; }
         if (pw.length < 6) { fail("Mật khẩu tối thiểu 6 ký tự."); return; }
         if (pw !== cf) { fail("Mật khẩu nhập lại không khớp."); return; }
         if (!termsAccepted) { fail("Vui lòng đồng ý điều khoản thành viên."); return; }
@@ -125,7 +190,7 @@
             const res = await fetch("/api/customer/auth/register", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, phone, email, password: pw, cccd: cccd || null, termsAccepted })
+                body: JSON.stringify({ name, phone, email, password: pw, cccd: cccd || null, termsAccepted, otpCode })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {

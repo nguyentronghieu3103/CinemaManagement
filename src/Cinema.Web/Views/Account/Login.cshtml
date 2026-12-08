@@ -26,40 +26,19 @@
             <h2 class="fw-extrabold text-primary-theme h4 mb-1" data-i18n="login_title">Đăng Nhập</h2>
             <p class="small text-secondary-theme mb-4" data-i18n="login_sub">Dành cho khách hàng &amp; hội viên Storyline Cinema</p>
 
-            <div class="nav-tabs-clean w-100 mb-4">
-                <button type="button" class="tab-clean-btn active" id="tabPassBtn" onclick="switchLoginMode('pass')" style="font-size: 0.9rem;">Mật khẩu</button>
-                <button type="button" class="tab-clean-btn" id="tabOtpBtn" onclick="switchLoginMode('otp')" style="font-size: 0.9rem;">OTP qua SĐT</button>
-            </div>
-
             <form onsubmit="handleLoginSubmit(event)" novalidate>
-                <div id="loginPassFields">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginIdentity">Số điện thoại hoặc Email</label>
-                        <input type="text" id="loginIdentity" class="form-control form-control-theme" value="0912345678" required />
-                    </div>
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between mb-1">
-                            <label class="form-label small fw-semibold text-secondary-theme mb-0" for="loginPassword">Mật khẩu</label>
-                            <a href="javascript:void(0)" class="small text-brand fw-semibold text-decoration-none" onclick="showAuthMsg('Vui lòng dùng tab OTP hoặc gọi 1900 8888 để cấp lại mật khẩu.', false)">Quên mật khẩu?</a>
-                        </div>
-                        <div class="input-group">
-                            <input type="password" id="loginPassword" class="form-control form-control-theme border-end-0" value="Password123" required />
-                            <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('loginPassword', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
-                        </div>
-                    </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary-theme" for="loginIdentity">Số điện thoại hoặc Email</label>
+                    <input type="text" id="loginIdentity" class="form-control form-control-theme" placeholder="0912345678 hoặc email@domain.com" required />
                 </div>
-
-                <div id="loginOtpFields" class="d-none">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpPhone">Số điện thoại</label>
-                        <div class="input-group">
-                            <input type="tel" id="loginOtpPhone" class="form-control form-control-theme" value="0912345678" />
-                            <button type="button" class="btn btn-outline-theme" onclick="showAuthMsg('Mã OTP mẫu đã gửi: 123456', false)">Gửi OTP</button>
-                        </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <label class="form-label small fw-semibold text-secondary-theme mb-0" for="loginPassword">Mật khẩu</label>
+                        <a href="javascript:void(0)" class="small text-brand fw-semibold text-decoration-none" onclick="openForgotModal()">Quên mật khẩu?</a>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpCode">Mã OTP (6 số)</label>
-                        <input type="text" id="loginOtpCode" class="form-control form-control-theme tabular-nums" placeholder="123456" maxlength="6" />
+                    <div class="input-group">
+                        <input type="password" id="loginPassword" class="form-control form-control-theme border-end-0" placeholder="Nhập mật khẩu" required />
+                        <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('loginPassword', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
                     </div>
                 </div>
 
@@ -98,18 +77,54 @@
     </div>
 </section>
 
+<!-- MODAL QUÊN MẬT KHẨU (XÁC THỰC OTP EMAIL) -->
+<div class="modal fade" id="forgotPassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content surface-box border-0">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>Khôi Phục Mật Khẩu</h5>
+                    <div class="small text-secondary-theme">Xác thực mã OTP 6 số gửi qua Email đã đăng ký</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form onsubmit="handleForgotResetSubmit(event)" novalidate>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="fpEmail">Email tài khoản</label>
+                        <div class="input-group">
+                            <input type="email" id="fpEmail" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                            <button type="button" class="btn btn-outline-theme" id="btnSendFpOtp" onclick="sendForgotOtp()">Gửi OTP</button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="fpOtp">Mã OTP (6 chữ số)</label>
+                        <input type="text" id="fpOtp" class="form-control form-control-theme tabular-nums" placeholder="Nhập 6 số OTP" maxlength="6" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="fpNewPass">Mật khẩu mới</label>
+                            <input type="password" id="fpNewPass" class="form-control form-control-theme" placeholder="≥ 6 ký tự" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="fpConfirmPass">Nhập lại mật khẩu</label>
+                            <input type="password" id="fpConfirmPass" class="form-control form-control-theme" placeholder="Xác nhận" required />
+                        </div>
+                    </div>
+                    <div id="fpFeedback" class="small fw-semibold mb-3 d-none"></div>
+                    <button type="submit" class="btn-brand w-100 py-2" id="btnConfirmFpReset">Đặt Lại Mật Khẩu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
-    let loginMode = "pass";
     let loginSubmitting = false;
+    let fpCountdown = 0;
+    let fpTimer = null;
 
-    function switchLoginMode(m) {
-        loginMode = m;
-        document.getElementById("tabPassBtn").classList.toggle("active", m === "pass");
-        document.getElementById("tabOtpBtn").classList.toggle("active", m === "otp");
-        document.getElementById("loginPassFields").classList.toggle("d-none", m !== "pass");
-        document.getElementById("loginOtpFields").classList.toggle("d-none", m !== "otp");
-    }
     function togglePass(id, btn) {
         const el = document.getElementById(id);
         const isP = el.type === "password";
@@ -122,6 +137,94 @@
         b.className = `small mb-3 fw-semibold ${err ? 'text-danger' : 'text-success'}`;
         b.innerText = msg;
     }
+    function showFpMsg(msg, err) {
+        const b = document.getElementById("fpFeedback");
+        b.classList.remove("d-none");
+        b.className = `small mb-3 fw-semibold ${err ? 'text-danger' : 'text-success'}`;
+        b.innerText = msg;
+    }
+    function openForgotModal() {
+        const idVal = document.getElementById("loginIdentity").value.trim();
+        if (idVal.includes("@@")) document.getElementById("fpEmail").value = idVal;
+        document.getElementById("fpFeedback").classList.add("d-none");
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("forgotPassModal")).show();
+    }
+    async function sendForgotOtp() {
+        const V = window.StorylineValidator;
+        const email = document.getElementById("fpEmail").value.trim();
+        if (!V.isValidEmail(email)) { showFpMsg("Vui lòng nhập đúng địa chỉ email đã đăng ký.", true); return; }
+        const btn = document.getElementById("btnSendFpOtp");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/customer/auth/forgot-password/send-otp", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showFpMsg(data.message || "Không thể gửi mã OTP.", true);
+                btn.disabled = false;
+                return;
+            }
+            showFpMsg(data.message || "Mã OTP đã được gửi tới email của bạn.", false);
+            fpCountdown = 60;
+            btn.innerText = `${fpCountdown}s`;
+            clearInterval(fpTimer);
+            fpTimer = setInterval(() => {
+                fpCountdown--;
+                if (fpCountdown <= 0) {
+                    clearInterval(fpTimer);
+                    btn.disabled = false;
+                    btn.innerText = "Gửi lại OTP";
+                } else {
+                    btn.innerText = `${fpCountdown}s`;
+                }
+            }, 1000);
+        } catch {
+            showFpMsg("Lỗi kết nối máy chủ.", true);
+            btn.disabled = false;
+        }
+    }
+    async function handleForgotResetSubmit(e) {
+        e.preventDefault();
+        const V = window.StorylineValidator;
+        const email = document.getElementById("fpEmail").value.trim();
+        const otpCode = document.getElementById("fpOtp").value.trim();
+        const newPassword = document.getElementById("fpNewPass").value;
+        const cf = document.getElementById("fpConfirmPass").value;
+
+        if (!V.isValidEmail(email)) { showFpMsg("Địa chỉ email không hợp lệ.", true); return; }
+        if (!V.isValidOtp(otpCode)) { showFpMsg("Mã OTP phải gồm đúng 6 chữ số.", true); return; }
+        if (newPassword.length < 6) { showFpMsg("Mật khẩu mới tối thiểu 6 ký tự.", true); return; }
+        if (newPassword !== cf) { showFpMsg("Mật khẩu nhập lại không khớp.", true); return; }
+
+        const btn = document.getElementById("btnConfirmFpReset");
+        btn.disabled = true;
+        btn.innerText = "Đang cập nhật...";
+        try {
+            const res = await fetch("/api/customer/auth/forgot-password/reset", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otpCode, newPassword })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showFpMsg(data.message || "Không thể đặt lại mật khẩu.", true);
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("forgotPassModal")).hide();
+            document.getElementById("loginIdentity").value = email;
+            document.getElementById("loginPassword").value = "";
+            showAuthMsg(data.message || "Đặt lại mật khẩu thành công! Mời bạn đăng nhập.", false);
+            window.StorylineToast.show("Đặt lại mật khẩu thành công!", "success");
+        } catch {
+            showFpMsg("Lỗi kết nối máy chủ.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Đặt Lại Mật Khẩu";
+        }
+    }
     document.addEventListener("DOMContentLoaded", function () {
         const params = new URLSearchParams(window.location.search);
         const err = params.get("oauthError");
@@ -129,8 +232,8 @@
         const cb = params.get("cb") || "";
         const customMsg = params.get("msg");
         const messages = {
-            google_unconfigured: `Chưa cấu hình Google OAuth (Authentication:Google:ClientId & ClientSecret trong appsettings.Development.json). Callback URL: ${cb}`,
-            facebook_unconfigured: `Chưa cấu hình Facebook OAuth (Authentication:Facebook:AppId & AppSecret trong appsettings.Development.json). Callback URL: ${cb}`,
+            google_unconfigured: `Chưa cấu hình Google OAuth. Callback URL: ${cb}`,
+            facebook_unconfigured: `Chưa cấu hình Facebook OAuth. Callback URL: ${cb}`,
             google_cancelled: "Bạn đã hủy đăng nhập Google.",
             facebook_cancelled: "Bạn đã hủy đăng nhập Facebook.",
             invalid_state: "Phiên xác thực OAuth đã hết hạn. Vui lòng thử lại.",
@@ -142,11 +245,6 @@
         e.preventDefault();
         if (loginSubmitting) return;
         const V = window.StorylineValidator;
-
-        if (loginMode === "otp") {
-            showAuthMsg("Đăng nhập OTP SMS cần cấu hình SMS Gateway. Vui lòng chuyển sang tab Mật khẩu để đăng nhập bằng tài khoản SQL Server.", true);
-            return;
-        }
 
         const identity = document.getElementById("loginIdentity").value.trim();
         const password = document.getElementById("loginPassword").value;

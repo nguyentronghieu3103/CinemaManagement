@@ -14,7 +14,8 @@ public sealed record CustomerRegisterRequest(
     string Email,
     string Password,
     string? Cccd,
-    bool TermsAccepted);
+    bool TermsAccepted,
+    string? OtpCode = null);
 
 public sealed record CustomerLoginRequest(
     string Identity,
@@ -92,6 +93,46 @@ public sealed class CustomerAuthService(
         ["COMBO_COUPLE"] = (80, "Combo Couple"),
         ["VOUCHER_40K"] = (40, "Voucher 40.000đ")
     };
+
+    public async Task<bool> IsEmailAvailableForRegistrationAsync(string email, CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized)) return false;
+        bool inUsers = await db.UserAccounts.AsNoTracking().AnyAsync(u => u.Email == normalized || u.LoginName == normalized, ct);
+        bool inMembers = await db.Members.AsNoTracking().AnyAsync(m => m.Email != null && m.Email == normalized, ct);
+        return !inUsers && !inMembers;
+    }
+
+    public async Task<bool> CustomerEmailExistsAsync(string email, CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized)) return false;
+        return await db.UserAccounts.AsNoTracking()
+            .AnyAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
+    }
+
+    public async Task<CustomerAuthResult<bool>> ResetPasswordByEmailAsync(
+        string email,
+        string newPassword,
+        CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized))
+            return new(false, "Địa chỉ email không hợp lệ.");
+        if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6)
+            return new(false, "Mật khẩu mới phải có tối thiểu 6 ký tự.");
+
+        var account = await db.UserAccounts
+            .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
+
+        if (account is null)
+            return new(false, "Không tìm thấy tài khoản khách hàng gắn với email này.");
+
+        account.PasswordHash = passwordHasher.HashPassword(account, newPassword);
+        account.MustChangePassword = false;
+        await db.SaveChangesAsync(ct);
+        return new(true, null, true);
+    }
 
     public async Task<CustomerAuthResult<CustomerUserDto>> RegisterAsync(
         CustomerRegisterRequest req,

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
+using Cinema.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,14 +10,41 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.Web.Controllers;
 
+public sealed record CustomerSendOtpRequest(string Email);
+public sealed record CustomerResetPasswordRequest(string Email, string OtpCode, string NewPassword);
+
 [ApiController]
 [Route("api/customer/auth")]
-public sealed class CustomerAuthApiController(CustomerAuthService authService) : ControllerBase
+public sealed class CustomerAuthApiController(
+    CustomerAuthService authService,
+    CustomerOtpStore otpStore,
+    PasswordResetEmailSender emailSender,
+    IHostEnvironment environment) : ControllerBase
 {
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("register/send-otp")]
+    public async Task<IActionResult> SendRegisterOtp([FromBody] CustomerSendOtpRequest req, CancellationToken ct)
+    {
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email) || !email.Contains('@'))
+            return BadRequest(new { message = "Vui lòng nhập địa chỉ email hợp lệ." });
+
+        bool available = await authService.IsEmailAvailableForRegistrationAsync(email, ct);
+        if (!available)
+            return BadRequest(new { message = "Email này đã được đăng ký tài khoản hoặc không hợp lệ." });
+
+        return await IssueAndSendOtpAsync("register", email, ct);
+    }
+
     [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] CustomerRegisterRequest req, CancellationToken ct)
     {
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var otpCheck = otpStore.VerifyAndConsume("register", email, req.OtpCode);
+        if (!otpCheck.Ok)
+            return BadRequest(new { message = otpCheck.Error ?? "Mã OTP xác thực email không hợp lệ." });
+
         try
         {
             var result = await authService.RegisterAsync(req, ct);
@@ -30,6 +58,76 @@ public sealed class CustomerAuthApiController(CustomerAuthService authService) :
         {
             return Conflict(new { message = "Số điện thoại hoặc Email vừa được đăng ký. Vui lòng kiểm tra lại." });
         }
+    }
+
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("forgot-password/send-otp")]
+    public async Task<IActionResult> SendForgotPasswordOtp([FromBody] CustomerSendOtpRequest req, CancellationToken ct)
+    {
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email) || !email.Contains('@'))
+            return BadRequest(new { message = "Vui lòng nhập địa chỉ email hợp lệ." });
+
+        bool exists = await authService.CustomerEmailExistsAsync(email, ct);
+        if (!exists)
+            return NotFound(new { message = "Không tìm thấy tài khoản hội viên nào sử dụng email này." });
+
+        return await IssueAndSendOtpAsync("reset", email, ct);
+    }
+
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("forgot-password/reset")]
+    public async Task<IActionResult> ResetPassword([FromBody] CustomerResetPasswordRequest req, CancellationToken ct)
+    {
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var otpCheck = otpStore.VerifyAndConsume("reset", email, req.OtpCode);
+        if (!otpCheck.Ok)
+            return BadRequest(new { message = otpCheck.Error ?? "Mã OTP không hợp lệ." });
+
+        var result = await authService.ResetPasswordByEmailAsync(email, req.NewPassword, ct);
+        if (!result.Ok)
+            return BadRequest(new { message = result.Error ?? "Không thể đặt lại mật khẩu." });
+
+        return Ok(new { ok = true, message = "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ." });
+    }
+
+    private async Task<IActionResult> IssueAndSendOtpAsync(string purpose, string email, CancellationToken ct)
+    {
+        var issued = otpStore.Issue(purpose, email);
+        if (!issued.Ok || issued.Otp is null)
+            return BadRequest(new { message = issued.Error ?? "Không thể phát hành mã OTP." });
+
+        if (emailSender.IsConfigured)
+        {
+            try
+            {
+                await emailSender.SendAsync(email, issued.Otp, ct);
+                return Ok(new
+                {
+                    sent = true,
+                    delivery = "email",
+                    message = $"Mã OTP 6 số đã được gửi tới email {email} (hiệu lực 5 phút)."
+                });
+            }
+            catch
+            {
+                if (!environment.IsDevelopment())
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email OTP lúc này. Vui lòng thử lại sau." });
+            }
+        }
+
+        if (environment.IsDevelopment())
+        {
+            return Ok(new
+            {
+                sent = true,
+                delivery = "dev",
+                devOtp = issued.Otp,
+                message = $"Mã OTP xác thực (môi trường Dev — chưa cấu hình Gmail SMTP): {issued.Otp} (hiệu lực 5 phút)."
+            });
+        }
+
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ gửi Email OTP chưa được cấu hình." });
     }
 
     [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
