@@ -28,6 +28,7 @@ namespace Cinema.Web
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
             builder.Services.AddScoped<CustomerMovieService>();
+            builder.Services.AddScoped<CustomerAuthService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
@@ -93,6 +94,26 @@ namespace Cinema.Web
                                     context.RejectPrincipal();
                                     await context.HttpContext.SignOutAsync(InternalAuth.Scheme);
                                 };
+                            })
+                            .AddCookie(CustomerAuth.Scheme, options =>
+                            {
+                                options.Cookie.Name = "Cinema.CustomerWeb";
+                                options.Cookie.HttpOnly = true;
+                                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                                options.Cookie.SameSite = SameSiteMode.Lax;
+                                options.ExpireTimeSpan = TimeSpan.FromDays(14);
+                                options.SlidingExpiration = true;
+                                options.LoginPath = "/Account/Login";
+                                options.Events.OnRedirectToLogin = context =>
+                                {
+                                    if (context.Request.Path.StartsWithSegments("/api/customer"))
+                                    {
+                                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                                        return Task.CompletedTask;
+                                    }
+                                    context.Response.Redirect(context.RedirectUri);
+                                    return Task.CompletedTask;
+                                };
                             });
 
                         builder.Services.AddAuthorization(options =>
@@ -102,6 +123,12 @@ namespace Cinema.Web
                                 policy.AddAuthenticationSchemes(InternalAuth.Scheme);
                                 policy.RequireAuthenticatedUser();
                                 policy.RequireRole("Employee", "Manager", "Admin");
+                            });
+                            options.AddPolicy(CustomerAuth.Policy, policy =>
+                            {
+                                policy.AddAuthenticationSchemes(CustomerAuth.Scheme);
+                                policy.RequireAuthenticatedUser();
+                                policy.RequireRole("Customer");
                             });
                         });
             var app = builder.Build();

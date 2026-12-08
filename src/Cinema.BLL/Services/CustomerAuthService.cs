@@ -1,0 +1,462 @@
+using System.Text.RegularExpressions;
+using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
+using Cinema.Shared;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.BLL.Services;
+
+public sealed record CustomerRegisterRequest(
+    string Name,
+    string Phone,
+    string Email,
+    string Password,
+    string? Cccd,
+    bool TermsAccepted);
+
+public sealed record CustomerLoginRequest(
+    string Identity,
+    string Password,
+    bool RememberMe = true);
+
+public sealed record CustomerUpdateProfileRequest(
+    string Name,
+    string Email,
+    string Phone,
+    string? NewPassword);
+
+public sealed record CustomerRedeemRequest(
+    int Cost,
+    string Title);
+
+public sealed record CustomerUserDto(
+    int UserAccountId,
+    int MemberId,
+    string MemberCode,
+    string Name,
+    string Phone,
+    string Email,
+    string Tier,
+    long TierPoints,
+    long Points,
+    string JoinedAt);
+
+public sealed record CustomerTicketComboDto(
+    string Name,
+    int Qty);
+
+public sealed record CustomerOrderTicketDto(
+    string Code,
+    string Movie,
+    string Format,
+    string Room,
+    string Time,
+    string Date,
+    string[] Seats,
+    decimal Total,
+    string Status,
+    IReadOnlyList<CustomerTicketComboDto> Combos);
+
+public sealed record CustomerPointHistoryDto(
+    int Id,
+    string EntryType,
+    long PointsDelta,
+    string Note,
+    string CreatedAt);
+
+public sealed record CustomerProfileDetailDto(
+    CustomerUserDto User,
+    IReadOnlyList<CustomerOrderTicketDto> Tickets,
+    IReadOnlyList<CustomerPointHistoryDto> PointHistory);
+
+public sealed record CustomerAuthResult<T>(
+    bool Ok,
+    string? Error = null,
+    T? Data = default);
+
+public sealed record CustomerRedeemResultDto(
+    long RemainingPoints,
+    string VoucherCode,
+    string Message);
+
+public sealed class CustomerAuthService(
+    CinemaDbContext db,
+    IPasswordHasher<UserAccount> passwordHasher)
+{
+    private static readonly Regex VnPhoneRegex = new(@"^0(3|5|7|8|9)\d{8}$", RegexOptions.Compiled);
+    private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
+
+    public async Task<CustomerAuthResult<CustomerUserDto>> RegisterAsync(
+        CustomerRegisterRequest req,
+        CancellationToken ct = default)
+    {
+        string name = (req.Name ?? string.Empty).Trim();
+        string phone = CleanPhone(req.Phone);
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        string password = req.Password ?? string.Empty;
+
+        if (name.Length < 2)
+            return new(false, "Họ và tên cần ít nhất 2 ký tự.");
+        if (!VnPhoneRegex.IsMatch(phone))
+            return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
+        if (!EmailRegex.IsMatch(email))
+            return new(false, "Địa chỉ email không đúng định dạng.");
+        if (password.Length < 6)
+            return new(false, "Mật khẩu tối thiểu 6 ký tự.");
+        if (!req.TermsAccepted)
+            return new(false, "Vui lòng đồng ý điều khoản thành viên.");
+
+        bool duplicateAccount = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
+            u.Phone == phone || u.Email == email || u.LoginName == phone || u.LoginName == email, ct);
+        if (duplicateAccount)
+            return new(false, "Số điện thoại hoặc Email này đã được đăng ký tài khoản.");
+
+        var existingMember = await db.Members
+            .FirstOrDefaultAsync(m => m.Phone == phone || (m.Email != null && m.Email == email), ct);
+        if (existingMember is not null && existingMember.UserAccountId is not null)
+            return new(false, "Hội viên với số điện thoại hoặc email này đã có tài khoản đăng nhập.");
+
+        DateTime nowUtc = DateTime.UtcNow;
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var account = new UserAccount
+            {
+                LoginName = phone,
+                DisplayName = name,
+                Email = email,
+                Phone = phone,
+                RoleCode = "Customer",
+                IsActive = true,
+                MustChangePassword = false,
+                CreatedAtUtc = nowUtc
+            };
+            account.PasswordHash = passwordHasher.HashPassword(account, password);
+            db.UserAccounts.Add(account);
+            await db.SaveChangesAsync(ct);
+
+            Member member;
+            bool isNewMember = existingMember is null;
+            if (isNewMember)
+            {
+                string memberCode = await GenerateUniqueMemberCodeAsync(ct);
+                member = new Member
+                {
+                    MemberCode = memberCode,
+                    UserAccountId = account.UserAccountId,
+                    FullName = name,
+                    Phone = phone,
+                    Email = email,
+                    TermsAcceptedAtUtc = nowUtc,
+                    TermsVersion = "1",
+                    TierCode = "Silver",
+                    TierPoints = 0,
+                    SpendablePoints = 0,
+                    IsActive = true,
+                    JoinedAtUtc = nowUtc
+                };
+                db.Members.Add(member);
+                await db.SaveChangesAsync(ct);
+
+                db.PointTransactions.Add(new PointTransaction
+                {
+                    MemberId = member.MemberId,
+                    EntryType = "Adjust",
+                    TierPointsDelta = 50,
+                    SpendablePointsDelta = 50,
+                    Note = "Điểm chào mừng hội viên mới đăng ký trực tuyến",
+                    CreatedByUserId = account.UserAccountId,
+                    CreatedAtUtc = nowUtc
+                });
+                await db.SaveChangesAsync(ct);
+                await db.Entry(member).ReloadAsync(ct);
+            }
+            else
+            {
+                member = existingMember!;
+                member.UserAccountId = account.UserAccountId;
+                member.FullName = name;
+                member.Email = email;
+                member.Phone = phone;
+                await db.SaveChangesAsync(ct);
+            }
+
+            await tx.CommitAsync(ct);
+            return new(true, null, MapUser(account, member));
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    public async Task<CustomerAuthResult<CustomerUserDto>> LoginAsync(
+        CustomerLoginRequest req,
+        CancellationToken ct = default)
+    {
+        string raw = (req.Identity ?? string.Empty).Trim();
+        string cleanedPhone = CleanPhone(raw);
+        string lower = raw.ToLowerInvariant();
+        string password = req.Password ?? string.Empty;
+
+        if (string.IsNullOrEmpty(raw) || password.Length < 6)
+            return new(false, "Vui lòng nhập đúng số điện thoại/email và mật khẩu (tối thiểu 6 ký tự).");
+
+        var account = await db.UserAccounts
+            .Include(u => u.Member)
+            .FirstOrDefaultAsync(u =>
+                u.RoleCode == "Customer" &&
+                u.IsActive &&
+                (u.Phone == cleanedPhone || u.LoginName == cleanedPhone || u.LoginName == lower || u.Email == lower), ct);
+
+        if (account is null)
+            return new(false, "Tài khoản không tồn tại. Nếu bạn mới dùng lần đầu, hãy chọn Đăng ký ngay!");
+
+        var verify = passwordHasher.VerifyHashedPassword(account, account.PasswordHash, password);
+        if (verify == PasswordVerificationResult.Failed)
+            return new(false, "Mật khẩu chưa chính xác. Vui lòng kiểm tra lại.");
+
+        if (verify == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            account.PasswordHash = passwordHasher.HashPassword(account, password);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var member = account.Member ?? await db.Members.FirstOrDefaultAsync(m => m.UserAccountId == account.UserAccountId, ct);
+        if (member is null)
+            return new(false, "Hồ sơ hội viên chưa được liên kết. Vui lòng liên hệ quầy CSKH.");
+
+        return new(true, null, MapUser(account, member));
+    }
+
+    public async Task<CustomerUserDto?> GetUserSummaryAsync(int userAccountId, CancellationToken ct = default)
+    {
+        var account = await db.UserAccounts.AsNoTracking()
+            .Include(u => u.Member)
+            .FirstOrDefaultAsync(u => u.UserAccountId == userAccountId && u.RoleCode == "Customer" && u.IsActive, ct);
+
+        if (account?.Member is null) return null;
+        return MapUser(account, account.Member);
+    }
+
+    public async Task<CustomerProfileDetailDto?> GetProfileDetailAsync(int userAccountId, CancellationToken ct = default)
+    {
+        var account = await db.UserAccounts.AsNoTracking()
+            .Include(u => u.Member)
+            .FirstOrDefaultAsync(u => u.UserAccountId == userAccountId && u.RoleCode == "Customer" && u.IsActive, ct);
+
+        if (account?.Member is null) return null;
+        var member = account.Member;
+
+        var orders = await db.Orders.AsNoTracking()
+            .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null)
+            .OrderByDescending(o => o.CreatedAtUtc)
+            .Take(25)
+            .Select(o => new
+            {
+                o.OrderId,
+                o.OrderCode,
+                TotalAmount = o.TotalAmount ?? o.Subtotal,
+                o.Status,
+                MovieTitle = o.Showtime.Movie.Title,
+                o.Showtime.FormatCode,
+                Room = o.Showtime.Auditorium.AuditoriumName,
+                o.Showtime.StartsAtUtc,
+                Tickets = db.Tickets
+                    .Where(t => t.OrderId == o.OrderId)
+                    .Select(t => new
+                    {
+                        t.TicketCode,
+                        t.SeatCodeAtSale,
+                        t.CheckedInAtUtc,
+                        t.CancelledAtUtc
+                    }).ToList(),
+                Combos = o.OrderProducts.Select(op => new
+                {
+                    op.Product.ProductName,
+                    op.Quantity
+                }).ToList()
+            })
+            .ToListAsync(ct);
+
+        var ticketDtos = orders
+            .Where(o => o.Tickets.Count > 0)
+            .Select(o =>
+            {
+                var local = ToLocal(o.StartsAtUtc);
+                string status = o.Tickets.All(t => t.CancelledAtUtc != null)
+                    ? "Đã hủy / hoàn vé"
+                    : o.Tickets.Any(t => t.CheckedInAtUtc != null)
+                        ? "Đã vào rạp"
+                        : "Hợp lệ · Chưa check-in";
+
+                return new CustomerOrderTicketDto(
+                    o.Tickets[0].TicketCode ?? o.OrderCode,
+                    o.MovieTitle,
+                    o.FormatCode,
+                    o.Room,
+                    local.ToString("HH:mm"),
+                    local.ToString("dd/MM/yyyy"),
+                    o.Tickets.Select(t => t.SeatCodeAtSale).OrderBy(s => s).ToArray(),
+                    o.TotalAmount,
+                    status,
+                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray());
+            })
+            .ToArray();
+
+        var pointHistory = await db.PointTransactions.AsNoTracking()
+            .Where(pt => pt.MemberId == member.MemberId)
+            .OrderByDescending(pt => pt.CreatedAtUtc)
+            .Take(20)
+            .Select(pt => new
+            {
+                pt.PointTransactionId,
+                pt.EntryType,
+                pt.SpendablePointsDelta,
+                pt.Note,
+                pt.CreatedAtUtc
+            })
+            .ToListAsync(ct);
+
+        var historyDtos = pointHistory.Select(pt => new CustomerPointHistoryDto(
+            pt.PointTransactionId,
+            pt.EntryType,
+            pt.SpendablePointsDelta,
+            string.IsNullOrWhiteSpace(pt.Note) ? pt.EntryType : pt.Note,
+            ToLocal(pt.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm"))).ToArray();
+
+        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos);
+    }
+
+    public async Task<CustomerAuthResult<CustomerUserDto>> UpdateProfileAsync(
+        int userAccountId,
+        CustomerUpdateProfileRequest req,
+        CancellationToken ct = default)
+    {
+        string name = (req.Name ?? string.Empty).Trim();
+        string phone = CleanPhone(req.Phone);
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        string newPass = req.NewPassword ?? string.Empty;
+
+        if (name.Length < 2)
+            return new(false, "Họ và tên cần ít nhất 2 ký tự.");
+        if (!VnPhoneRegex.IsMatch(phone))
+            return new(false, "Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).");
+        if (!EmailRegex.IsMatch(email))
+            return new(false, "Email không đúng định dạng.");
+        if (!string.IsNullOrEmpty(newPass) && newPass.Length < 6)
+            return new(false, "Mật khẩu mới phải có tối thiểu 6 ký tự.");
+
+        var account = await db.UserAccounts
+            .Include(u => u.Member)
+            .FirstOrDefaultAsync(u => u.UserAccountId == userAccountId && u.RoleCode == "Customer" && u.IsActive, ct);
+
+        if (account?.Member is null)
+            return new(false, "Không tìm thấy tài khoản hội viên.");
+
+        bool conflict = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
+            u.UserAccountId != userAccountId &&
+            (u.Phone == phone || u.Email == email || u.LoginName == phone || u.LoginName == email), ct);
+        if (conflict)
+            return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản khác.");
+
+        account.DisplayName = name;
+        account.Email = email;
+        account.Phone = phone;
+        account.LoginName = phone;
+        if (!string.IsNullOrEmpty(newPass))
+        {
+            account.PasswordHash = passwordHasher.HashPassword(account, newPass);
+        }
+
+        account.Member.FullName = name;
+        account.Member.Email = email;
+        account.Member.Phone = phone;
+
+        await db.SaveChangesAsync(ct);
+        return new(true, null, MapUser(account, account.Member));
+    }
+
+    public async Task<CustomerAuthResult<CustomerRedeemResultDto>> RedeemPointsAsync(
+        int userAccountId,
+        CustomerRedeemRequest req,
+        CancellationToken ct = default)
+    {
+        if (req.Cost <= 0 || req.Cost > 100000)
+            return new(false, "Số điểm đổi quà không hợp lệ.");
+
+        string title = string.IsNullOrWhiteSpace(req.Title) ? "Ưu đãi hội viên" : req.Title.Trim();
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var member = await db.Members
+                .FirstOrDefaultAsync(m => m.UserAccountId == userAccountId && m.IsActive, ct);
+
+            if (member is null)
+                return new(false, "Không tìm thấy hồ sơ hội viên.");
+
+            if (member.SpendablePoints < req.Cost)
+                return new(false, $"Bạn cần {req.Cost} điểm nhưng hiện chỉ còn {member.SpendablePoints} điểm.");
+
+            string voucher = $"SL-{Random.Shared.Next(100000, 999999)}";
+
+            db.PointTransactions.Add(new PointTransaction
+            {
+                MemberId = member.MemberId,
+                EntryType = "Redeem",
+                TierPointsDelta = 0,
+                SpendablePointsDelta = -req.Cost,
+                Note = $"Đổi quà: {title} (Mã {voucher})",
+                CreatedByUserId = userAccountId,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+
+            await db.SaveChangesAsync(ct);
+            await db.Entry(member).ReloadAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return new(true, null, new CustomerRedeemResultDto(
+                member.SpendablePoints,
+                voucher,
+                $"Đổi thành công \"{title}\"! Mã ưu đãi: {voucher}."));
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private async Task<string> GenerateUniqueMemberCodeAsync(CancellationToken ct)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            string code = $"SL-{Random.Shared.Next(100000, 999999)}";
+            if (!await db.Members.AsNoTracking().AnyAsync(m => m.MemberCode == code, ct))
+                return code;
+        }
+        return $"SL-{DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 1000000:D6}";
+    }
+
+    private static string CleanPhone(string? raw) =>
+        Regex.Replace(raw ?? string.Empty, @"[\s.\-]", string.Empty);
+
+    private static DateTimeOffset ToLocal(DateTime utc) =>
+        new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToOffset(CinemaLocalTime.Offset);
+
+    private static CustomerUserDto MapUser(UserAccount account, Member member) => new(
+        account.UserAccountId,
+        member.MemberId,
+        member.MemberCode,
+        member.FullName,
+        member.Phone,
+        member.Email ?? account.Email ?? string.Empty,
+        member.TierCode,
+        member.TierPoints,
+        member.SpendablePoints,
+        ToLocal(member.JoinedAtUtc).ToString("dd/MM/yyyy"));
+}

@@ -92,13 +92,15 @@
 
 @section Scripts {
 <script>
+    let regSubmitting = false;
+
     function socialRegister(provider) {
-        window.StorylineToast.show(`Đăng ký thành công qua ${provider} (+50 điểm)!`, "success");
-        window.StorylineAuth.login({ name: "Thành Viên Mới", tier: "Silver", points: 50, phone: "0912345678", email: "member@@" + provider.toLowerCase() + ".com" });
-        setTimeout(() => { window.location.href = "/Account/Profile"; }, 550);
+        window.StorylineToast.show(`Đăng ký bằng ${provider} (OAuth 2.0) sẽ được kích hoạt ở giai đoạn tích hợp Social Login. Vui lòng dùng biểu mẫu đăng ký bên trên!`, "info");
     }
-    function handleRegSubmit(e) {
+
+    async function handleRegSubmit(e) {
         e.preventDefault();
+        if (regSubmitting) return;
         const V = window.StorylineValidator;
         const name = document.getElementById("regName").value.trim();
         const phone = V.cleanPhone(document.getElementById("regPhone").value);
@@ -106,6 +108,7 @@
         const email = document.getElementById("regEmail").value.trim();
         const pw = document.getElementById("regPass").value;
         const cf = document.getElementById("regConfirm").value;
+        const termsAccepted = document.getElementById("regTerms").checked;
         const msg = document.getElementById("regMsg");
         const fail = (t) => { msg.classList.remove("d-none"); msg.innerText = t; };
 
@@ -115,11 +118,33 @@
         if (!V.isValidEmail(email)) { fail("Địa chỉ email không đúng định dạng."); return; }
         if (pw.length < 6) { fail("Mật khẩu tối thiểu 6 ký tự."); return; }
         if (pw !== cf) { fail("Mật khẩu nhập lại không khớp."); return; }
-        if (!document.getElementById("regTerms").checked) { fail("Vui lòng đồng ý điều khoản thành viên."); return; }
+        if (!termsAccepted) { fail("Vui lòng đồng ý điều khoản thành viên."); return; }
 
         msg.classList.add("d-none");
-        window.StorylineAuth.login({ name, tier: "Silver", points: 50, phone, email, cccd });
-        window.location.href = "/Account/Profile";
+        const btn = e.target.querySelector("button[type='submit']");
+        regSubmitting = true;
+        if (btn) { btn.disabled = true; btn.innerText = "Đang tạo tài khoản..."; }
+
+        try {
+            const res = await fetch("/api/customer/auth/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, phone, email, password: pw, cccd: cccd || null, termsAccepted })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                fail(data.message || "Không thể đăng ký tài khoản. Vui lòng thử lại.");
+                return;
+            }
+            window.StorylineAuth.login(data.user);
+            window.StorylineToast.show("Đăng ký hội viên thành công (+50 điểm chào mừng)!", "success");
+            window.location.href = "/Account/Profile";
+        } catch {
+            fail("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+        } finally {
+            regSubmitting = false;
+            if (btn) { btn.disabled = false; btn.innerText = "Tạo Tài Khoản & Nhận 50 Điểm"; }
+        }
     }
 </script>
 }

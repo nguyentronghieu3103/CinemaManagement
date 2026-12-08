@@ -249,6 +249,21 @@
             window.StorylineI18n.init();
             window.StorylineAuth.syncNavbar();
 
+            // Sync Customer Cookie Auth session from server
+            fetch("/api/customer/auth/me")
+                .then(r => r.ok ? r.json() : null)
+                .then(data => {
+                    if (!data) return;
+                    if (data.authenticated && data.user) {
+                        window.StorylineAuth.login(data.user);
+                        const tierEl = document.getElementById("ddUserTier");
+                        if (tierEl) tierEl.innerText = `${data.user.tier} Member · ${data.user.memberCode}`;
+                    } else {
+                        window.StorylineAuth.logout();
+                    }
+                })
+                .catch(() => {});
+
             // Sync active state between "Giá Vé" (/Home/Pricing) and "Ưu Đãi" (/Home/Pricing#uu-dai)
             function syncPricingPromoNav() {
                 const isPricingPage = window.location.pathname.toLowerCase().startsWith("/home/pricing");
@@ -260,13 +275,14 @@
             syncPricingPromoNav();
             window.addEventListener("hashchange", syncPricingPromoNav);
 
-            document.getElementById("btnLogoutUser")?.addEventListener("click", function () {
+            document.getElementById("btnLogoutUser")?.addEventListener("click", async function () {
+                try { await fetch("/api/customer/auth/logout", { method: "POST" }); } catch {}
                 window.StorylineAuth.logout();
                 window.StorylineToast.show("Đã đăng xuất khỏi tài khoản hội viên.", "info");
                 if (window.location.pathname.toLowerCase().includes("/account/profile")) {
                     window.location.href = "/";
                 } else {
-                    setTimeout(() => window.location.reload(), 300);
+                    setTimeout(() => window.location.reload(), 250);
                 }
             });
 

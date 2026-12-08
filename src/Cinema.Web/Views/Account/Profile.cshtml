@@ -152,92 +152,128 @@
 
 @section Scripts {
 <script>
-    function loadProfile() {
-        let u = window.StorylineAuth.getUser();
-        if (!u) {
+    let profileData = null;
+    let currentInvoiceTicket = null;
+
+    async function loadProfile() {
+        const esc = window.StorylineValidator.escapeHtml;
+        try {
+            const res = await fetch("/api/customer/auth/profile");
+            if (res.status === 401) {
+                window.StorylineAuth.logout();
+                window.location.href = "/Account/Login";
+                return;
+            }
+            if (!res.ok) throw new Error("Profile API error");
+            profileData = await res.json();
+        } catch {
+            window.StorylineToast.show("Không thể tải hồ sơ hội viên. Vui lòng đăng nhập lại.", "error");
             window.location.href = "/Account/Login";
             return;
         }
+
+        const u = profileData.user;
+        window.StorylineAuth.login(u);
+
         document.getElementById("pfAvatar").innerText = window.StorylineAuth.initials(u.name);
         document.getElementById("pfName").innerText = u.name;
-        document.getElementById("pfTier").innerText = `${u.tier} Member · SL-882194`;
+        document.getElementById("pfTier").innerText = `${u.tier} Member · ${u.memberCode}`;
         document.getElementById("pfCardTier").innerText = `${u.tier.toUpperCase()} MEMBER`;
         document.getElementById("pfCardName").innerText = u.name;
         document.getElementById("pfCardPoints").innerText = `${u.points} điểm`;
         document.getElementById("pfRewardPts").innerText = `${u.points} điểm`;
-        document.getElementById("pfProgressText").innerText = `${u.points} / 300 điểm`;
-        document.getElementById("pfProgressBar").style.width = `${Math.min(100, Math.round(u.points / 3))}%`;
+        const targetPts = u.tier === "Diamond" ? 1000 : u.tier === "Gold" ? 500 : 300;
+        document.getElementById("pfProgressText").innerText = `${u.tierPoints} / ${targetPts} điểm hạng`;
+        document.getElementById("pfProgressBar").style.width = `${Math.min(100, Math.round((u.tierPoints * 100) / targetPts))}%`;
 
         // Pre-fill settings form
         document.getElementById("pfEditName").value = u.name || "";
         document.getElementById("pfEditEmail").value = u.email || "";
-        document.getElementById("pfEditPhone").value = u.phone || "0912345678";
+        document.getElementById("pfEditPhone").value = u.phone || "";
 
-        // Render Tickets
-        const tickets = window.StorylineAuth.getTickets();
-        document.getElementById("pfTicketsList").innerHTML = tickets.map(t => `
-            <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
-                <div>
-                    <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="badge ${t.status === 'Đã vào rạp' ? 'bg-secondary' : t.status === 'Chờ duyệt hoàn vé' ? 'bg-warning text-dark' : 'bg-success'}">${t.status}</span>
-                        <strong class="text-primary-theme">${t.movie}</strong>
-                    </div>
-                    <div class="small text-secondary-theme tabular-nums">${t.room} · ${t.time} (${t.date}) · Ghế: <strong class="text-brand">${t.seats.join(", ")}</strong> · Mã: ${t.code}</div>
-                </div>
-                <div class="d-flex gap-2 flex-shrink-0">
-                    <button type="button" class="btn-outline-theme btn-sm" onclick="openInvoiceModal('${t.code}')"><i class="bi bi-receipt me-1"></i>Hóa Đơn</button>
-                    <a href="/Tickets/Lookup?code=${t.code}" class="btn-outline-theme btn-sm">Xem QR</a>
-                </div>
-            </div>
-        `).join("");
-
-        // Render Favorite Movies
-        const favIds = window.StorylineAuth.getFavorites();
-        const favGrid = document.getElementById("pfFavoritesGrid");
-        const favMovies = favIds.map(id => window.StorylineData.movies.find(m => m.id === id)).filter(Boolean);
-        if (!favMovies.length) {
-            favGrid.innerHTML = `<div class="col-12 text-center py-4 text-muted-theme small">Bạn chưa lưu phim yêu thích nào. Hãy bấm biểu tượng <i class="bi bi-heart text-brand"></i> ở trang Phim để lưu lại!</div>`;
+        // Render Tickets from SQL Server (empty state if none yet)
+        const tickets = profileData.tickets || [];
+        const ticketsBox = document.getElementById("pfTicketsList");
+        if (!tickets.length) {
+            ticketsBox.innerHTML = `<div class="subtle-box p-4 text-center text-muted-theme small">Bạn chưa có đơn vé nào trên hệ thống. <a href="/Showtimes" class="text-brand fw-semibold text-decoration-none">Đặt vé ngay →</a></div>`;
         } else {
-            favGrid.innerHTML = favMovies.map(m => `
-                <div class="col-md-6">
-                    <div class="subtle-box p-2 d-flex align-items-center gap-3 h-100">
-                        <img src="${m.poster}" alt="${m.title}" class="rounded-3 flex-shrink-0" style="width: 58px; height: 84px; object-fit: cover;" />
-                        <div class="min-w-0 flex-grow-1">
-                            <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none d-block text-truncate">${m.title}</a>
-                            <div class="small text-muted-theme mb-2">${m.genre} · ${m.duration}p</div>
-                            <div class="d-flex gap-2">
-                                <a href="/Movies/Details/${m.id}" class="btn-brand btn-sm py-0 px-2" style="font-size:0.75rem;">Đặt Vé</a>
-                                <button type="button" class="btn-outline-theme btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="removeFavMovie('${m.id}', '${m.title.replace(/'/g, "\\'")}')">Bỏ lưu</button>
-                            </div>
+            ticketsBox.innerHTML = tickets.map(t => `
+                <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="badge ${t.status.includes('vào rạp') ? 'bg-secondary' : t.status.includes('hủy') ? 'bg-danger' : 'bg-success'}">${esc(t.status)}</span>
+                            <strong class="text-primary-theme">${esc(t.movie)}</strong>
                         </div>
+                        <div class="small text-secondary-theme tabular-nums">${esc(t.room)} · ${esc(t.time)} (${esc(t.date)}) · Ghế: <strong class="text-brand">${esc(t.seats.join(", "))}</strong> · Mã: ${esc(t.code)}</div>
+                    </div>
+                    <div class="d-flex gap-2 flex-shrink-0">
+                        <button type="button" class="btn-outline-theme btn-sm" onclick="openInvoiceModal('${esc(t.code)}')"><i class="bi bi-receipt me-1"></i>Hóa Đơn</button>
+                        <a href="/Tickets/Lookup?code=${encodeURIComponent(t.code)}" class="btn-outline-theme btn-sm">Xem QR</a>
                     </div>
                 </div>
             `).join("");
         }
+
+        // Render Favorite Movies (supports both numeric SQL IDs and legacy string IDs)
+        const favIds = window.StorylineAuth.getFavorites();
+        const favGrid = document.getElementById("pfFavoritesGrid");
+        if (!favIds.length) {
+            favGrid.innerHTML = `<div class="col-12 text-center py-4 text-muted-theme small">Bạn chưa lưu phim yêu thích nào. Hãy bấm biểu tượng <i class="bi bi-heart text-brand"></i> ở trang Phim để lưu lại!</div>`;
+        } else {
+            const resolved = await Promise.all(favIds.map(async id => {
+                const num = parseInt(id, 10);
+                if (!Number.isNaN(num) && num > 0) {
+                    try {
+                        const r = await fetch(`/api/customer/movies/${num}`);
+                        if (r.ok) { const d = await r.json(); return d.movie; }
+                    } catch {}
+                }
+                return window.StorylineData.movies.find(m => String(m.id) === String(id)) || null;
+            }));
+            const favMovies = resolved.filter(Boolean);
+            if (!favMovies.length) {
+                favGrid.innerHTML = `<div class="col-12 text-center py-4 text-muted-theme small">Bạn chưa lưu phim yêu thích nào.</div>`;
+            } else {
+                favGrid.innerHTML = favMovies.map(m => `
+                    <div class="col-md-6">
+                        <div class="subtle-box p-2 d-flex align-items-center gap-3 h-100">
+                            <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-3 flex-shrink-0" style="width: 58px; height: 84px; object-fit: cover;" />
+                            <div class="min-w-0 flex-grow-1">
+                                <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none d-block text-truncate">${esc(m.title)}</a>
+                                <div class="small text-muted-theme mb-2">${esc(m.genre)} · ${m.duration}p</div>
+                                <div class="d-flex gap-2">
+                                    <a href="/Movies/Details/${m.id}" class="btn-brand btn-sm py-0 px-2" style="font-size:0.75rem;">Đặt Vé</a>
+                                    <button type="button" class="btn-outline-theme btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="removeFavMovie('${esc(String(m.id))}')">Bỏ lưu</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `).join("");
+            }
+        }
     }
 
-    let currentInvoiceTicket = null;
-
     function openInvoiceModal(code) {
-        const tk = window.StorylineAuth.findTicket(code);
+        const esc = window.StorylineValidator.escapeHtml;
+        const tk = (profileData?.tickets || []).find(t => t.code === code) || window.StorylineAuth.findTicket(code);
         if (!tk) return;
         currentInvoiceTicket = tk;
         document.getElementById("invHeaderCode").innerText = `Hóa đơn #INV-${tk.code} · Mã vé ${tk.code}`;
         const earnedPts = Math.max(5, Math.round((tk.total || 0) / 10000));
         const comboRows = (tk.combos && tk.combos.length)
-            ? tk.combos.map(c => `<tr><td>${c.name} ×${c.qty}</td><td class="text-end text-muted-theme">Đã gộp</td></tr>`).join("")
+            ? tk.combos.map(c => `<tr><td>${esc(c.name)} ×${c.qty}</td><td class="text-end text-muted-theme">Đã gộp</td></tr>`).join("")
             : `<tr><td class="text-muted-theme">Bắp nước đi kèm</td><td class="text-end text-muted-theme">Không có</td></tr>`;
 
         document.getElementById("invModalBody").innerHTML = `
             <div class="subtle-box p-3 mb-3 small">
-                <div class="fw-bold text-primary-theme fs-6 mb-1">${tk.movie}</div>
-                <div class="text-secondary-theme">${tk.format} · ${tk.room} · Suất ${tk.time} (${tk.date})</div>
-                <div class="mt-1"><span class="badge ${tk.status === 'Đã vào rạp' ? 'bg-secondary' : tk.status === 'Chờ duyệt hoàn vé' ? 'bg-warning text-dark' : 'bg-success'}">${tk.status}</span></div>
+                <div class="fw-bold text-primary-theme fs-6 mb-1">${esc(tk.movie)}</div>
+                <div class="text-secondary-theme">${esc(tk.format)} · ${esc(tk.room)} · Suất ${esc(tk.time)} (${esc(tk.date)})</div>
+                <div class="mt-1"><span class="badge ${tk.status.includes('vào rạp') ? 'bg-secondary' : tk.status.includes('hủy') ? 'bg-danger' : 'bg-success'}">${esc(tk.status)}</span></div>
             </div>
             <table class="table-theme tabular-nums mb-3">
                 <thead><tr><th>Hạng mục</th><th class="text-end">Chi tiết</th></tr></thead>
                 <tbody>
-                    <tr><td>Vé xem phim (${tk.seats.length} ghế)</td><td class="text-end fw-bold text-brand">${tk.seats.join(", ")}</td></tr>
+                    <tr><td>Vé xem phim (${tk.seats.length} ghế)</td><td class="text-end fw-bold text-brand">${esc(tk.seats.join(", "))}</td></tr>
                     ${comboRows}
                     <tr><td>Điểm hội viên nhận được</td><td class="text-end fw-bold text-success">+${earnedPts} điểm</td></tr>
                     <tr><td class="fw-bold text-primary-theme">Tổng thanh toán</td><td class="text-end fw-extrabold fs-5 text-brand">${(tk.total || 0).toLocaleString("vi-VN")}đ</td></tr>
@@ -254,28 +290,41 @@
         }
     }
 
-    function removeFavMovie(id, title) {
-        window.StorylineAuth.toggleFavorite(id, title);
+    function removeFavMovie(id) {
+        window.StorylineAuth.toggleFavorite(String(id), "phim");
         loadProfile();
     }
 
-    function saveProfileSettings(e) {
+    async function saveProfileSettings(e) {
         e.preventDefault();
         const V = window.StorylineValidator;
         const name = document.getElementById("pfEditName").value.trim();
         const email = document.getElementById("pfEditEmail").value.trim();
         const phone = V.cleanPhone(document.getElementById("pfEditPhone").value);
-        const newPass = document.getElementById("pfEditPass").value;
+        const newPassword = document.getElementById("pfEditPass").value;
 
         if (!V.isValidName(name)) { window.StorylineToast.show("Họ và tên cần ít nhất 2 ký tự.", "error"); return; }
         if (!V.isValidEmail(email)) { window.StorylineToast.show("Email không đúng định dạng.", "error"); return; }
         if (!V.isValidPhone(phone)) { window.StorylineToast.show("Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).", "error"); return; }
-        if (newPass && newPass.length < 6) { window.StorylineToast.show("Mật khẩu mới phải có tối thiểu 6 ký tự.", "error"); return; }
+        if (newPassword && newPassword.length < 6) { window.StorylineToast.show("Mật khẩu mới phải có tối thiểu 6 ký tự.", "error"); return; }
 
-        window.StorylineAuth.updateUserProfile({ name, email, phone });
-        document.getElementById("pfEditPass").value = "";
-        loadProfile();
-        window.StorylineToast.show("Đã cập nhật thông tin tài khoản thành công!", "success");
+        try {
+            const res = await fetch("/api/customer/auth/profile", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể cập nhật thông tin.", "error");
+                return;
+            }
+            document.getElementById("pfEditPass").value = "";
+            await loadProfile();
+            window.StorylineToast.show("Đã cập nhật thông tin tài khoản vào SQL Server!", "success");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
     }
 
     function switchPfTab(tab) {
@@ -295,21 +344,29 @@
         });
     }
 
-    function doRedeem(cost, title) {
-        const u = window.StorylineAuth.getUser();
+    async function doRedeem(cost, title) {
         const msg = document.getElementById("pfRedeemMsg");
         msg.classList.remove("d-none", "text-danger", "text-success");
-        if (u.points < cost) {
+        try {
+            const res = await fetch("/api/customer/auth/redeem", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ cost, title })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                msg.classList.add("text-danger");
+                msg.innerText = data.message || "Đổi điểm thất bại.";
+                return;
+            }
+            await loadProfile();
+            msg.classList.add("text-success");
+            msg.innerText = data.message;
+            window.StorylineToast.show(`Đổi thành công "${title}"!`, "success");
+        } catch {
             msg.classList.add("text-danger");
-            msg.innerText = `Bạn cần ${cost} điểm nhưng hiện chỉ còn ${u.points} điểm.`;
-            return;
+            msg.innerText = "Lỗi kết nối máy chủ.";
         }
-        u.points -= cost;
-        window.StorylineAuth.login(u);
-        loadProfile();
-        msg.classList.add("text-success");
-        msg.innerText = `Đổi thành công "${title}"! Mã ưu đãi: SL-${Math.floor(100000 + Math.random() * 899999)}.`;
-        window.StorylineToast.show(`Đổi thành công "${title}"!`, "success");
     }
 
     document.addEventListener("DOMContentLoaded", function () {
