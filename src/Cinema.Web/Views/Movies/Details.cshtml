@@ -135,14 +135,15 @@
     }
 
     function renderReviews() {
+        const esc = window.StorylineValidator.escapeHtml;
         const list = window.StorylineAuth.getReviews(movie.id);
         document.getElementById("reviewsListBox").innerHTML = list.map(r => `
             <div class="subtle-box p-3">
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <strong class="small text-primary-theme">${r.author}</strong>
-                    <span class="small text-warning">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} <span class="text-muted-theme ms-1">${r.date}</span></span>
+                    <strong class="small text-primary-theme">${esc(r.author)}</strong>
+                    <span class="small text-warning">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} <span class="text-muted-theme ms-1">${esc(r.date)}</span></span>
                 </div>
-                <div class="small text-secondary-theme">${r.text}</div>
+                <div class="small text-secondary-theme">${esc(r.text)}</div>
             </div>
         `).join("");
     }
@@ -194,6 +195,10 @@
         `).join("");
     }
 
+    function notifyUpcomingMovie() {
+        window.StorylineToast.show(`Đã đăng ký nhắc lịch khi ${movie.title} mở bán vé!`, "success");
+    }
+
     function renderShowtimes() {
         const box = document.getElementById("detShowtimesList");
         if (!movie.showtimes.length) {
@@ -201,7 +206,7 @@
                 <div class="subtle-box p-4 text-center">
                     <div class="fw-bold text-primary-theme mb-1">Phim dự kiến khởi chiếu ngày ${movie.releaseDate}</div>
                     <div class="small text-secondary-theme mb-3">Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu 3 ngày.</div>
-                    <button type="button" class="btn-brand btn-sm px-4" onclick="window.StorylineToast.show('Đã đăng ký nhắc lịch khi ${movie.title} mở bán vé!', 'success')">
+                    <button type="button" class="btn-brand btn-sm px-4" onclick="notifyUpcomingMovie()">
                         <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Mở Bán Vé
                     </button>
                 </div>`;

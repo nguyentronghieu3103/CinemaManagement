@@ -423,9 +423,19 @@
         }
     }
 
-    /* ==================== SEAT MAP (2D/3D) ==================== */
+    /* ==================== SEAT MAP (2D/3D) — ROCK-SOLID BUTTONS & DELEGATION ==================== */
+    let seatGridBound = false;
+
     function renderSeats() {
         const g = document.getElementById("seatGrid");
+        if (!seatGridBound) {
+            g.addEventListener("click", (e) => {
+                const btn = e.target.closest("[data-seat]");
+                if (!btn) return;
+                onSeatClick(btn.getAttribute("data-seat"), false);
+            });
+            seatGridBound = true;
+        }
         g.innerHTML = "";
         FPV_ROWS.forEach(r => {
             const rowEl = document.createElement("div"); rowEl.className = "seat-row";
@@ -435,32 +445,33 @@
             if (r === "H") {
                 for (let c = 1; c <= 7; c++) {
                     const code = `H0${c}`;
-                    const b = document.createElement("div");
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
                     b.className = "seat-btn seat-pair" + (pickedSeats.includes(code) ? " seat-picked" : "");
                     b.innerText = code;
                     b.title = seatLabel(code);
-                    b.onclick = () => onSeatClick(code, false);
                     rowEl.appendChild(b);
                 }
             } else {
                 for (let c = 1; c <= 14; c++) {
                     const col = c < 10 ? `0${c}` : `${c}`, code = `${r}${col}`;
-                    const b = document.createElement("div");
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
                     if (SOLD_SEATS.includes(code)) {
                         b.className = "seat-btn seat-taken"; b.innerText = "×"; b.title = seatLabel(code);
                     } else if (HELD_SEATS.includes(code)) {
                         b.className = "seat-btn seat-held"; b.innerText = "•"; b.title = seatLabel(code);
                     } else if (ACCESS_SEATS.includes(code)) {
                         b.className = "seat-btn seat-access" + (pickedSeats.includes(code) ? " seat-picked" : "");
-                        b.innerHTML = '<i class="bi bi-person-wheelchair" style="font-size:0.75rem;"></i>';
+                        b.innerHTML = '<i class="bi bi-person-wheelchair" style="font-size:0.75rem;pointer-events:none;"></i>';
                         b.title = seatLabel(code);
-                        b.onclick = () => onSeatClick(code, false);
                     } else {
                         const isVip = ["E", "F", "G"].includes(r) && c >= 4 && c <= 11;
                         b.className = (isVip ? "seat-btn seat-vip" : "seat-btn seat-std") + (pickedSeats.includes(code) ? " seat-picked" : "");
                         b.innerText = col;
                         b.title = seatLabel(code);
-                        b.onclick = () => onSeatClick(code, false);
                     }
                     rowEl.appendChild(b);
                     if (c === 7) { const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp); }
@@ -476,6 +487,7 @@
             return;
         }
 
+        let shouldOpenModal = false;
         if (pickedSeats.includes(code)) {
             pickedSeats = pickedSeats.filter(x => x !== code);
             activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
@@ -493,20 +505,20 @@
             activeSeat = code;
 
             if (fromInside3dModal && hall3d) {
-                // Inside 3D modal: glide smoothly into the newly clicked 3D chair!
                 hall3d.flyToSeat(code, false);
             } else if (document.getElementById("chkAutoFpv")?.checked) {
                 if (wasEmpty) {
-                    // Seat #1 clicked on map -> open 3D 360° modal & fly from outside into this seat!
-                    open3dSeatModal(code);
+                    shouldOpenModal = true;
                 } else {
-                    // Seat #2+ clicked on map -> don't spam modal, update sidebar & notify!
                     window.StorylineToast.show(`Đã chọn thêm ghế ${code} (${pickedSeats.length} ghế). Bấm "Đi Vào Phòng Chiếu 3D 360°" để xem nhóm ghế!`, "info");
                 }
             }
         }
 
         syncAllUI();
+        if (shouldOpenModal) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).show();
+        }
     }
 
     /* ==================== SIDEBAR MINI PREVIEW + MULTI-SEAT HELPERS ==================== */
@@ -956,10 +968,14 @@
                 const earnedPts = Math.max(5, Math.round(total / 10000));
                 window.StorylineAuth.updateUserProfile({ points: Math.max(0, (u.points || 0) - usedPts + earnedPts) });
             }
+            const selectedCombos = window.StorylineData.combos
+                .filter(c => (comboQty[c.id] || 0) > 0)
+                .map(c => ({ name: c.name, qty: comboQty[c.id] }));
+
             lastBookedTicket = {
                 code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
-                date: bkDate, time: bkTime, seats: [...pickedSeats], total: total,
-                age: bkMovie.age, status: "Chưa soát vé", phone: phone
+                date: bkDate, time: bkTime, seats: [...pickedSeats], combos: selectedCombos,
+                total: total, age: bkMovie.age, status: "Chưa soát vé", phone: phone
             };
             window.StorylineAuth.addTicket(lastBookedTicket);
             document.getElementById("doneCode").innerText = newCode;

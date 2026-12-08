@@ -589,5 +589,13 @@ window.StorylineValidator = {
         return s === "" || /^\d{12}$/.test(s);
     },
     isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
-    isValidName(v) { return String(v || "").trim().length >= 2; }
+    isValidName(v) { return String(v || "").trim().length >= 2; },
+    escapeHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
 };

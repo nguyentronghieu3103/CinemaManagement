@@ -271,7 +271,8 @@
                     );
                     dd.classList.remove("d-none");
                     if (!matches.length) {
-                        dd.innerHTML = `<div class="p-3 text-center small text-muted-theme">Không tìm thấy phim "${inp.value}"</div>`;
+                        const safeQ = window.StorylineValidator.escapeHtml(inp.value);
+                        dd.innerHTML = `<div class="p-3 text-center small text-muted-theme">Không tìm thấy phim "${safeQ}"</div>`;
                         return;
                     }
                     dd.innerHTML = matches.slice(0, 5).map(m => `

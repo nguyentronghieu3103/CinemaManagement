@@ -90,7 +90,8 @@
         const tk = window.StorylineAuth.findTicket(q);
         currentFoundTicket = tk;
         if (!tk) {
-            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${q}</strong>. Hãy kiểm tra lại mã vé hoặc số điện thoại.</div>`;
+            const safeQ = window.StorylineValidator.escapeHtml(q);
+            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${safeQ}</strong>. Hãy kiểm tra lại mã vé hoặc số điện thoại.</div>`;
             return;
         }
 

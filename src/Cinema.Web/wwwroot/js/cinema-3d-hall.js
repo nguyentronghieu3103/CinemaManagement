@@ -850,7 +850,7 @@
                 if (this.isDragging) {
                     const dx = e.clientX - this.lastPointer.x;
                     const dy = e.clientY - this.lastPointer.y;
-                    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) this.dragMoved = true;
+                    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) this.dragMoved = true;
                     this.lastPointer = { x: e.clientX, y: e.clientY };
 
                     if (this.mode === "overview") {
