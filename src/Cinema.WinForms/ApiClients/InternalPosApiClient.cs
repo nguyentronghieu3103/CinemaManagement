@@ -12,6 +12,9 @@ internal sealed class InternalPosApiClient(HttpClient http)
     private const string CheckInPath = "api/internal/pos/check-in/sessions";
     private const string MembersPath = "api/internal/pos/members";
 
+    /// <summary>Client API Quản lý dùng chung phiên đăng nhập (cookie) của client POS.</summary>
+    internal InternalManagerApiClient CreateManagerClient() => new(http);
+
     internal async Task<PosMemberPage> GetMembersAsync(string search, string? tier, bool? active, int page, int size,
         CancellationToken ct) =>
         await http.GetFromJsonAsync<PosMemberPage>(
