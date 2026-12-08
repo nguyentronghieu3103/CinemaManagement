@@ -192,6 +192,11 @@
                     body: JSON.stringify({ orderId: currentFoundTicket.orderId, reason: "Khách hàng yêu cầu hoàn vé trực tuyến" })
                 });
                 const data = await res.json().catch(() => ({}));
+                if (res.status === 401) {
+                    window.StorylineToast.show("Vui lòng đăng nhập đúng tài khoản chủ vé để gửi yêu cầu hoàn vé!", "info");
+                    setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                    return;
+                }
                 if (!res.ok) {
                     window.StorylineToast.show(data.message || "Không thể gửi yêu cầu hoàn vé.", "error");
                     return;
@@ -285,6 +290,11 @@
                     body: JSON.stringify({ orderId: currentFoundTicket.orderId, combos: payload })
                 });
                 const data = await res.json().catch(() => ({}));
+                if (res.status === 401) {
+                    window.StorylineToast.show("Vui lòng đăng nhập đúng tài khoản chủ vé để mua thêm bắp nước!", "info");
+                    setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                    return;
+                }
                 if (!res.ok) {
                     window.StorylineToast.show(data.message || "Không thể mua thêm combo.", "error");
                     return;

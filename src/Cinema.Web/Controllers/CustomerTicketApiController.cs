@@ -1,8 +1,9 @@
 using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
-using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.Web.Controllers;
 
@@ -26,31 +27,50 @@ public sealed class CustomerTicketApiController(CustomerTicketLookupService look
         return Ok(combos);
     }
 
+    [Authorize(Policy = CustomerAuth.Policy)]
     [HttpPost("add-combos")]
     public async Task<IActionResult> AddCombos([FromBody] CustomerAddComboRequest req, CancellationToken ct = default)
     {
-        int? actorId = await TryGetOptionalCustomerIdAsync();
-        var result = await lookupService.AddCombosToOrderAsync(req, actorId, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Không thể mua thêm combo." });
-        return Ok(result.Data);
+        if (!TryGetCurrentUserId(out int actorId))
+            return Unauthorized(new { message = "Vui lòng đăng nhập đúng tài khoản chủ vé để mua thêm combo." });
+
+        try
+        {
+            var result = await lookupService.AddCombosToOrderAsync(req, actorId, ct);
+            if (result.Forbidden)
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = result.Error });
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể mua thêm combo." });
+            return Ok(result.Data);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Đơn vé đang được xử lý đồng thời. Vui lòng thử lại." });
+        }
     }
 
+    [Authorize(Policy = CustomerAuth.Policy)]
     [HttpPost("refund")]
     public async Task<IActionResult> RequestRefund([FromBody] CustomerRefundRequestDto req, CancellationToken ct = default)
     {
-        int? actorId = await TryGetOptionalCustomerIdAsync();
-        var result = await lookupService.RequestRefundAsync(req, actorId, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Không thể gửi yêu cầu hoàn vé." });
-        return Ok(result.Data);
+        if (!TryGetCurrentUserId(out int actorId))
+            return Unauthorized(new { message = "Vui lòng đăng nhập đúng tài khoản chủ vé để gửi yêu cầu hoàn vé." });
+
+        try
+        {
+            var result = await lookupService.RequestRefundAsync(req, actorId, ct);
+            if (result.Forbidden)
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = result.Error });
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể gửi yêu cầu hoàn vé." });
+            return Ok(result.Data);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Yêu cầu hoàn vé đang được xử lý. Vui lòng kiểm tra lại." });
+        }
     }
 
-    private async Task<int?> TryGetOptionalCustomerIdAsync()
-    {
-        var auth = await HttpContext.AuthenticateAsync(CustomerAuth.Scheme);
-        if (auth.Succeeded && int.TryParse(auth.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out int id))
-            return id;
-        return null;
-    }
+    private bool TryGetCurrentUserId(out int userId) =>
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 }

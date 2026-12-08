@@ -65,7 +65,8 @@ public sealed record CustomerConfirmBookingRequest(
     int OrderId,
     string PaymentMethod,
     bool UsePoints,
-    IReadOnlyList<CustomerComboChoiceDto>? Combos);
+    IReadOnlyList<CustomerComboChoiceDto>? Combos,
+    string? VoucherCode = null);
 
 public sealed record CustomerIssuedTicketItemDto(
     int TicketId,
@@ -105,6 +106,12 @@ public sealed class CustomerBookingService(
     PosConcessionService posConcessions)
 {
     private const int HoldMinutes = 10;
+    private static readonly Dictionary<string, decimal> WebVouchers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["COUPLE110"] = 25000m,
+        ["U22GALAXY"] = 20000m,
+        ["NEWMEM50"] = 30000m
+    };
 
     public async Task<CustomerBookingInitDto?> GetBookingInitAsync(int showtimeId, CancellationToken ct = default)
     {
@@ -360,6 +367,8 @@ public sealed class CustomerBookingService(
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Showtime:{order.ShowtimeId.Value}", ct);
             if (comboChoices.Length > 0)
                 await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.Concessions", ct);
+            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Member:{order.MemberId!.Value}", ct);
+            await db.Entry(order.Member).ReloadAsync(ct);
 
             if (order.Status == "Paid")
                 return new(false, "Đơn hàng này đã được thanh toán trước đó.");
@@ -415,19 +424,27 @@ public sealed class CustomerBookingService(
 
             decimal subtotal = ticketTotal + comboTotal;
 
-            // Optional loyalty point discount (up to 40 points = 40,000 VND, capped at ticketTotal)
-            long pointsToRedeem = 0;
-            decimal rewardDiscount = 0;
-            if (req.UsePoints && order.Member.SpendablePoints > 0)
+            // Server-validated voucher + optional loyalty point discount (capped at ticketTotal to comply with SQL constraints)
+            decimal voucherDiscount = 0;
+            if (!string.IsNullOrWhiteSpace(req.VoucherCode) && WebVouchers.TryGetValue(req.VoucherCode.Trim(), out decimal vAmt))
             {
-                long maxRedeemable = Math.Min(40, order.Member.SpendablePoints);
-                long maxByTicket = (long)(ticketTotal / 1000m);
-                pointsToRedeem = Math.Min(maxRedeemable, maxByTicket);
-                rewardDiscount = pointsToRedeem * 1000m;
+                voucherDiscount = Math.Min(vAmt, ticketTotal);
             }
 
+            long pointsToRedeem = 0;
+            decimal pointDiscount = 0;
+            if (req.UsePoints && order.Member.SpendablePoints > 0)
+            {
+                decimal remainingTicketForPoints = Math.Max(0, ticketTotal - voucherDiscount);
+                long maxRedeemable = Math.Min(40, order.Member.SpendablePoints);
+                long maxByTicket = (long)(remainingTicketForPoints / 1000m);
+                pointsToRedeem = Math.Min(maxRedeemable, maxByTicket);
+                pointDiscount = pointsToRedeem * 1000m;
+            }
+
+            decimal rewardDiscount = Math.Min(ticketTotal, voucherDiscount + pointDiscount);
             decimal finalTotal = Math.Max(0, subtotal - rewardDiscount);
-            string? bankRef = finalTotal > 0 ? $"WEB-{method}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}" : null;
+            string? bankRef = finalTotal > 0 ? $"WEB-{method}-{Guid.NewGuid():N}"[..32].ToUpperInvariant() : null;
             string? payMethod = finalTotal > 0 ? method : null;
 
             order.Subtotal = subtotal;
@@ -514,6 +531,19 @@ public sealed class CustomerBookingService(
             }
 
             await db.SaveChangesAsync(ct);
+
+            // Auto-promote member tier (Silver -> Gold -> Diamond) matching POS policy
+            if (earned.Tier > 0)
+            {
+                string nextTier = PosMemberPolicy.TierFor(order.Member.TierPoints + earned.Tier);
+                if ((nextTier == "Diamond" && order.Member.TierCode != "Diamond") ||
+                    (nextTier == "Gold" && order.Member.TierCode == "Silver"))
+                {
+                    await db.Members.Where(m => m.MemberId == order.MemberId!.Value)
+                        .ExecuteUpdateAsync(u => u.SetProperty(m => m.TierCode, nextTier), ct);
+                }
+            }
+
             await tx.CommitAsync(ct);
 
             var local = ToLocal(order.Showtime.StartsAtUtc);
@@ -548,10 +578,12 @@ public sealed class CustomerBookingService(
 
     private async Task ReleaseDraftHoldsForMemberAsync(int memberId, int showtimeId, int? specificOrderId, CancellationToken ct)
     {
-        var drafts = await db.Orders
-            .Where(o => o.MemberId == memberId && o.ShowtimeId == showtimeId && o.SalesChannel == "Web" && o.Status == "Draft" &&
-                        (specificOrderId == null || o.OrderId == specificOrderId.Value || true))
-            .ToListAsync(ct);
+        var query = db.Orders
+            .Where(o => o.MemberId == memberId && o.ShowtimeId == showtimeId && o.SalesChannel == "Web" && o.Status == "Draft");
+        if (specificOrderId is int id && id > 0)
+            query = query.Where(o => o.OrderId == id || o.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-HoldMinutes));
+
+        var drafts = await query.ToListAsync(ct);
 
         if (drafts.Count == 0) return;
 

@@ -39,7 +39,8 @@ public sealed record CustomerRefundRequestDto(
 public sealed record CustomerLookupResult<T>(
     bool Ok,
     string? Error = null,
-    T? Data = default);
+    T? Data = default,
+    bool Forbidden = false);
 
 public sealed class CustomerTicketLookupService(
     CinemaDbContext db,
@@ -113,7 +114,7 @@ public sealed class CustomerTicketLookupService(
 
     public async Task<CustomerLookupResult<CustomerLookupTicketDto>> AddCombosToOrderAsync(
         CustomerAddComboRequest req,
-        int? actorUserId,
+        int actorUserId,
         CancellationToken ct = default)
     {
         var choices = (req.Combos ?? [])
@@ -132,10 +133,15 @@ public sealed class CustomerTicketLookupService(
 
             var order = await db.Orders
                 .Include(o => o.OrderProducts)
+                .Include(o => o.Member)
                 .FirstOrDefaultAsync(o => o.OrderId == req.OrderId && o.ShowtimeId != null, ct);
 
             if (order is null)
                 return new(false, "Không tìm thấy đơn vé.");
+            bool isOwner = order.CreatedByUserId == actorUserId ||
+                           (order.Member is not null && order.Member.UserAccountId == actorUserId);
+            if (!isOwner)
+                return new(false, "Bạn không có quyền mua thêm bắp nước cho đơn vé của người khác.", Forbidden: true);
             if (order.Status != "Paid")
                 return new(false, "Chỉ có thể mua thêm bắp nước cho đơn vé đã thanh toán.");
 
@@ -184,16 +190,22 @@ public sealed class CustomerTicketLookupService(
             }
 
             order.Subtotal += addedTotal;
+            // Ensure CK_Orders_Payment stays satisfied if original order was 0 VND (100% points)
+            if (order.Subtotal > order.RewardDiscount && string.IsNullOrWhiteSpace(order.PaymentMethod))
+            {
+                order.PaymentMethod = "VietQR";
+                order.BankReference = $"WEB-ADDON-{Guid.NewGuid():N}"[..32].ToUpperInvariant();
+                order.CashReceived = null;
+            }
             await db.SaveChangesAsync(ct);
 
-            int stockActorId = actorUserId ?? order.CreatedByUserId;
             db.StockMovements.AddRange(createdLines.Select(x => new StockMovement
             {
                 ProductId = x.Line.ProductId,
                 OrderProductId = x.Line.OrderProductId,
                 MovementType = "Sale",
                 QuantityDelta = -x.AddedQty,
-                CreatedByUserId = stockActorId,
+                CreatedByUserId = actorUserId,
                 CreatedAtUtc = nowUtc
             }));
             await db.SaveChangesAsync(ct);
@@ -211,7 +223,7 @@ public sealed class CustomerTicketLookupService(
 
     public async Task<CustomerLookupResult<CustomerLookupTicketDto>> RequestRefundAsync(
         CustomerRefundRequestDto req,
-        int? actorUserId,
+        int actorUserId,
         CancellationToken ct = default)
     {
         if (req.OrderId <= 0)
@@ -226,10 +238,15 @@ public sealed class CustomerTicketLookupService(
         {
             var order = await db.Orders
                 .Include(o => o.Showtime)
+                .Include(o => o.Member)
                 .FirstOrDefaultAsync(o => o.OrderId == req.OrderId && o.ShowtimeId != null, ct);
 
             if (order is null || order.Showtime is null)
                 return new(false, "Không tìm thấy đơn vé.");
+            bool isOwner = order.CreatedByUserId == actorUserId ||
+                           (order.Member is not null && order.Member.UserAccountId == actorUserId);
+            if (!isOwner)
+                return new(false, "Bạn không có quyền gửi yêu cầu hoàn vé cho đơn của người khác.", Forbidden: true);
             if (order.Status != "Paid")
                 return new(false, "Đơn vé không ở trạng thái đã thanh toán để hoàn tiền.");
 
@@ -254,7 +271,7 @@ public sealed class CustomerTicketLookupService(
             {
                 RequestCode = $"RF-{Guid.NewGuid():N}"[..18].ToUpperInvariant(),
                 OrderId = order.OrderId,
-                RequestedByUserId = actorUserId ?? order.CreatedByUserId,
+                RequestedByUserId = actorUserId,
                 RequestedAtUtc = nowUtc,
                 Reason = reason,
                 RequestNote = "Gửi từ trang Tra Cứu Vé Web Khách Hàng",

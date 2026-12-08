@@ -94,9 +94,9 @@
                     <span class="badge bg-galaxy fs-6 tabular-nums" id="pfRewardPts">250 điểm</span>
                 </div>
                 <div class="row g-3">
-                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Vé 2D Miễn Phí</div><div class="small text-secondary-theme mb-3">100 điểm · Áp dụng mọi ngày</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(100, 'Vé 2D Miễn Phí')">Đổi 100 điểm</button></div></div>
-                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Combo Couple</div><div class="small text-secondary-theme mb-3">80 điểm · 1 Bắp lớn + 2 Nước</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(80, 'Combo Couple')">Đổi 80 điểm</button></div></div>
-                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Voucher 40.000đ</div><div class="small text-secondary-theme mb-3">40 điểm · Trừ trực tiếp hóa đơn</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem(40, 'Voucher 40.000đ')">Đổi 40 điểm</button></div></div>
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Vé 2D Miễn Phí</div><div class="small text-secondary-theme mb-3">100 điểm · Áp dụng mọi ngày</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem('FREE_2D_TICKET', 'Vé 2D Miễn Phí')">Đổi 100 điểm</button></div></div>
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Combo Couple</div><div class="small text-secondary-theme mb-3">80 điểm · 1 Bắp lớn + 2 Nước</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem('COMBO_COUPLE', 'Combo Couple')">Đổi 80 điểm</button></div></div>
+                    <div class="col-md-4"><div class="subtle-box p-3 h-100 d-flex flex-column"><div class="fw-bold text-primary-theme">Voucher 40.000đ</div><div class="small text-secondary-theme mb-3">40 điểm · Trừ trực tiếp hóa đơn</div><button type="button" class="btn-brand btn-sm mt-auto" onclick="doRedeem('VOUCHER_40K', 'Voucher 40.000đ')">Đổi 40 điểm</button></div></div>
                 </div>
                 <div id="pfRedeemMsg" class="small fw-semibold mt-3 d-none"></div>
             </div>
@@ -344,14 +344,14 @@
         });
     }
 
-    async function doRedeem(cost, title) {
+    async function doRedeem(rewardCode, title) {
         const msg = document.getElementById("pfRedeemMsg");
         msg.classList.remove("d-none", "text-danger", "text-success");
         try {
             const res = await fetch("/api/customer/auth/redeem", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ cost, title })
+                body: JSON.stringify({ rewardCode })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {

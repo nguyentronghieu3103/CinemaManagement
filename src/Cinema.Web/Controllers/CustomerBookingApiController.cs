@@ -3,6 +3,7 @@ using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.Web.Controllers;
 
@@ -26,11 +27,18 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
         if (!TryGetUserId(out int userId))
             return Unauthorized(new { message = "Vui lòng đăng nhập để giữ ghế." });
 
-        var result = await bookingService.HoldSeatsAsync(userId, req, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Không thể giữ ghế." });
+        try
+        {
+            var result = await bookingService.HoldSeatsAsync(userId, req, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể giữ ghế." });
 
-        return Ok(result.Data);
+            return Ok(result.Data);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Ghế vừa được khách hàng khác thao tác đồng thời. Vui lòng chọn lại!" });
+        }
     }
 
     [Authorize(Policy = CustomerAuth.Policy)]
@@ -51,11 +59,18 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
         if (!TryGetUserId(out int userId))
             return Unauthorized(new { message = "Vui lòng đăng nhập để thanh toán." });
 
-        var result = await bookingService.ConfirmBookingAsync(userId, req, ct);
-        if (!result.Ok || result.Data is null)
-            return BadRequest(new { message = result.Error ?? "Không thể hoàn tất đặt vé." });
+        try
+        {
+            var result = await bookingService.ConfirmBookingAsync(userId, req, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể hoàn tất đặt vé." });
 
-        return Ok(result.Data);
+            return Ok(result.Data);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Giao dịch gặp xung đột đồng thời. Vui lòng kiểm tra lại đơn vé!" });
+        }
     }
 
     private bool TryGetUserId(out int userId) =>
