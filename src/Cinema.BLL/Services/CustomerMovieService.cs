@@ -169,7 +169,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         IOrderedQueryable<Movie> ordered = (sort ?? "default").ToLowerInvariant() switch
         {
             "duration" => query.OrderByDescending(m => m.DurationMinutes).ThenBy(m => m.MovieId),
-            "rating" => query.OrderByDescending(m => (m.MovieId * 17) % 15).ThenBy(m => m.MovieId),
+            "rating" => query.OrderByDescending(m => (m.MovieId * 7) % 15).ThenBy(m => m.MovieId),
             _ => normalizedTab == "now"
                 ? query.OrderBy(m => m.Showtimes
                         .Where(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive)
