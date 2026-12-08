@@ -12,7 +12,7 @@ namespace Cinema.Web.Controllers
         }
 
         [HttpGet]
-        public IActionResult Details(string id = "dm4")
+        public IActionResult Details(string id = "1")
         {
             ViewBag.MovieId = id;
             return View();

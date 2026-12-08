@@ -21,14 +21,14 @@
             <button type="button" class="filter-pill" onclick="setSchFmt('3D', this)">3D</button>
             <button type="button" class="filter-pill" onclick="setSchFmt('IMAX', this)">IMAX</button>
 
-            <select id="schTimeSlot" class="form-select form-control-theme py-1 px-3 small" style="width: 155px;" onchange="renderSchedule()">
+            <select id="schTimeSlot" class="form-select form-control-theme py-1 px-3 small" style="width: 155px;" onchange="loadSchedule()">
                 <option value="all">Mọi khung giờ</option>
                 <option value="morning">Sáng (trước 12:00)</option>
                 <option value="afternoon">Chiều (12:00 – 18:00)</option>
                 <option value="evening">Tối (sau 18:00)</option>
             </select>
 
-            <input type="text" id="schSearch" class="form-control form-control-theme py-1 px-3" style="width: 170px;" placeholder="Tìm phim..." oninput="renderSchedule()" />
+            <input type="text" id="schSearch" class="form-control form-control-theme py-1 px-3" style="width: 170px;" placeholder="Tìm phim..." oninput="debouncedSchLoad()" />
         </div>
     </div>
 
@@ -41,81 +41,98 @@
 
 @section Scripts {
 <script>
-    let schDate = window.StorylineData.dates[0].key;
+    let schDateIso = "";
     let schFmt = "all";
+    let schTimer = null;
 
     function setSchFmt(f, btn) {
         schFmt = f;
         document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        renderSchedule();
+        loadSchedule();
     }
 
-    function matchTimeSlot(timeStr, slot) {
-        if (slot === "all") return true;
-        const hr = parseInt((timeStr || "00:00").split(":")[0], 10);
-        if (slot === "morning") return hr < 12;
-        if (slot === "afternoon") return hr >= 12 && hr < 18;
-        return hr >= 18;
+    function selectSchDate(iso) {
+        schDateIso = iso;
+        loadSchedule();
     }
 
-    function renderSchDates() {
-        document.getElementById("schDateStrip").innerHTML = window.StorylineData.dates.map(d => `
-            <button type="button" class="date-pill ${d.key === schDate ? 'active' : ''}" onclick="schDate='${d.key}'; renderSchDates(); renderSchedule();">
-                <div class="small text-muted-theme">${d.dow}</div>
-                <div class="fw-bold tabular-nums">${d.key}</div>
-            </button>
-        `).join("");
+    function debouncedSchLoad() {
+        clearTimeout(schTimer);
+        schTimer = setTimeout(loadSchedule, 220);
     }
 
-    function renderSchedule() {
+    async function loadSchedule() {
+        const esc = window.StorylineValidator.escapeHtml;
         const slot = document.getElementById("schTimeSlot").value;
-        const q = (document.getElementById("schSearch").value || "").trim().toLowerCase();
-
-        const movies = window.StorylineData.movies
-            .filter(m => m.category === "now" && (schFmt === "all" || m.tags.includes(schFmt)))
-            .filter(m => !q || m.title.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q))
-            .map(m => ({ ...m, filteredShowtimes: m.showtimes.filter(s => matchTimeSlot(s.time, slot)) }))
-            .filter(m => m.filteredShowtimes.length > 0);
-
+        const q = (document.getElementById("schSearch").value || "").trim();
         const box = document.getElementById("schList");
-        if (!movies.length) {
-            box.innerHTML = `<div class="surface-box p-5 text-center text-muted-theme">Không có suất chiếu nào phù hợp với khung giờ / bộ lọc hiện tại.</div>`;
-            return;
-        }
 
-        box.innerHTML = movies.map(m => `
-            <div class="surface-box p-3 p-md-4">
-                <div class="row g-3 align-items-center">
-                    <div class="col-auto">
-                        <a href="/Movies/Details/${m.id}">
-                            <img src="${m.poster}" alt="${m.title}" class="rounded-3" style="width: 82px; height: 118px; object-fit: cover;" />
-                        </a>
-                    </div>
-                    <div class="col">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <span class="age-pill position-static ${m.ageClass}" style="font-size:0.7rem;">${m.age}</span>
-                            <a href="/Movies/Details/${m.id}" class="fw-bold fs-5 text-primary-theme text-decoration-none">${m.title}</a>
-                            <span class="small fw-bold text-warning tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
+        box.innerHTML = `<div class="surface-box p-5 text-center text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tải lịch chiếu từ SQL Server...</div>`;
+
+        try {
+            const params = new URLSearchParams({
+                format: schFmt,
+                timeSlot: slot,
+                q
+            });
+            if (schDateIso) params.set("date", schDateIso);
+
+            const res = await fetch(`/api/customer/showtimes?${params.toString()}`);
+            if (!res.ok) throw new Error("API error");
+            const data = await res.json();
+
+            schDateIso = data.selectedDateIso;
+
+            document.getElementById("schDateStrip").innerHTML = (data.dates || []).map(d => `
+                <button type="button" class="date-pill ${d.dateIso === schDateIso ? 'active' : ''}" onclick="selectSchDate('${esc(d.dateIso)}')">
+                    <div class="small text-muted-theme">${esc(d.dow)}</div>
+                    <div class="fw-bold tabular-nums">${esc(d.key)}</div>
+                    <div style="font-size:0.65rem;" class="text-muted-theme">${d.showtimeCount} suất</div>
+                </button>
+            `).join("");
+
+            const movies = data.movies || [];
+            if (!movies.length) {
+                box.innerHTML = `<div class="surface-box p-5 text-center text-muted-theme">Không có suất chiếu nào vào ngày ${esc(data.selectedDateDisplay)} phù hợp với bộ lọc hiện tại.</div>`;
+                return;
+            }
+
+            box.innerHTML = movies.map(m => `
+                <div class="surface-box p-3 p-md-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-auto">
+                            <a href="/Movies/Details/${m.id}">
+                                <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-3" style="width: 82px; height: 118px; object-fit: cover;" loading="lazy" />
+                            </a>
                         </div>
-                        <div class="small text-muted-theme mb-3">${m.genre} · ${m.duration} phút · ${m.language}</div>
-                        <div class="d-flex flex-wrap gap-2">
-                            ${m.filteredShowtimes.map(s => `
-                                <a href="/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(schDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
-                                    <span class="fw-bold tabular-nums">${s.time}</span>
-                                    <span style="font-size: 0.72rem; opacity: 0.78;">${s.format} · ${s.room}</span>
-                                </a>
-                            `).join("")}
+                        <div class="col">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="age-pill position-static ${esc(m.ageClass)}" style="font-size:0.7rem;">${esc(m.age)}</span>
+                                <a href="/Movies/Details/${m.id}" class="fw-bold fs-5 text-primary-theme text-decoration-none">${esc(m.title)}</a>
+                                <span class="small fw-bold text-warning tabular-nums"><i class="bi bi-star-fill me-1"></i>${esc(m.rating)}</span>
+                            </div>
+                            <div class="small text-muted-theme mb-3">${esc(m.genre)} · ${m.duration} phút · ${esc(m.language)}</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                ${m.showtimes.map(s => {
+                                    const statusColor = s.seatsLeft <= 10 ? "text-danger" : s.seatsLeft <= 20 ? "text-warning" : "text-success";
+                                    return `
+                                        <a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                                            <span class="fw-bold tabular-nums">${esc(s.time)}</span>
+                                            <span style="font-size: 0.72rem; opacity: 0.85;">${esc(s.format)} · ${esc(s.room)} · <span class="${statusColor}">${s.seatsLeft}/${s.totalSeats} ghế</span></span>
+                                        </a>
+                                    `;
+                                }).join("")}
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        `).join("");
+            `).join("");
+        } catch (err) {
+            box.innerHTML = `<div class="surface-box p-5 text-center text-danger">Không thể tải lịch chiếu từ máy chủ. Vui lòng thử lại.</div>`;
+        }
     }
 
-    document.addEventListener("DOMContentLoaded", function () {
-        renderSchDates();
-        renderSchedule();
-    });
+    document.addEventListener("DOMContentLoaded", loadSchedule);
 </script>
 }
