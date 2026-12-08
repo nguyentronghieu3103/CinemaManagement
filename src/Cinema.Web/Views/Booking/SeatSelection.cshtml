@@ -1,0 +1,1043 @@
+@{
+    ViewData["Title"] = "Đặt Vé & Chọn Ghế";
+    var movieId = ViewBag.MovieId as string ?? "dm4";
+    var showtime = ViewBag.Showtime as string ?? "19:30";
+    var room = ViewBag.Room as string ?? "Phòng 01";
+    var date = ViewBag.Date as string ?? "04/12";
+}
+
+<div class="container-xl py-4">
+    <!-- Stepper + Countdown -->
+    <div class="surface-box p-3 mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="step-chip active" id="st1" data-i18n="bk_step1">1. Chọn Ghế</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước (6 Combo)</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st3" data-i18n="bk_step3">3. Thanh Toán</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st4" data-i18n="bk_step4">4. Vé Điện Tử</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small text-secondary-theme" data-i18n="bk_hold">Thời gian giữ ghế:</span>
+            <span class="badge bg-secondary fs-6 tabular-nums px-3 py-2" id="bkCountdown" title="Chọn ghế để bắt đầu giữ ghế 5 phút">--:--</span>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <!-- BƯỚC 1: SƠ ĐỒ GHẾ 3D/2D ĐẦY ĐỦ 6 LOẠI TRẠNG THÁI (GIỮ NGUYÊN BỐ CỤC ĐẸP) -->
+            <div id="bkStep1" class="surface-box p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <span class="small fw-bold text-secondary-theme"><i class="bi bi-grid-3x3-gap-fill me-1 text-brand"></i>Chọn ghế (tối đa 8 ghế)</span>
+                        <label class="form-check form-switch m-0 d-inline-flex align-items-center gap-2 small fw-semibold text-primary-theme" style="cursor:pointer;">
+                            <input class="form-check-input m-0" type="checkbox" id="chkAutoFpv" checked />
+                            <span>Vào 3D 360° khi bấm ghế</span>
+                        </label>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span class="small text-muted-theme d-none d-md-inline">Gợi ý ghế đẹp:</span>
+                        <button type="button" class="filter-pill py-1 px-2" onclick="autoPickBestSeats(2)" title="Tự chọn 2 ghế VIP liền kề gần tâm nhất">
+                            <i class="bi bi-stars me-1 text-brand"></i>2 ghế
+                        </button>
+                        <button type="button" class="filter-pill py-1 px-2" onclick="autoPickBestSeats(4)" title="Tự chọn 4 ghế VIP liền kề gần tâm nhất">
+                            <i class="bi bi-stars me-1 text-brand"></i>4 ghế
+                        </button>
+                        <button type="button" class="filter-pill" onclick="open3dSeatModal(activeSeat)" style="border-color: var(--brand-primary); color: var(--brand-primary);">
+                            <i class="bi bi-badge-3d-fill me-1"></i>Góc Nhìn 3D 360°
+                        </button>
+                        <button type="button" class="filter-pill active" id="btnToggle3dAuditorium" onclick="toggleAuditorium3D()">
+                            <i class="bi bi-box me-1"></i>Phòng Chiếu 3D: BẬT
+                        </button>
+                    </div>
+                </div>
+
+                <div class="auditorium-3d-wrap is-3d" id="auditorium3dWrap">
+                    <div class="auditorium-3d-inner">
+                        <div class="text-center mb-4">
+                            <div class="cinema-screen-bar"></div>
+                            <div class="small fw-bold text-muted-theme" style="letter-spacing: 0.2em;">MÀN HÌNH CHIẾU</div>
+                        </div>
+                        <div class="seat-grid" id="seatGrid"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-center flex-wrap gap-3 mt-4 pt-3 border-top small text-secondary-theme" style="border-color: var(--border-color) !important;">
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-std" style="width:18px;height:18px;cursor:default;"></span><span id="legStd">Thường 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-vip" style="width:18px;height:18px;cursor:default;"></span><span id="legVip">VIP 105k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-pair" style="width:28px;height:18px;cursor:default;"></span><span id="legPair">Sweetbox 220k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-picked" style="width:18px;height:18px;cursor:default;"></span>Đang chọn</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-held" style="width:18px;height:18px;cursor:default;"></span>Đang giữ</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-taken" style="width:18px;height:18px;cursor:default;">×</span>Đã bán</span>
+                </div>
+            </div>
+
+            <!-- BƯỚC 2: 6 COMBO & BẮP NƯỚC ĐA DẠNG -->
+            <div id="bkStep2" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-1">Chọn Combo Bắp Nước &amp; Đồ Ăn Nhẹ</h5>
+                <p class="small text-secondary-theme mb-4">Đặt online nhận nhanh tại quầy Fast-Track bằng mã QR.</p>
+                <div class="row g-3" id="combosGrid"></div>
+            </div>
+
+            <!-- BƯỚC 3: THANH TOÁN TRỰC TUYẾN + VOUCHER + ĐIỂM HỘI VIÊN -->
+            <div id="bkStep3" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến &amp; Áp Dụng Ưu Đãi</h5>
+                <div class="row g-4 align-items-start">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="guestPhone">Số điện thoại nhận vé</label>
+                            <input type="tel" id="guestPhone" class="form-control form-control-theme" value="0912345678" />
+                        </div>
+
+                        <!-- Chọn phương thức thanh toán -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary-theme">Phương thức thanh toán</label>
+                            <div class="d-flex flex-wrap gap-2" id="payMethodGroup">
+                                <button type="button" class="filter-pill active" onclick="setPayMethod('VietQR (MB Bank)', this)"><i class="bi bi-qr-code me-1"></i>VietQR</button>
+                                <button type="button" class="filter-pill" onclick="setPayMethod('Ví Điện Tử MoMo', this)"><i class="bi bi-wallet2 me-1"></i>MoMo</button>
+                                <button type="button" class="filter-pill" onclick="setPayMethod('Cổng VNPay QR', this)"><i class="bi bi-credit-card me-1"></i>VNPay</button>
+                            </div>
+                        </div>
+
+                        <!-- Ô nhập mã ưu đãi / Voucher (khớp 100% mã ở Trang Chủ) -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="voucherInput">Mã ưu đãi / Voucher (VD: <code>COUPLE110</code>, <code>U22GALAXY</code>)</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" id="voucherInput" class="form-control form-control-theme text-uppercase" placeholder="Nhập mã giảm giá..." />
+                                <button type="button" class="btn-outline-theme px-3 flex-shrink-0" onclick="applyVoucherCode()">Áp Dụng</button>
+                            </div>
+                            <div id="voucherStatus" class="small mt-1 d-none fw-semibold"></div>
+                        </div>
+
+                        <!-- Dùng điểm hội viên (chỉ bật khi đã đăng nhập & đủ điểm) -->
+                        <div class="form-check p-3 rounded-3 mb-3" id="memberPointsBox" style="background: var(--brand-primary-soft); border: 1px dashed var(--brand-primary);">
+                            <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="recalcTotals()" />
+                            <label class="form-check-label small fw-semibold text-primary-theme" for="chkPoints" id="lblMemberPoints">
+                                Dùng 40 điểm hội viên giảm ngay 40.000đ
+                            </label>
+                        </div>
+
+                        <div id="ageAlert" class="alert alert-danger py-2 small d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Phim phân loại <strong id="ageAlertCode"></strong>: Vui lòng mang CCCD/VNeID khi vào rạp.
+                        </div>
+                    </div>
+                    <div class="col-md-6 text-center">
+                        <div class="p-4 rounded-4 bg-white text-dark border d-inline-block" style="max-width: 280px; width: 100%;">
+                            <div class="fw-bold small mb-1" id="qrMethodTitle">QUÉT MÃ VIETQR (MB BANK)</div>
+                            <div class="small text-muted mb-2">STK 0912345678 · Storyline Cinema</div>
+                            <svg width="160" height="160" viewBox="0 0 180 180" class="mb-2">
+                                <rect width="180" height="180" fill="#fff"/>
+                                <rect x="14" y="14" width="44" height="44" fill="#14112e"/><rect x="22" y="22" width="28" height="28" fill="#fff"/><rect x="28" y="28" width="16" height="16" fill="#14112e"/>
+                                <rect x="122" y="14" width="44" height="44" fill="#14112e"/><rect x="130" y="22" width="28" height="28" fill="#fff"/><rect x="136" y="28" width="16" height="16" fill="#14112e"/>
+                                <rect x="14" y="122" width="44" height="44" fill="#14112e"/><rect x="22" y="130" width="28" height="28" fill="#fff"/><rect x="28" y="136" width="16" height="16" fill="#14112e"/>
+                                <rect x="74" y="22" width="16" height="16" fill="#14112e"/><rect x="74" y="74" width="32" height="32" fill="#7c3aed"/>
+                                <rect x="22" y="74" width="16" height="16" fill="#14112e"/><rect x="122" y="74" width="16" height="16" fill="#14112e"/>
+                                <rect x="122" y="122" width="44" height="44" fill="#14112e"/>
+                            </svg>
+                            <div class="fw-bold fs-5 text-brand tabular-nums" id="qrAmt">0đ</div>
+                            <div class="small text-muted">Nội dung: <strong class="text-dark" id="qrRef">VE990128</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BƯỚC 4: VÉ ĐIỆN TỬ -->
+            <div id="bkStep4" class="surface-box p-4 d-none text-center">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 56px; height: 56px; background: var(--brand-green-soft); color: var(--brand-green);">
+                    <i class="bi bi-check-lg fs-2"></i>
+                </div>
+                <h4 class="fw-bold text-primary-theme mb-1">Đặt Vé Thành Công!</h4>
+                <p class="small text-secondary-theme mb-4">Vé đã được lưu vào mục Tra Cứu Vé &amp; Tài Khoản Hội Viên.</p>
+                <div class="subtle-box p-4 text-start mx-auto" style="max-width: 440px;">
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                        <strong class="text-primary-theme">STORYLINE E-TICKET</strong>
+                        <span class="badge bg-galaxy" id="doneCode">VE990128</span>
+                    </div>
+                    <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
+                    <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
+                    <div class="text-center p-3 bg-white rounded-3 mb-3">
+                        <svg width="140" height="140" viewBox="0 0 130 130">
+                            <rect width="130" height="130" fill="#fff"/>
+                            <rect x="8" y="8" width="34" height="34" fill="#14112e"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#14112e"/>
+                            <rect x="88" y="8" width="34" height="34" fill="#14112e"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#14112e"/>
+                            <rect x="8" y="88" width="34" height="34" fill="#14112e"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#14112e"/>
+                            <rect x="54" y="54" width="22" height="22" fill="#7c3aed"/><rect x="88" y="88" width="34" height="34" fill="#14112e"/>
+                        </svg>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn-outline-theme flex-fill" onclick="downloadBookedTicketPng()">
+                            <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
+                        </button>
+                        <a href="/Tickets/Lookup" id="btnViewLookup" class="btn-outline-theme flex-fill">Tra Cứu Vé</a>
+                        <a href="/" class="btn-brand flex-fill">Về Trang Chủ</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: TÓM TẮT + THẺ XEM GÓC NHÌN 3D 360° TỪ GHẾ ĐÃ CHỌN -->
+        <div class="col-lg-4">
+            <div class="surface-box p-4 sticky-top" style="top: 84px;">
+                <div class="d-flex gap-3 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <img id="sumPoster" src="" alt="Poster" class="rounded-3" style="width: 66px; height: 96px; object-fit: cover;" />
+                    <div>
+                        <span class="badge bg-galaxy mb-1" id="sumAge">C13</span>
+                        <div class="fw-bold text-primary-theme" id="sumTitle"></div>
+                        <div class="small text-secondary-theme">@room · @showtime (@date/2026)</div>
+                    </div>
+                </div>
+
+                <!-- KHUNG PREVIEW GÓC NHÌN 3D 360° GHẾ BẠN CHỌN -->
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center small mb-2">
+                        <span class="fw-bold text-primary-theme"><i class="bi bi-badge-3d-fill me-1 text-brand"></i>Góc nhìn 3D 360° ghế chọn</span>
+                        <span class="badge bg-galaxy tabular-nums" id="viewSeatCode">Chưa chọn</span>
+                    </div>
+
+                    <div class="fpv-cinema-room mb-2" id="fpvSidebarCard" onclick="open3dSeatModal(activeSeat)" title="Bấm để vào Phòng Chiếu 3D 360°">
+                        <span class="fpv-expand-badge d-none" id="miniFpvExpandBadge"><i class="bi bi-badge-3d me-1"></i>Vào 3D 360°</span>
+                        <div class="fpv-photo-rig d-none" id="miniFpvRig">
+                            <img src="/images/fpv/fpv-center.jpg" alt="Góc nhìn ghế" class="fpv-photo-bg" id="miniFpvImg" />
+                            <div class="fpv-projected-screen" id="miniFpvScreen"></div>
+                        </div>
+                        <div class="d-flex flex-column align-items-center justify-content-center text-center h-100 px-3" id="miniFpvEmpty" style="background: radial-gradient(ellipse at center, #1e1b4b 0%, #070514 90%);">
+                            <i class="bi bi-badge-3d-fill fs-2 mb-2" style="color: #c084fc;"></i>
+                            <div class="small fw-bold text-white mb-1">Chưa chọn ghế</div>
+                            <div style="font-size: 0.74rem; color: rgba(226,232,240,0.78);">Bấm vào ghế trên sơ đồ để bay vào phòng chiếu 3D 360° thực tế.</div>
+                        </div>
+                        <div class="fpv-hud d-none" id="fpvHud">View from F07 · Chuẩn VIP</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-1 mb-2 d-none" id="pickedFpvChips"></div>
+                    <div class="small text-muted-theme mb-2" id="viewSeatDesc">Chọn 1 ghế trên sơ đồ để trải nghiệm góc nhìn 3D 360° từ ghế của bạn.</div>
+                    <button type="button" class="btn-outline-theme w-100 py-1 small" onclick="open3dSeatModal(activeSeat)">
+                        <i class="bi bi-badge-3d-fill me-1"></i>Đi Vào Phòng Chiếu 3D 360°
+                    </button>
+                </div>
+
+                <div class="small d-flex flex-column gap-2 pb-3 mb-3 border-bottom tabular-nums" style="border-color: var(--border-color) !important;">
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Ghế đã chọn</span><strong class="text-primary-theme text-end" id="sumSeats">Chưa chọn</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Tiền vé</span><span class="text-primary-theme" id="sumTicket">0đ</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Bắp nước</span><span class="text-primary-theme" id="sumCombo">0đ</span></div>
+                    <div class="d-flex justify-content-between d-none" id="sumVoucherRow"><span class="text-success" id="sumVoucherLbl">Mã ưu đãi</span><span class="text-success" id="sumVoucherVal">-0đ</span></div>
+                    <div class="d-flex justify-content-between d-none" id="sumDiscRow"><span class="text-success">Giảm điểm hội viên</span><span class="text-success">-40.000đ</span></div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-baseline mb-4 tabular-nums">
+                    <span class="fw-bold text-primary-theme">Tổng cộng</span>
+                    <strong class="fs-4 text-brand" id="sumTotal">0đ</strong>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn-outline-theme" id="btnPrev" onclick="goStep(curStep - 1)" style="display: none;">Quay Lại</button>
+                    <button type="button" class="btn-brand flex-fill" id="btnNext" onclick="nextStep()">Tiếp Tục: Bắp Nước</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PHÒNG CHIẾU 3D 360° (BAY TỪ NGOÀI ZOOM VÀO GHẾ · SÁNG → TỐI ĐÈN · TRAILER CHIẾU 3D · XOAY 360°) -->
+<div class="modal fade" id="hall3dModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0">
+                        <i class="bi bi-badge-3d-fill me-2 text-brand"></i>Phòng Chiếu 3D 360° — <span id="modal3dTitle">Ghế F07</span>
+                    </h5>
+                    <div class="small text-secondary-theme">Camera tự động bay từ ngoài vào ghế (đèn sáng → tối dần) · Giữ chuột kéo để xoay 360° nhìn quanh rạp</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- REAL-TIME 3D 360° THREE.JS STAGE -->
+                <div class="hall-3d-viewport mb-3" id="modal3dViewport" style="height: 450px;">
+                    <div class="fpv-modal-hud-top">
+                        <div class="d-flex flex-wrap gap-2">
+                            <span class="fpv-modal-hud-pill" id="modal3dStatusPill">
+                                <i class="bi bi-eye-fill me-1 text-info"></i>Đang bay vào ghế...
+                            </span>
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalOverview" onclick="toggleModalCameraMode()" style="cursor:pointer; background: rgba(124,58,237,0.88);">
+                                <i class="bi bi-globe2 me-1"></i>Xem Toàn Cảnh 360°
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalLights" onclick="toggleModalLights()" style="cursor:pointer;">
+                                <i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng
+                            </button>
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalTrailer" onclick="toggleModalTrailer()" style="cursor:pointer;">
+                                <i class="bi bi-pause-circle-fill me-1 text-info"></i>Trailer: Đang chiếu
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="hall-3d-canvas-host" id="modal3dCanvasHost"></div>
+                    <div class="hall-3d-tooltip d-none" id="modal3dTooltip">F07 · Ghế VIP · 105.000đ</div>
+
+                    <div class="hall-3d-bottom-bar">
+                        <div class="d-flex flex-wrap gap-1 align-items-center" id="modal3dPickedBar" style="pointer-events:auto;"></div>
+                        <span class="fpv-modal-hud-pill small" id="modal3dHint" style="font-weight:500;">
+                            <i class="bi bi-arrows-move me-1"></i>Kéo chuột xoay 360° · Click trực tiếp ghế 3D để chọn thêm
+                        </span>
+                    </div>
+                </div>
+
+                <!-- MULTI-SEAT INFO & QUICK ACTIONS -->
+                <div class="subtle-box p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex flex-wrap gap-4 small tabular-nums">
+                        <div><span class="text-muted-theme d-block">Nhóm ghế đã chọn</span><strong class="text-brand" id="modal3dGroupStatus">1 ghế đơn</strong></div>
+                        <div><span class="text-muted-theme d-block">Khoảng cách màn hình</span><strong class="text-primary-theme" id="modal3dDist">11.4m</strong></div>
+                        <div><span class="text-muted-theme d-block">Góc nghiêng nhìn</span><strong class="text-primary-theme" id="modal3dAngle">2° (Chính diện)</strong></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn-outline-theme" id="btnModalAddNeighbor" onclick="addNeighborSeat()" style="display:none;">
+                            <i class="bi bi-plus-lg me-1"></i>Thêm ghế kế bên
+                        </button>
+                        <button type="button" class="btn-outline-theme text-danger" id="btnModalUnpick" onclick="unpickActiveSeat()">
+                            <i class="bi bi-x-circle me-1"></i>Bỏ chọn ghế này
+                        </button>
+                        <button type="button" class="btn-brand" data-bs-dismiss="modal">Xác Nhận Ghế</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="~/js/cinema-3d-hall.js" asp-append-version="true"></script>
+<script>
+    const bkMovie = window.StorylineData.getMovie("@movieId");
+    const bkDate = "@date/2026", bkTime = "@showtime", bkRoom = "@room";
+    const SOLD_SEATS = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
+    const HELD_SEATS = ["F09", "F10"];
+    const ACCESS_SEATS = ["A13", "A14"];
+    const FPV_ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
+    let curStep = 1;
+    let pickedSeats = [];
+    let activeSeat = null;
+    let holdSeconds = 300;
+    let holdTimerId = null;
+    let hall3d = null;
+    let lightsHudTimer = null;
+
+    const comboQty = {};
+    window.StorylineData.combos.forEach(c => comboQty[c.id] = 0);
+    const newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
+
+    const MINI_SCENES = {
+        front:  { img: "/images/fpv/fpv-front.jpg",  screen: { left: 18.2, top: 17.5, width: 63.6, height: 60.5 } },
+        center: { img: "/images/fpv/fpv-center.jpg", screen: { left: 27.3, top: 15.8, width: 45.4, height: 42.8 } },
+        back:   { img: "/images/fpv/fpv-back.jpg",   screen: { left: 33.7, top: 25.4, width: 32.6, height: 30.2 } }
+    };
+
+    function toggleAuditorium3D() {
+        const wrap = document.getElementById("auditorium3dWrap");
+        const btn = document.getElementById("btnToggle3dAuditorium");
+        const is3d = wrap.classList.toggle("is-3d");
+        btn.classList.toggle("active", is3d);
+        btn.innerHTML = is3d ? '<i class="bi bi-box me-1"></i>Phòng Chiếu 3D: BẬT' : '<i class="bi bi-square me-1"></i>Phòng Chiếu 2D: PHẲNG';
+    }
+
+    function getFormatTier() {
+        const fmt = (bkMovie.format || "").toUpperCase();
+        if (fmt.includes("IMAX")) return { std: 180000, vip: 195000, pair: 300000, tag: "IMAX" };
+        if (fmt.includes("3D")) return { std: 120000, vip: 145000, pair: 280000, tag: "3D" };
+        return { std: 85000, vip: 105000, pair: 220000, tag: "2D" };
+    }
+
+    function seatPrice(code) {
+        const p = getFormatTier();
+        if (code.startsWith("H")) return p.pair;
+        const c = parseInt(code.substring(1), 10);
+        return (["E", "F", "G"].includes(code[0]) && c >= 4 && c <= 11) ? p.vip : p.std;
+    }
+
+    function seatLabel(code) {
+        const p = getFormatTier();
+        if (SOLD_SEATS.includes(code)) return `${code} · Đã bán`;
+        if (HELD_SEATS.includes(code)) return `${code} · Đang được giữ`;
+        if (code.startsWith("H")) return `${code} · Sweetbox Đôi (${p.tag}) · ${p.pair.toLocaleString("vi-VN")}đ`;
+        if (ACCESS_SEATS.includes(code)) return `${code} · Ghế xe lăn (${p.tag}) · ${p.std.toLocaleString("vi-VN")}đ`;
+        const c = parseInt(code.substring(1), 10);
+        const isVip = ["E", "F", "G"].includes(code[0]) && c >= 4 && c <= 11;
+        return `${code} · ${isVip ? `Ghế VIP (${p.tag}) · ${p.vip.toLocaleString("vi-VN")}đ` : `Ghế Thường (${p.tag}) · ${p.std.toLocaleString("vi-VN")}đ`}`;
+    }
+
+    /* ==================== HOLD TIMER (ONLY STARTS WHEN A SEAT IS PICKED) ==================== */
+    function renderHoldBadge() {
+        const badge = document.getElementById("bkCountdown");
+        if (!badge) return;
+        if (curStep === 4) {
+            badge.className = "badge bg-success fs-6 tabular-nums px-3 py-2";
+            badge.innerText = "Đã xác nhận";
+            return;
+        }
+        if (!pickedSeats.length) {
+            badge.className = "badge bg-secondary fs-6 tabular-nums px-3 py-2";
+            badge.innerText = "--:--";
+            return;
+        }
+        const m = String(Math.floor(holdSeconds / 60)).padStart(2, "0");
+        const s = String(holdSeconds % 60).padStart(2, "0");
+        badge.className = (holdSeconds <= 60 ? "badge bg-danger" : "badge bg-galaxy") + " fs-6 tabular-nums px-3 py-2";
+        badge.innerText = `${m}:${s}`;
+    }
+
+    function syncHoldTimer() {
+        if (curStep === 4) {
+            if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
+            renderHoldBadge();
+            return;
+        }
+        if (!pickedSeats.length) {
+            if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
+            holdSeconds = 300;
+            renderHoldBadge();
+            return;
+        }
+        renderHoldBadge();
+        if (!holdTimerId) {
+            holdTimerId = setInterval(() => {
+                if (holdSeconds <= 1) {
+                    clearInterval(holdTimerId);
+                    holdTimerId = null;
+                    holdSeconds = 300;
+                    pickedSeats = [];
+                    activeSeat = null;
+                    syncAllUI();
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
+                    goStep(1);
+                    renderHoldBadge();
+                    window.StorylineToast.show("Hết thời gian giữ ghế (05:00). Vui lòng chọn lại ghế!", "error");
+                    return;
+                }
+                holdSeconds--;
+                renderHoldBadge();
+            }, 1000);
+        }
+    }
+
+    /* ==================== SEAT MAP (2D/3D) — ROCK-SOLID BUTTONS & DELEGATION ==================== */
+    let seatGridBound = false;
+
+    function renderSeats() {
+        const g = document.getElementById("seatGrid");
+        if (!seatGridBound) {
+            g.addEventListener("click", (e) => {
+                const btn = e.target.closest("[data-seat]");
+                if (!btn) return;
+                onSeatClick(btn.getAttribute("data-seat"), false);
+            });
+            seatGridBound = true;
+        }
+        g.innerHTML = "";
+        FPV_ROWS.forEach(r => {
+            const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+            const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = r;
+            rowEl.appendChild(lbl);
+
+            if (r === "H") {
+                for (let c = 1; c <= 7; c++) {
+                    const code = `H0${c}`;
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
+                    b.className = "seat-btn seat-pair" + (pickedSeats.includes(code) ? " seat-picked" : "");
+                    b.innerText = code;
+                    b.title = seatLabel(code);
+                    rowEl.appendChild(b);
+                }
+            } else {
+                for (let c = 1; c <= 14; c++) {
+                    const col = c < 10 ? `0${c}` : `${c}`, code = `${r}${col}`;
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
+                    if (SOLD_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-taken"; b.innerText = "×"; b.title = seatLabel(code);
+                    } else if (HELD_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-held"; b.innerText = "•"; b.title = seatLabel(code);
+                    } else if (ACCESS_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-access" + (pickedSeats.includes(code) ? " seat-picked" : "");
+                        b.innerHTML = '<i class="bi bi-person-wheelchair" style="font-size:0.75rem;pointer-events:none;"></i>';
+                        b.title = seatLabel(code);
+                    } else {
+                        const isVip = ["E", "F", "G"].includes(r) && c >= 4 && c <= 11;
+                        b.className = (isVip ? "seat-btn seat-vip" : "seat-btn seat-std") + (pickedSeats.includes(code) ? " seat-picked" : "");
+                        b.innerText = col;
+                        b.title = seatLabel(code);
+                    }
+                    rowEl.appendChild(b);
+                    if (c === 7) { const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp); }
+                }
+            }
+            g.appendChild(rowEl);
+        });
+    }
+
+    function onSeatClick(code, fromInside3dModal) {
+        if (SOLD_SEATS.includes(code) || HELD_SEATS.includes(code)) {
+            window.StorylineToast.show(`${seatLabel(code)} — không thể chọn.`, "error");
+            return;
+        }
+
+        let shouldOpenModal = false;
+        if (pickedSeats.includes(code)) {
+            pickedSeats = pickedSeats.filter(x => x !== code);
+            activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
+            if (fromInside3dModal && hall3d) {
+                if (activeSeat) hall3d.flyToSeat(activeSeat, false);
+                else hall3d.flyToOverview();
+            }
+        } else {
+            if (pickedSeats.length >= 8) {
+                window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế.", "error");
+                return;
+            }
+            const wasEmpty = pickedSeats.length === 0;
+            pickedSeats.push(code);
+            activeSeat = code;
+
+            if (fromInside3dModal && hall3d) {
+                hall3d.flyToSeat(code, false);
+            } else if (document.getElementById("chkAutoFpv")?.checked) {
+                if (wasEmpty) {
+                    shouldOpenModal = true;
+                } else {
+                    window.StorylineToast.show(`Đã chọn thêm ghế ${code} (${pickedSeats.length} ghế). Bấm "Đi Vào Phòng Chiếu 3D 360°" để xem nhóm ghế!`, "info");
+                }
+            }
+        }
+
+        syncAllUI();
+        if (shouldOpenModal) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).show();
+        }
+    }
+
+    /* ==================== SIDEBAR MINI PREVIEW + MULTI-SEAT HELPERS ==================== */
+    function getAvailableNeighbor(code) {
+        if (!code) return null;
+        const r = code[0], c = parseInt(code.substring(1), 10) || 1;
+        const maxCol = r === "H" ? 7 : 14;
+        for (const nextC of [c + 1, c - 1]) {
+            if (nextC < 1 || nextC > maxCol) continue;
+            if (r !== "H" && ((c === 7 && nextC === 8) || (c === 8 && nextC === 7))) continue;
+            const nCode = `${r}${nextC < 10 ? "0" + nextC : nextC}`;
+            if (!SOLD_SEATS.includes(nCode) && !HELD_SEATS.includes(nCode) && !pickedSeats.includes(nCode)) return nCode;
+        }
+        return null;
+    }
+
+    function describePickedGroup() {
+        if (!pickedSeats.length) return "Chưa chọn ghế";
+        if (pickedSeats.length === 1) return "1 ghế đơn";
+        const rows = [...new Set(pickedSeats.map(s => s[0]))];
+        if (rows.length === 1) {
+            const cols = pickedSeats.map(s => parseInt(s.substring(1), 10)).sort((a, b) => a - b);
+            const contiguous = cols.every((v, i) => i === 0 || v === cols[i - 1] + 1);
+            return contiguous ? `${pickedSeats.length} ghế liền kề (Hàng ${rows[0]})` : `${pickedSeats.length} ghế cùng hàng ${rows[0]}`;
+        }
+        return `${pickedSeats.length} ghế (${rows.length} hàng khác nhau)`;
+    }
+
+    function updateSidebarPreview() {
+        const rig = document.getElementById("miniFpvRig");
+        const empty = document.getElementById("miniFpvEmpty");
+        const badge = document.getElementById("miniFpvExpandBadge");
+        const hud = document.getElementById("fpvHud");
+        const chipsBox = document.getElementById("pickedFpvChips");
+
+        if (!activeSeat) {
+            document.getElementById("viewSeatCode").innerText = "Chưa chọn";
+            rig.classList.add("d-none");
+            badge.classList.add("d-none");
+            hud.classList.add("d-none");
+            empty.classList.remove("d-none");
+            chipsBox.classList.add("d-none");
+            chipsBox.innerHTML = "";
+            document.getElementById("viewSeatDesc").innerText = "Chọn 1 ghế trên sơ đồ để trải nghiệm góc nhìn 3D 360° từ ghế của bạn.";
+            return;
+        }
+
+        rig.classList.remove("d-none");
+        badge.classList.remove("d-none");
+        hud.classList.remove("d-none");
+        empty.classList.add("d-none");
+        document.getElementById("viewSeatCode").innerText = activeSeat;
+
+        const r = activeSeat[0], c = parseInt(activeSeat.substring(1), 10) || 7;
+        const idx = Math.max(0, FPV_ROWS.indexOf(r));
+        const key = idx <= 1 ? "front" : idx <= 5 ? "center" : "back";
+        const sc = MINI_SCENES[key];
+        const imgEl = document.getElementById("miniFpvImg");
+        if (imgEl.getAttribute("data-scene") !== key) {
+            imgEl.setAttribute("data-scene", key);
+            imgEl.src = sc.img;
+        }
+        const scr = document.getElementById("miniFpvScreen");
+        scr.style.left = `${sc.screen.left}%`;
+        scr.style.top = `${sc.screen.top}%`;
+        scr.style.width = `${sc.screen.width}%`;
+        scr.style.height = `${sc.screen.height}%`;
+        scr.style.backgroundImage = `url('${bkMovie.backdrop}')`;
+
+        const centerCol = r === "H" ? 4 : 7.5;
+        const panX = Math.max(-5, Math.min(5, (centerCol - c) * 0.8));
+        rig.style.transform = `scale(1.06) translateX(${panX.toFixed(2)}%)`;
+
+        const zone = idx <= 1 ? "Gần màn IMAX" : r === "H" ? "Sweetbox Đôi" : (idx >= 4 && c >= 4 && c <= 11) ? "Chuẩn VIP" : "Tầm nhìn cân bằng";
+        hud.innerText = `Ghế ${activeSeat} · ${zone}`;
+        document.getElementById("viewSeatDesc").innerText = `${describePickedGroup()} · Bấm vào khung trên để xoay 360° trong rạp 3D.`;
+
+        if (pickedSeats.length > 1) {
+            chipsBox.classList.remove("d-none");
+            chipsBox.innerHTML = '<span class="small text-muted-theme me-1 align-self-center">Ghế chọn:</span>' +
+                pickedSeats.map(s => `<button type="button" class="fpv-preset-btn py-0 px-2 ${s === activeSeat ? 'active' : ''}" onclick="selectAndOpen3d('${s}')">${s}</button>`).join("");
+        } else {
+            chipsBox.classList.add("d-none");
+            chipsBox.innerHTML = "";
+        }
+    }
+
+    function selectAndOpen3d(code) {
+        activeSeat = code;
+        syncAllUI();
+        open3dSeatModal(code);
+    }
+
+    /* ==================== 3D 360° MODAL CONTROLLER ==================== */
+    function open3dSeatModal(seatCode) {
+        const target = seatCode || activeSeat || (pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null);
+        if (!target) {
+            window.StorylineToast.show("Vui lòng chọn ít nhất 1 ghế trên sơ đồ để bay vào phòng chiếu 3D 360°.", "info");
+            return;
+        }
+        activeSeat = target;
+        syncAllUI();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).show();
+    }
+
+    function ensureHall3dReady() {
+        if (hall3d || typeof THREE === "undefined" || !window.Storyline3DHall) return;
+        const tooltip = document.getElementById("modal3dTooltip");
+        hall3d = new window.Storyline3DHall(document.getElementById("modal3dCanvasHost"), {
+            movie: bkMovie,
+            soldSeats: SOLD_SEATS,
+            heldSeats: HELD_SEATS,
+            accessibleSeats: ACCESS_SEATS,
+            pickedSeats: pickedSeats,
+            onSeatClick: (code) => onSeatClick(code, true),
+            onSeatHover: (code, x, y) => {
+                if (!code) { tooltip.classList.add("d-none"); return; }
+                tooltip.innerText = seatLabel(code);
+                tooltip.style.left = `${x}px`;
+                tooltip.style.top = `${y}px`;
+                tooltip.classList.remove("d-none");
+            },
+            onModeChange: () => {
+                updateModal3dHud();
+                if (lightsHudTimer) clearTimeout(lightsHudTimer);
+                lightsHudTimer = setTimeout(updateModal3dHud, 1200);
+            }
+        });
+    }
+
+    function updateModal3dHud() {
+        if (!activeSeat) return;
+        const r = activeSeat[0], c = parseInt(activeSeat.substring(1), 10) || 7;
+        const idx = Math.max(0, FPV_ROWS.indexOf(r));
+        const centerCol = r === "H" ? 4 : 7.5;
+        const distM = (4.2 + idx * 1.8).toFixed(1);
+        const angleDeg = Math.round(Math.abs(centerCol - c) * (r === "H" ? 6 : 4.2));
+
+        document.getElementById("modal3dTitle").innerText = `Ghế ${activeSeat} (${bkMovie.title})`;
+        document.getElementById("modal3dGroupStatus").innerText = describePickedGroup();
+        document.getElementById("modal3dDist").innerText = `${distM}m`;
+        document.getElementById("modal3dAngle").innerText = `${angleDeg}° (${angleDeg <= 10 ? "Chính diện" : angleDeg <= 20 ? "Nghiêng nhẹ" : "Góc rìa"})`;
+
+        const bar = document.getElementById("modal3dPickedBar");
+        bar.innerHTML = '<span class="fpv-modal-hud-pill" style="font-size:0.72rem;">Ghế bạn chọn:</span>' +
+            pickedSeats.map(s => `<button type="button" class="fpv-modal-hud-pill" onclick="flyInsideModalToSeat('${s}')" style="cursor:pointer; ${s === activeSeat ? 'background:var(--galaxy-grad); border-color:transparent;' : ''}">${s}</button>`).join("");
+
+        const nb = getAvailableNeighbor(activeSeat);
+        const nbBtn = document.getElementById("btnModalAddNeighbor");
+        if (nb && pickedSeats.length < 8) {
+            nbBtn.style.display = "inline-flex";
+            nbBtn.innerHTML = `<i class="bi bi-plus-lg me-1"></i>Thêm ghế kế bên (${nb})`;
+        } else {
+            nbBtn.style.display = "none";
+        }
+
+        if (!hall3d) return;
+        const dimmed = hall3d.isLightsDimmed();
+        document.getElementById("btnModalLights").innerHTML = dimmed
+            ? '<i class="bi bi-moon-stars-fill me-1 text-info"></i>Đèn Rạp: Tối (Bật đèn)'
+            : '<i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng (Tắt đèn)';
+
+        const modeBtn = document.getElementById("btnModalOverview");
+        const statusPill = document.getElementById("modal3dStatusPill");
+        if (hall3d.mode === "seat") {
+            modeBtn.innerHTML = '<i class="bi bi-globe2 me-1"></i>Ra Toàn Cảnh 360°';
+            statusPill.innerHTML = `<i class="bi bi-eye-fill me-1 text-info"></i>Đang ngồi ghế ${activeSeat} · ${dimmed ? "Đèn Tối" : "Đèn Sáng"}`;
+        } else {
+            modeBtn.innerHTML = `<i class="bi bi-camera-video-fill me-1"></i>Bay Vào Ghế ${activeSeat}`;
+            statusPill.innerHTML = `<i class="bi bi-globe2 me-1 text-info"></i>Toàn Cảnh 3D 360° · ${dimmed ? "Đèn Tối" : "Đèn Sáng"}`;
+        }
+    }
+
+    function flyInsideModalToSeat(code) {
+        activeSeat = code;
+        syncAllUI();
+        if (hall3d) hall3d.flyToSeat(code, false);
+    }
+
+    function toggleModalCameraMode() {
+        if (!hall3d) return;
+        if (hall3d.mode === "seat") hall3d.flyToOverview();
+        else if (activeSeat) hall3d.flyToSeat(activeSeat, true);
+    }
+
+    function toggleModalLights() {
+        if (!hall3d) return;
+        hall3d.setLights(!hall3d.isLightsDimmed());
+        updateModal3dHud();
+    }
+
+    function toggleModalTrailer() {
+        if (!hall3d) return;
+        const next = !hall3d.trailerPlaying;
+        hall3d.setTrailerPlaying(next);
+        document.getElementById("btnModalTrailer").innerHTML = next
+            ? '<i class="bi bi-pause-circle-fill me-1 text-info"></i>Trailer: Đang chiếu'
+            : '<i class="bi bi-play-circle-fill me-1 text-warning"></i>Trailer: Tạm dừng';
+    }
+
+    function addNeighborSeat() {
+        const nb = getAvailableNeighbor(activeSeat);
+        if (!nb) return;
+        onSeatClick(nb, true);
+        window.StorylineToast.show(`Đã chọn thêm ghế kế bên ${nb}!`, "success");
+    }
+
+    function unpickActiveSeat() {
+        if (!activeSeat) return;
+        const removed = activeSeat;
+        onSeatClick(removed, true);
+        window.StorylineToast.show(`Đã bỏ chọn ghế ${removed}.`, "info");
+        if (!pickedSeats.length) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
+        }
+    }
+
+    function syncAllUI() {
+        renderSeats();
+        if (hall3d) hall3d.syncPickedSeats(pickedSeats, activeSeat);
+        syncHoldTimer();
+        recalcTotals();
+        updateSidebarPreview();
+        updateModal3dHud();
+    }
+
+    /* ==================== COMBOS, TOTALS & STEPPER ==================== */
+    function renderCombos() {
+        document.getElementById("combosGrid").innerHTML = window.StorylineData.combos.map(c => `
+            <div class="col-md-4 col-sm-6">
+                <div class="combo-photo-card">
+                    <img src="${c.img}" alt="${c.name}" class="combo-photo-img" loading="lazy" />
+                    <div class="p-3 d-flex flex-column flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
+                            <span class="fw-bold text-primary-theme small">${c.name}</span>
+                            ${c.badge ? `<span class="badge bg-galaxy" style="font-size: 0.62rem;">${c.badge}</span>` : ''}
+                        </div>
+                        <div class="small text-secondary-theme mb-2" style="font-size: 0.76rem;">${c.desc}</div>
+                        <div class="fw-bold text-brand tabular-nums mb-3">${c.price.toLocaleString("vi-VN")}đ</div>
+                        <div class="d-flex align-items-center gap-2 mt-auto">
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${c.id}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums" id="qty_${c.id}">0</span>
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${c.id}', 1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    function adjCombo(id, d) {
+        const next = Math.max(0, Math.min(10, (comboQty[id] || 0) + d));
+        if (d > 0 && (comboQty[id] || 0) >= 10) {
+            window.StorylineToast.show("Mỗi loại combo chỉ chọn tối đa 10 phần/đơn.", "info");
+            return;
+        }
+        comboQty[id] = next;
+        document.getElementById(`qty_${id}`).innerText = comboQty[id];
+        recalcTotals();
+    }
+
+    let appliedVoucher = null;
+    const VOUCHERS = {
+        "COUPLE110": { discount: 25000, label: "Giảm 25.000đ (COUPLE110)" },
+        "U22GALAXY": { discount: 20000, label: "Giảm 20.000đ (U22GALAXY)" },
+        "NEWMEM50":  { discount: 30000, label: "Giảm 30.000đ (NEWMEM50)" }
+    };
+
+    function setPayMethod(name, btn) {
+        document.querySelectorAll("#payMethodGroup .filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("qrMethodTitle").innerText = "QUÉT MÃ " + name.toUpperCase();
+    }
+
+    function applyVoucherCode() {
+        const code = (document.getElementById("voucherInput").value || "").trim().toUpperCase();
+        const st = document.getElementById("voucherStatus");
+        st.classList.remove("d-none", "text-success", "text-danger");
+        if (!code || !VOUCHERS[code]) {
+            appliedVoucher = null;
+            st.classList.add("text-danger");
+            st.innerText = "Mã ưu đãi không hợp lệ. Thử: COUPLE110, U22GALAXY hoặc NEWMEM50.";
+            recalcTotals();
+            return;
+        }
+        appliedVoucher = { code, ...VOUCHERS[code] };
+        st.classList.add("text-success");
+        st.innerText = `Đã áp dụng: ${appliedVoucher.label}`;
+        window.StorylineToast.show(`Áp dụng mã ${code} thành công!`, "success");
+        recalcTotals();
+    }
+
+    function recalcTotals() {
+        let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
+        let cb = 0; window.StorylineData.combos.forEach(c => cb += (comboQty[c.id] || 0) * c.price);
+        const vDisc = appliedVoucher ? appliedVoucher.discount : 0;
+        const disc = document.getElementById("chkPoints")?.checked ? 40000 : 0;
+        const fin = Math.max(0, t + cb - vDisc - disc);
+
+        document.getElementById("sumSeats").innerText = pickedSeats.length ? pickedSeats.join(", ") : "Chưa chọn";
+        document.getElementById("sumTicket").innerText = t.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumCombo").innerText = cb.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumVoucherRow").classList.toggle("d-none", !vDisc);
+        if (vDisc) {
+            document.getElementById("sumVoucherLbl").innerText = `Voucher (${appliedVoucher.code})`;
+            document.getElementById("sumVoucherVal").innerText = `-${vDisc.toLocaleString("vi-VN")}đ`;
+        }
+        document.getElementById("sumDiscRow").classList.toggle("d-none", !disc);
+        document.getElementById("sumTotal").innerText = fin.toLocaleString("vi-VN") + "đ";
+        document.getElementById("qrAmt").innerText = fin.toLocaleString("vi-VN") + "đ";
+        return fin;
+    }
+
+    let isSubmittingOrder = false;
+
+    function goStep(s) {
+        // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
+        if (curStep === 4 && s < 4) return;
+        curStep = s;
+        for (let i = 1; i <= 4; i++) {
+            document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
+            const c = document.getElementById(`st${i}`);
+            c.classList.remove("active", "done");
+            if (i === s) c.classList.add("active");
+            else if (i < s) c.classList.add("done");
+        }
+        document.getElementById("btnPrev").style.display = (s > 1 && s < 4) ? "inline-flex" : "none";
+        const btnNext = document.getElementById("btnNext");
+        if (s === 1) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Bắp Nước"; }
+        else if (s === 2) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Thanh Toán"; }
+        else if (s === 3) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Xác Nhận Thanh Toán"; }
+        else { btnNext.style.display = "none"; }
+        syncHoldTimer();
+    }
+
+    let lastBookedTicket = null;
+
+    function downloadBookedTicketPng() {
+        if (lastBookedTicket && window.StorylineTicketExport) {
+            window.StorylineTicketExport.downloadPng(lastBookedTicket);
+        }
+    }
+
+    // No-Orphan-Seat Business Rule (checks each half-row 1..7 and 8..14 for isolated single empty seats)
+    function findOrphanSeat() {
+        const occupied = new Set([...SOLD_SEATS, ...HELD_SEATS, ...pickedSeats]);
+        for (const r of ["A", "B", "C", "D", "E", "F", "G"]) {
+            // Only enforce on rows where the user actually picked at least one seat
+            if (!pickedSeats.some(s => s[0] === r)) continue;
+            const segments = [[1, 7], [8, 14]];
+            for (const [start, end] of segments) {
+                for (let c = start; c <= end; c++) {
+                    const code = `${r}${c < 10 ? "0" + c : c}`;
+                    if (occupied.has(code)) continue;
+                    const leftBlocked = c === start || occupied.has(`${r}${(c - 1) < 10 ? "0" + (c - 1) : (c - 1)}`);
+                    const rightBlocked = c === end || occupied.has(`${r}${(c + 1) < 10 ? "0" + (c + 1) : (c + 1)}`);
+                    const leftIsMine = c > start && pickedSeats.includes(`${r}${(c - 1) < 10 ? "0" + (c - 1) : (c - 1)}`);
+                    const rightIsMine = c < end && pickedSeats.includes(`${r}${(c + 1) < 10 ? "0" + (c + 1) : (c + 1)}`);
+                    if (leftBlocked && rightBlocked && (leftIsMine || rightIsMine)) {
+                        return code;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    // Smart Auto-Pick Best Contiguous Seats (prioritizes VIP center rows F, E, G -> D, C -> B, A)
+    function autoPickBestSeats(count) {
+        const blocked = new Set([...SOLD_SEATS, ...HELD_SEATS]);
+        const priorityRows = ["F", "E", "G", "D", "C", "B", "A"];
+        let bestBlock = null;
+        let bestScore = Infinity;
+
+        for (let rIdx = 0; rIdx < priorityRows.length; rIdx++) {
+            const r = priorityRows[rIdx];
+            const segments = [[1, 7], [8, 14]];
+            for (const [start, end] of segments) {
+                for (let c = start; c <= end - count + 1; c++) {
+                    const block = [];
+                    let ok = true;
+                    for (let k = 0; k < count; k++) {
+                        const col = c + k;
+                        const code = `${r}${col < 10 ? "0" + col : col}`;
+                        if (blocked.has(code)) { ok = false; break; }
+                        block.push(code);
+                    }
+                    if (!ok) continue;
+
+                    // Avoid creating an orphan seat at left or right edge
+                    const leftGap = c - start;
+                    const rightGap = end - (c + count - 1);
+                    if (leftGap === 1 || rightGap === 1) continue;
+
+                    const midCol = c + (count - 1) / 2;
+                    const score = rIdx * 10 + Math.abs(midCol - 7.5);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestBlock = block;
+                    }
+                }
+            }
+            if (bestBlock) break;
+        }
+
+        if (!bestBlock) {
+            window.StorylineToast.show(`Không tìm thấy cụm ${count} ghế liền kề trống.`, "error");
+            return;
+        }
+
+        pickedSeats = [...bestBlock];
+        activeSeat = bestBlock[Math.floor(bestBlock.length / 2)];
+        syncAllUI();
+        window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
+    }
+
+    function nextStep() {
+        if (curStep === 1) {
+            if (!pickedSeats.length) {
+                window.StorylineToast.show("Vui lòng chọn ít nhất 1 ghế trước khi tiếp tục.", "error");
+                return;
+            }
+            const orphan = findOrphanSeat();
+            if (orphan) {
+                window.StorylineToast.show(`Quy định rạp: Không để trống 1 ghế lẻ (${orphan}). Vui lòng chọn liền kề!`, "error");
+                return;
+            }
+        }
+        if (curStep === 3) {
+            if (isSubmittingOrder) return;
+            const phoneInput = document.getElementById("guestPhone");
+            const phone = window.StorylineValidator.cleanPhone(phoneInput.value);
+            if (!window.StorylineValidator.isValidPhone(phone)) {
+                phoneInput.focus();
+                window.StorylineToast.show("Số điện thoại nhận vé không hợp lệ (cần 10 số, đầu 03/05/07/08/09).", "error");
+                return;
+            }
+            isSubmittingOrder = true;
+            const btnNext = document.getElementById("btnNext");
+            btnNext.disabled = true;
+
+            const total = recalcTotals();
+            // Update member points realistically (deduct 40 if used + award 10% loyalty points)
+            const u = window.StorylineAuth.getUser();
+            if (u) {
+                const usedPts = document.getElementById("chkPoints")?.checked ? 40 : 0;
+                const earnedPts = Math.max(5, Math.round(total / 10000));
+                window.StorylineAuth.updateUserProfile({ points: Math.max(0, (u.points || 0) - usedPts + earnedPts) });
+            }
+            const selectedCombos = window.StorylineData.combos
+                .filter(c => (comboQty[c.id] || 0) > 0)
+                .map(c => ({ name: c.name, qty: comboQty[c.id] }));
+
+            lastBookedTicket = {
+                code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
+                date: bkDate, time: bkTime, seats: [...pickedSeats], combos: selectedCombos,
+                total: total, age: bkMovie.age, status: "Chưa soát vé", phone: phone
+            };
+            window.StorylineAuth.addTicket(lastBookedTicket);
+            document.getElementById("doneCode").innerText = newCode;
+            document.getElementById("doneMovie").innerText = bkMovie.title;
+            document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
+            document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
+            window.StorylineToast.show(`Đặt vé thành công! Mã vé ${newCode}`, "success");
+        }
+        if (curStep < 4) goStep(curStep + 1);
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        document.getElementById("sumPoster").src = bkMovie.poster;
+        document.getElementById("sumAge").innerText = bkMovie.age;
+        document.getElementById("sumTitle").innerText = bkMovie.title;
+        document.getElementById("qrRef").innerText = newCode;
+        if (bkMovie.age === "C16" || bkMovie.age === "C18") {
+            document.getElementById("ageAlert").classList.remove("d-none");
+            document.getElementById("ageAlertCode").innerText = bkMovie.age;
+        }
+
+        // Launch 3D 360° fly-in sequence whenever the modal opens!
+        const modalEl = document.getElementById("hall3dModal");
+        if (modalEl) {
+            modalEl.addEventListener("shown.bs.modal", function () {
+                ensureHall3dReady();
+                if (!hall3d) return;
+                hall3d.resize();
+                hall3d.syncPickedSeats(pickedSeats, activeSeat);
+                // Reset to bright overview first, then smoothly fly from outside -> right into the selected seat!
+                hall3d.flyToOverview();
+                setTimeout(() => {
+                    if (activeSeat && hall3d) {
+                        hall3d.flyToSeat(activeSeat, true);
+                    }
+                }, 120);
+            });
+        }
+
+        const p = getFormatTier();
+        document.getElementById("legStd").innerText = `Thường ${p.std / 1000}k`;
+        document.getElementById("legVip").innerText = `VIP ${p.vip / 1000}k`;
+        document.getElementById("legPair").innerText = `Sweetbox ${p.pair / 1000}k`;
+        document.getElementById("legAcc").innerText = `Xe lăn ${p.std / 1000}k`;
+
+        // Sync member points checkbox with actual logged-in user state
+        const memberUser = window.StorylineAuth.getUser();
+        const chkPts = document.getElementById("chkPoints");
+        const lblPts = document.getElementById("lblMemberPoints");
+        if (!memberUser) {
+            chkPts.disabled = true;
+            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm 40.000đ (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
+        } else if ((memberUser.points || 0) < 40) {
+            chkPts.disabled = true;
+            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 40 điểm để đổi).`;
+        } else {
+            lblPts.innerText = `Dùng 40 điểm hội viên giảm ngay 40.000đ (đang có ${memberUser.points} điểm)`;
+            if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
+        }
+
+        renderCombos();
+        syncAllUI();
+    });
+</script>
+}

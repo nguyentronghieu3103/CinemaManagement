@@ -1,0 +1,233 @@
+@{
+    ViewData["Title"] = "Chi Tiết Phim";
+    var movieId = ViewBag.MovieId as string ?? "dm4";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item"><a href="/Movies" class="text-decoration-none text-muted-theme">Phim</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold" id="bcTitle">Chi Tiết Phim</li>
+        </ol>
+    </nav>
+
+    <!-- THÔNG TIN CHI TIẾT PHIM -->
+    <div class="surface-box p-4 mb-4">
+        <div class="row g-4 align-items-start">
+            <div class="col-md-4 col-lg-3">
+                <div class="rounded-4 overflow-hidden shadow-sm">
+                    <img id="detPoster" src="" alt="Poster" class="w-100" style="aspect-ratio: 2/3; object-fit: cover;" />
+                </div>
+            </div>
+            <div class="col-md-8 col-lg-9">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-galaxy" id="detAge">C13</span>
+                    <span class="badge bg-secondary" id="detFormat">2D / 3D</span>
+                    <span class="small fw-bold text-warning tabular-nums" id="detRating"><i class="bi bi-star-fill me-1"></i>9.2 / 10</span>
+                </div>
+                <h1 class="fw-extrabold text-primary-theme h2 mb-1" id="detTitle"></h1>
+                <div class="small text-muted-theme mb-3" id="detEngTitle"></div>
+
+                <p class="text-secondary-theme mb-4" id="detSynopsis"></p>
+
+                <div class="row g-2 small mb-4">
+                    <div class="col-sm-6"><span class="text-muted-theme">Thể loại:</span> <strong class="text-primary-theme" id="detGenre"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Thời lượng:</span> <strong class="text-primary-theme" id="detDuration"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Đạo diễn:</span> <strong class="text-primary-theme" id="detDirector"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Khởi chiếu:</span> <strong class="text-primary-theme" id="detRelease"></strong></div>
+                    <div class="col-12"><span class="text-muted-theme">Diễn viên:</span> <strong class="text-primary-theme" id="detCast"></strong></div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="#movieShowtimesBox" class="btn-brand" id="btnJumpShowtime">
+                        <i class="bi bi-ticket-perforated-fill"></i>Chọn Suất Chiếu
+                    </a>
+                    <button type="button" class="btn-outline-theme" onclick="openDetailsTrailer()">
+                        <i class="bi bi-play-circle-fill text-brand"></i>Xem Trailer HD
+                    </button>
+                    <button type="button" class="fav-heart-btn" id="btnFavMovie" onclick="onToggleFav()" title="Lưu phim yêu thích">
+                        <i class="bi bi-heart"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LỊCH CHIẾU CỦA PHIM -->
+    <div class="surface-box p-4 mb-4" id="movieShowtimesBox">
+        <h4 class="galaxy-heading h5 mb-3">LỊCH CHIẾU TẠI STORYLINE CINEMA</h4>
+        <div class="d-flex flex-wrap gap-2 mb-4" id="detDateStrip"></div>
+        <div id="detShowtimesList"></div>
+    </div>
+
+    <!-- ĐÁNH GIÁ & BÌNH LUẬN KHÁN GIẢ -->
+    <div class="surface-box p-4">
+        <h4 class="galaxy-heading h5 mb-4">ĐÁNH GIÁ &amp; BÌNH LUẬN KHÁN GIẢ</h4>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="subtle-box p-3">
+                    <div class="fw-bold text-primary-theme small mb-2">Viết đánh giá của bạn</div>
+                    <div class="mb-2" id="starPicker">
+                        <button type="button" class="star-pick-btn active" onclick="pickStars(1)"><i class="bi bi-star-fill"></i></button>
+                        <button type="button" class="star-pick-btn active" onclick="pickStars(2)"><i class="bi bi-star-fill"></i></button>
+                        <button type="button" class="star-pick-btn active" onclick="pickStars(3)"><i class="bi bi-star-fill"></i></button>
+                        <button type="button" class="star-pick-btn active" onclick="pickStars(4)"><i class="bi bi-star-fill"></i></button>
+                        <button type="button" class="star-pick-btn active" onclick="pickStars(5)"><i class="bi bi-star-fill"></i></button>
+                    </div>
+                    <textarea id="txtReviewContent" rows="3" class="form-control form-control-theme mb-2" placeholder="Chia sẻ cảm nhận của bạn về bộ phim..."></textarea>
+                    <button type="button" class="btn-brand btn-sm w-100" onclick="submitMovieReview()">Gửi Đánh Giá</button>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="d-flex flex-column gap-3" id="reviewsListBox"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Real YouTube Trailer Modal -->
+<div class="modal fade" id="trailerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-0 rounded-4 overflow-hidden">
+            <div class="modal-header border-secondary py-2 px-3">
+                <h6 class="modal-title fw-bold" id="trailerTitle">Trailer HD</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-0" style="aspect-ratio: 16/9; background: #000;">
+                <iframe id="detTrailerFrame" class="w-100 h-100 border-0" src="" title="Movie Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const movie = window.StorylineData.getMovie("@movieId");
+    let selectedDate = window.StorylineData.dates[0].key;
+    let pickedStars = 5;
+
+    function openDetailsTrailer() {
+        document.getElementById("trailerTitle").innerText = "Trailer HD · " + movie.title;
+        document.getElementById("detTrailerFrame").src = `https://www.youtube.com/embed/${movie.trailerId}?autoplay=1&rel=0`;
+        const el = document.getElementById("trailerModal");
+        el.addEventListener("hidden.bs.modal", () => { document.getElementById("detTrailerFrame").src = ""; }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    function syncFavBtn() {
+        const isFav = window.StorylineAuth.getFavorites().includes(movie.id);
+        const btn = document.getElementById("btnFavMovie");
+        btn.classList.toggle("active", isFav);
+        btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
+    }
+
+    function onToggleFav() {
+        window.StorylineAuth.toggleFavorite(movie.id, movie.title);
+        syncFavBtn();
+    }
+
+    function pickStars(n) {
+        pickedStars = n;
+        document.querySelectorAll("#starPicker .star-pick-btn").forEach((b, i) => b.classList.toggle("active", i < n));
+    }
+
+    function renderReviews() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const list = window.StorylineAuth.getReviews(movie.id);
+        document.getElementById("reviewsListBox").innerHTML = list.map(r => `
+            <div class="subtle-box p-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong class="small text-primary-theme">${esc(r.author)}</strong>
+                    <span class="small text-warning">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} <span class="text-muted-theme ms-1">${esc(r.date)}</span></span>
+                </div>
+                <div class="small text-secondary-theme">${esc(r.text)}</div>
+            </div>
+        `).join("");
+    }
+
+    function submitMovieReview() {
+        const txt = document.getElementById("txtReviewContent").value.trim();
+        if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
+        if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
+        const u = window.StorylineAuth.getUser();
+        window.StorylineAuth.addReview(movie.id, {
+            author: u ? u.name : "Khách xem phim",
+            stars: pickedStars,
+            date: "Vừa xong",
+            text: txt
+        });
+        document.getElementById("txtReviewContent").value = "";
+        renderReviews();
+        window.StorylineToast.show("Cảm ơn bạn đã gửi đánh giá!", "success");
+    }
+
+    function renderDetails() {
+        document.title = movie.title + " - Storyline Cinema";
+        document.getElementById("bcTitle").innerText = movie.title;
+        document.getElementById("detPoster").src = movie.poster;
+        document.getElementById("detAge").innerText = movie.age;
+        document.getElementById("detFormat").innerText = movie.format;
+        document.getElementById("detRating").innerHTML = `<i class="bi bi-star-fill me-1"></i>${movie.rating}`;
+        document.getElementById("detTitle").innerText = movie.title;
+        document.getElementById("detEngTitle").innerText = movie.englishTitle;
+        document.getElementById("detSynopsis").innerText = movie.synopsis;
+        document.getElementById("detGenre").innerText = movie.genre;
+        document.getElementById("detDuration").innerText = movie.duration + " phút";
+        document.getElementById("detDirector").innerText = movie.director;
+        document.getElementById("detRelease").innerText = movie.releaseDate;
+        document.getElementById("detCast").innerText = movie.cast;
+
+        syncFavBtn();
+        renderDateStrip();
+        renderShowtimes();
+        renderReviews();
+    }
+
+    function renderDateStrip() {
+        document.getElementById("detDateStrip").innerHTML = window.StorylineData.dates.map(d => `
+            <button type="button" class="date-pill ${d.key === selectedDate ? 'active' : ''}" onclick="selectedDate='${d.key}'; renderDateStrip(); renderShowtimes();">
+                <div class="small text-muted-theme">${d.dow}</div>
+                <div class="fw-bold tabular-nums">${d.key}</div>
+            </button>
+        `).join("");
+    }
+
+    function notifyUpcomingMovie() {
+        window.StorylineToast.show(`Đã đăng ký nhắc lịch khi ${movie.title} mở bán vé!`, "success");
+    }
+
+    function renderShowtimes() {
+        const box = document.getElementById("detShowtimesList");
+        if (!movie.showtimes.length) {
+            box.innerHTML = `
+                <div class="subtle-box p-4 text-center">
+                    <div class="fw-bold text-primary-theme mb-1">Phim dự kiến khởi chiếu ngày ${movie.releaseDate}</div>
+                    <div class="small text-secondary-theme mb-3">Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu 3 ngày.</div>
+                    <button type="button" class="btn-brand btn-sm px-4" onclick="notifyUpcomingMovie()">
+                        <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Mở Bán Vé
+                    </button>
+                </div>`;
+            document.getElementById("btnJumpShowtime").classList.add("d-none");
+            return;
+        }
+        box.innerHTML = `
+            <div class="subtle-box p-3">
+                <div class="small fw-bold text-secondary-theme mb-3">Storyline Cinema · 123 Điện Biên Phủ (${selectedDate}/2026)</div>
+                <div class="d-flex flex-wrap gap-2">
+                    ${movie.showtimes.map(s => `
+                        <a href="/Booking/SeatSelection?movieId=${movie.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(selectedDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                            <span class="fw-bold fs-6 tabular-nums">${s.time}</span>
+                            <span style="font-size: 0.72rem; opacity: 0.8;">${s.format} · Còn ${s.seatsLeft} ghế</span>
+                        </a>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    document.addEventListener("DOMContentLoaded", renderDetails);
+</script>
+}

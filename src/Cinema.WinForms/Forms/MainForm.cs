@@ -95,12 +95,30 @@ public partial class MainForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        LoadStorylineLogo();
         MenuNavigation_SizeChanged(menuNavigation, EventArgs.Empty);
         if (!DesignMode && System.ComponentModel.LicenseManager.UsageMode != System.ComponentModel.LicenseUsageMode.Designtime)
         {
             ClockTimer_Tick(this, EventArgs.Empty);
             clockTimer.Start();
         }
+    }
+
+    private void LoadStorylineLogo()
+    {
+        try
+        {
+            string logoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "storyline_logo.png");
+            if (File.Exists(logoPath))
+            {
+                using (var temp = Image.FromFile(logoPath))
+                {
+                    picBrand.Image = new Bitmap(temp);
+                    picBrand.SizeMode = PictureBoxSizeMode.Zoom;
+                }
+            }
+        }
+        catch { }
     }
 
     private void MenuNavigation_SizeChanged(object? sender, EventArgs e)

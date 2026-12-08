@@ -1,0 +1,145 @@
+@{
+    ViewData["Title"] = "Góc Điện Ảnh & Sự Kiện";
+    ViewData["MetaDescription"] = "Cập nhật tin tức điện ảnh, review phim bom tấn, sự kiện công chiếu và ưu đãi mới nhất tại Storyline Cinema.";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Góc Điện Ảnh</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-extrabold text-primary-theme mb-1" data-i18n="news_title">Góc Điện Ảnh &amp; Sự Kiện Rạp</h1>
+            <p class="small text-secondary-theme mb-0">Review phim bom tấn, hậu trường điện ảnh và lịch sự kiện đặc biệt tại Storyline Cinema.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="filter-pill active" onclick="filterNews('all', this)">Tất cả</button>
+            <button type="button" class="filter-pill" onclick="filterNews('review', this)">Review Phim</button>
+            <button type="button" class="filter-pill" onclick="filterNews('event', this)">Sự Kiện</button>
+            <button type="button" class="filter-pill" onclick="filterNews('promo', this)">Ưu Đãi</button>
+        </div>
+    </div>
+
+    <div class="row g-4" id="newsGrid"></div>
+</div>
+
+<!-- MODAL ĐỌC BÀI VIẾT CHI TIẾT -->
+<div class="modal fade" id="newsReadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <img id="nrImg" src="" alt="Article Cover" style="width: 100%; height: 260px; object-fit: cover;" />
+            <div class="p-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge bg-galaxy" id="nrTag">REVIEW PHIM</span>
+                    <span class="small text-muted-theme" id="nrDate">04/12/2026</span>
+                </div>
+                <h4 class="fw-extrabold text-primary-theme mb-3" id="nrTitle"></h4>
+                <div class="text-secondary-theme small d-flex flex-column gap-2 mb-4" id="nrBody" style="line-height: 1.7;"></div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn-outline-theme" data-bs-dismiss="modal">Đóng</button>
+                    <a href="/Showtimes" class="btn-brand" id="nrCta"><i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Xem Ngay</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const NEWS_ITEMS = [
+        {
+            id: "n1", cat: "review", tag: "REVIEW PHIM", date: "04/12/2026",
+            title: "Robot Hoang Dã (The Wild Robot): Kiệt tác hoạt hình lấy nước mắt mọi thế hệ",
+            img: "https://image.tmdb.org/t/p/w1280/wTnV3PCVW5O92JMrFvvrRcV39RU.jpg",
+            summary: "Với điểm số 9.4/10, chuyến hành trình của chú robot Roz giữa thiên nhiên hoang dã mang đến trải nghiệm hình ảnh vẽ tay tuyệt mỹ và âm thanh Dolby Atmos lay động.",
+            content: [
+                "DreamWorks một lần nữa chứng minh đẳng cấp kể chuyện đỉnh cao khi kết hợp phong cách hội họa ấn tượng với câu chuyện tình mẫu tử ấm áp giữa một chú robot và chú ngỗng con.",
+                "Trải nghiệm tại phòng chiếu 3D Atmos của Storyline Cinema giúp từng tiếng gió rì rào qua tán rừng, tiếng sóng biển và bản nhạc nền giao hưởng trở nên sống động đến nổi da gà.",
+                "Đánh giá chung: 9.4/10 — Phù hợp hoàn hảo cho cả gia đình, cặp đôi và người yêu nghệ thuật hoạt hình."
+            ],
+            ctaUrl: "/Movies/Details/wildrobot"
+        },
+        {
+            id: "n2", cat: "review", tag: "IMAX SPOTLIGHT", date: "02/12/2026",
+            title: "Vì sao Dune: Hành Tinh Cát 2 bắt buộc phải xem trên màn hình IMAX Laser 4K?",
+            img: "https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg",
+            summary: "Tỉ lệ khung hình mở rộng cùng dải âm trầm rung chuyển của giun cát Arrakis tạo nên một trong những trải nghiệm điện ảnh choáng ngợp nhất thập kỷ.",
+            content: [
+                "Đạo diễn Denis Villeneuve quay trọn vẹn Dune: Part Two bằng máy quay chuẩn IMAX để khán giả thực sự cảm thấy nhỏ bé trước sa mạc Arrakis mênh mông.",
+                "Tại Storyline Cinema, hàng ghế VIP E–F trung tâm kết hợp hệ thống Dual Laser 4K mang lại độ tương phản sâu thẳm và sắc nét đến từng hạt cát bay.",
+                "Mẹo nhỏ: Hãy dùng tính năng Xem Phòng Chiếu 3D 360° ở trang Chọn Ghế để chọn đúng điểm ngọt hàng F!"
+            ],
+            ctaUrl: "/Movies/Details/dune2"
+        },
+        {
+            id: "n3", cat: "event", tag: "SỰ KIỆN RẠP", date: "01/12/2026",
+            title: "Ra mắt Phòng Chiếu Ngân Hà 3D 360° & Quầy Soát Vé QR Fast-Track 3 Giây",
+            img: "/images/fpv/fpv-center.jpg",
+            summary: "Storyline Cinema chính thức nâng cấp toàn bộ 4 phòng chiếu với ghế nhung bo tròn cao cấp, hệ thống đèn LED ngân hà và công nghệ xem trước góc nhìn ghế 3D 360°.",
+            content: [
+                "Khán giả đặt vé online tại Storyline Cinema nay có thể trải nghiệm góc nhìn thứ nhất 3D 360° ngay từ ghế mình chọn trước khi thanh toán.",
+                "Song song đó, quầy soát vé QR Fast-Track giúp bạn quét mã điện tử trực tiếp trên điện thoại mà không cần xếp hàng in vé giấy."
+            ],
+            ctaUrl: "/Showtimes"
+        },
+        {
+            id: "n4", cat: "promo", tag: "ƯU ĐÃI HOT", date: "29/11/2026",
+            title: "Bùng nổ Thứ 4 Vui Vẻ & Ưu đãi U22 chỉ 65K + Mã Voucher giảm thêm đến 30K",
+            img: "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80",
+            summary: "Đồng giá 65.000đ cho học sinh sinh viên U22, tặng ngay 50 điểm khi đăng ký hội viên mới và áp mã COUPLE110 / U22GALAXY giảm trực tiếp khi thanh toán.",
+            content: [
+                "Từ Thứ 2 đến Thứ 5, học sinh – sinh viên U22 được hưởng mức giá đồng giá 65.000đ cho mọi suất chiếu 2D Laser.",
+                "Ngoài ra, nhập mã COUPLE110 hoặc U22GALAXY ngay tại Bước 3 Thanh Toán để nhận giảm giá trực tiếp lên tới 30.000đ cho đơn hàng vé + bắp nước."
+            ],
+            ctaUrl: "/Home/Pricing#uu-dai"
+        }
+    ];
+
+    let curNewsCat = "all";
+
+    function filterNews(cat, btn) {
+        curNewsCat = cat;
+        document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderNews();
+    }
+
+    function renderNews() {
+        const list = NEWS_ITEMS.filter(n => curNewsCat === "all" || n.cat === curNewsCat);
+        document.getElementById("newsGrid").innerHTML = list.map(n => `
+            <div class="col-md-6">
+                <div class="surface-box overflow-hidden h-100 d-flex flex-column" style="cursor:pointer;" onclick="openNews('${n.id}')">
+                    <div class="position-relative" style="height: 220px; overflow:hidden;">
+                        <img src="${n.img}" alt="${n.title}" class="w-100 h-100" style="object-fit: cover;" loading="lazy" />
+                        <span class="badge bg-galaxy position-absolute" style="top:12px; left:12px;">${n.tag}</span>
+                    </div>
+                    <div class="p-4 d-flex flex-column flex-grow-1">
+                        <div class="small text-muted-theme mb-1"><i class="bi bi-calendar3 me-1"></i>${n.date}</div>
+                        <h5 class="fw-bold text-primary-theme mb-2">${n.title}</h5>
+                        <p class="small text-secondary-theme mb-3 flex-grow-1">${n.summary}</p>
+                        <div class="small fw-bold text-brand">Đọc chi tiết <i class="bi bi-arrow-right"></i></div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    function openNews(id) {
+        const n = NEWS_ITEMS.find(x => x.id === id);
+        if (!n) return;
+        document.getElementById("nrImg").src = n.img;
+        document.getElementById("nrTag").innerText = n.tag;
+        document.getElementById("nrDate").innerText = n.date;
+        document.getElementById("nrTitle").innerText = n.title;
+        document.getElementById("nrBody").innerHTML = n.content.map(p => `<p class="mb-0">${p}</p>`).join("");
+        document.getElementById("nrCta").href = n.ctaUrl;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("newsReadModal")).show();
+    }
+
+    document.addEventListener("DOMContentLoaded", renderNews);
+</script>
+}

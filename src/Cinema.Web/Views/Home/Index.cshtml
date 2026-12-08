@@ -1,8 +1,810 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Trang Chủ";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<!-- ======================================================================== -->
+<!-- 1. CLEAN EDITORIAL HERO BANNER + 3D GLASS POSTER CAROUSEL (NO CLUTTER) -->
+<!-- ======================================================================== -->
+<section class="split-hero" id="stage3dSection">
+    <div class="hero-full-bg" id="stageBg"></div>
+    <div class="hero-stars" aria-hidden="true"></div>
+    <div class="hero-full-scrim"></div>
+
+    <div class="container-xl position-relative" style="z-index: 2;">
+        <div class="row align-items-center g-4 g-lg-5">
+            <!-- BÊN TRÁI: TỐI GIẢN, SẮC NÉT, TẬP TRUNG VÀO PHIM & HÀNH ĐỘNG CHÍNH -->
+            <div class="col-lg-6" id="heroLeftInfo">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <span class="badge bg-galaxy px-3 py-1 fw-bold"><i class="bi bi-stars me-1"></i>ĐANG CHIẾU HOT</span>
+                    <span class="small text-white-50 fw-semibold" id="stFormat">2D / 3D Atmos</span>
+                </div>
+
+                <h1 class="fw-extrabold text-white mb-3" style="font-size: clamp(2.1rem, 4vw, 3.35rem); line-height: 1.08;" id="stTitle">Kẻ Trộm Mặt Trăng 4</h1>
+
+                <div class="split-hero-meta mb-3 tabular-nums">
+                    <span>2026</span>
+                    <span class="split-hero-sep"></span>
+                    <span class="badge bg-galaxy" id="stAge">C13</span>
+                    <span class="split-hero-sep"></span>
+                    <span id="stDuration">95 phút</span>
+                    <span class="split-hero-sep"></span>
+                    <span class="text-warning" id="stRating"><i class="bi bi-star-fill me-1"></i>9.2</span>
+                </div>
+
+                <p class="text-white-50 mb-4" style="font-size: 0.96rem; max-width: 500px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;" id="stSynopsis"></p>
+
+                <!-- 1 HÀNG NÚT HÀNH ĐỘNG DUY NHẤT, GỌN & SANG -->
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="/Booking/SeatSelection?movieId=dm4" class="btn-brand px-4 py-2" id="stBookBtn">
+                        <i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Ngay
+                    </a>
+                    <button type="button" class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" onclick="openCurrentStageTrailer()">
+                        <i class="bi bi-play-circle-fill me-1"></i>Xem Trailer HD
+                    </button>
+                    <button type="button" class="btn btn-outline-light px-3 py-2 rounded-3" id="stFavBtn" onclick="toggleCurrentStageFav()" title="Lưu phim yêu thích">
+                        <i class="bi bi-heart"></i>
+                    </button>
+                    <a href="/Movies/Details/dm4" class="btn btn-link text-white text-decoration-none fw-semibold small ms-1" id="stDetailBtn">
+                        Chi tiết <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- BÊN PHẢI: KHUNG KÍNH MỜ CHỨA BĂNG CHUYỀN POSTER 3D -->
+            <div class="col-lg-6">
+                <div class="hero-glass-stage">
+                    <div class="d-flex justify-content-between align-items-center px-2 mb-1 small text-white-50">
+                        <span><i class="bi bi-hand-index-thumb me-1"></i>Kéo hoặc bấm poster để đổi phim</span>
+                        <span class="tabular-nums" id="stageCounter">1 / 6</span>
+                    </div>
+
+                    <div class="hero-glass-viewport" id="stage3dViewport">
+                        <button type="button" class="stage-nav-btn stage-nav-prev" onclick="stepStage(-1)" aria-label="Phim trước" style="width: 40px; height: 40px; left: 4px;">
+                            <i class="bi bi-chevron-left"></i>
+                        </button>
+
+                        <div class="hero-glass-ring" id="stage3dRing"></div>
+                        <div class="stage-3d-floor"></div>
+
+                        <button type="button" class="stage-nav-btn stage-nav-next" onclick="stepStage(1)" aria-label="Phim tiếp theo" style="width: 40px; height: 40px; right: 4px;">
+                            <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================== -->
+<!-- 2. GALAXY ANIMATED TICKER RIBBON -->
+<!-- ======================================================================== -->
+<div class="galaxy-ticker" aria-hidden="true">
+    <div class="galaxy-ticker-track">
+        <span class="ticker-chip"><i class="bi bi-film"></i>6 Phim Bom Tấn Đang Chiếu</span>
+        <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
+        <span class="ticker-chip"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
+        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Soát Vé 3 Giây</span>
+        <span class="ticker-chip"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
+        <span class="ticker-chip"><i class="bi bi-film"></i>6 Phim Bom Tấn Đang Chiếu</span>
+        <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
+        <span class="ticker-chip"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
+        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Soát Vé 3 Giây</span>
+        <span class="ticker-chip"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
+    </div>
 </div>
+
+<div class="container-xl">
+    <!-- ==================================================================== -->
+    <!-- 3. DANH MỤC PHIM (BOX OFFICE RANKING EDITORIAL + QUICK TRAILER) -->
+    <!-- ==================================================================== -->
+    <section class="cinema-section">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+            <div class="d-flex flex-wrap align-items-center gap-4">
+                <h2 class="galaxy-heading h4" data-i18n="sec_movies">DANH MỤC PHIM</h2>
+                <div class="nav-tabs-clean">
+                    <button type="button" class="tab-clean-btn active" id="homeTabNow" onclick="switchHomeCat('now')" data-i18n="tab_now">Đang Chiếu</button>
+                    <button type="button" class="tab-clean-btn" id="homeTabUp" onclick="switchHomeCat('upcoming')" data-i18n="tab_up">Sắp Chiếu</button>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex flex-wrap gap-1" id="homeFmtFilters">
+                    <button type="button" class="filter-pill active" onclick="setHomeFmt('all', this)" data-i18n="flt_all">Tất cả</button>
+                    <button type="button" class="filter-pill" onclick="setHomeFmt('2D', this)">2D</button>
+                    <button type="button" class="filter-pill" onclick="setHomeFmt('3D', this)">3D</button>
+                    <button type="button" class="filter-pill" onclick="setHomeFmt('IMAX', this)">IMAX</button>
+                </div>
+                <a href="/Movies" class="btn-outline-theme py-1 px-3 small">
+                    <span data-i18n="btn_more">Xem Thêm</span> <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+        <div class="row g-4" id="homeMoviesGrid"></div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- 4. BẢNG LỊCH CHIẾU TRỰC QUAN (LIVE SHOWTIME BOARD + CHỌN NGÀY) -->
+    <!-- ==================================================================== -->
+    <section class="cinema-section reveal-up">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+            <div class="d-flex align-items-center gap-2">
+                <span class="live-dot"></span>
+                <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_live">LỊCH CHIẾU NHANH TẠI RẠP</h2>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex flex-wrap gap-1" id="homeLiveDates"></div>
+                <a href="/Showtimes" class="small fw-bold text-brand text-decoration-none ms-1"><span data-i18n="link_full_schedule">Lịch đầy đủ</span> <i class="bi bi-chevron-right"></i></a>
+            </div>
+        </div>
+        <div class="d-flex flex-column gap-3" id="liveShowtimesBoard"></div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- 5. ƯU ĐÃI & MÃ VOUCHER BENTO (COPY MÃ ÁP DỤNG KHI THANH TOÁN) -->
+    <!-- ==================================================================== -->
+    <section class="cinema-section reveal-up">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_promo">ƯU ĐÃI &amp; MÃ VOUCHER ĐỘC QUYỀN</h2>
+            <a href="/Home/Pricing#uu-dai" class="small fw-bold text-brand text-decoration-none"><span data-i18n="link_pricing">Xem tất cả ưu đãi</span> <i class="bi bi-chevron-right"></i></a>
+        </div>
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="voucher-card h-100" style="min-height: 280px; background-image: url('https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80');">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="badge bg-white text-dark fw-bold">COMBO BEST SELLER</span>
+                        <span class="small text-white-50">Áp dụng đặt online</span>
+                    </div>
+                    <div class="my-3">
+                        <h3 class="fw-extrabold mb-2">Combo Couple Ngân Hà Chỉ 110K</h3>
+                        <p class="small text-white-50 mb-0" style="max-width: 420px;">1 Bắp lớn vị Phô mai/Caramel + 2 Nước 32oz. Nhận nhanh tại quầy Fast-Track không cần xếp hàng.</p>
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <button type="button" class="voucher-code-pill" onclick="copyVoucher('COUPLE110')">
+                            <i class="bi bi-copy"></i>MÃ: COUPLE110
+                        </button>
+                        <a href="/Showtimes" class="btn btn-light btn-sm fw-bold px-3 rounded-pill">Đặt Kèm Vé →</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6 d-flex flex-column gap-4">
+                <div class="voucher-card cool flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=700&auto=format&fit=crop&q=80');">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <span class="badge bg-galaxy mb-2">ƯU ĐÃI U22 / SINH VIÊN</span>
+                            <div class="fw-extrabold fs-5">Đồng Giá Học Sinh – Sinh Viên 65K</div>
+                            <div class="small text-white-50">Mọi suất chiếu 2D từ Thứ 2 đến Thứ 5 (xuất trình thẻ HSSV/CCCD).</div>
+                        </div>
+                        <button type="button" class="voucher-code-pill flex-shrink-0" onclick="copyVoucher('U22GALAXY')">
+                            <i class="bi bi-copy"></i>U22GALAXY
+                        </button>
+                    </div>
+                </div>
+                <div class="voucher-card warm flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=700&auto=format&fit=crop&q=80');">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <span class="badge bg-warning text-dark mb-2">STORYLINE MEMBER</span>
+                            <div class="fw-extrabold fs-5">Tặng Ngay 50 Điểm Thành Viên Mới</div>
+                            <div class="small text-white-50">Tích lũy đến 12% giá trị hóa đơn · Quy đổi vé 2D &amp; combo miễn phí.</div>
+                        </div>
+                        <a href="/Account/Register" class="voucher-code-pill text-decoration-none flex-shrink-0">
+                            <i class="bi bi-person-plus-fill"></i>ĐĂNG KÝ
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- 6. TRẢI NGHIỆM CÔNG NGHỆ RẠP (BẤM VÀO KHÁM PHÁ PHÒNG CHIẾU 3D 360°) -->
+    <!-- ==================================================================== -->
+    <section class="cinema-section reveal-up">
+        <div class="d-flex justify-content-between align-items-end mb-4">
+            <div>
+                <h2 class="galaxy-heading h5 mb-1" data-i18n="sec_tech">TRẢI NGHIỆM CÔNG NGHỆ RẠP STORYLINE</h2>
+                <div class="small text-secondary-theme">Bấm vào từng công nghệ để trải nghiệm trực tiếp không gian phòng chiếu 3D 360°.</div>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-lg-3 col-sm-6">
+                <div class="tech-visual-card" style="background-image: url('/images/fpv/fpv-front.jpg');" onclick="openTech3D('imax')">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="tech-num">01 / VISUAL</span>
+                        <i class="bi bi-display fs-5 text-info"></i>
+                    </div>
+                    <div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech1_title">Màn Hình IMAX 4K</div>
+                        <div class="small text-white-50" style="font-size: 0.78rem;">Máy chiếu Dual Laser 4K độ tương phản cao trên màn cong khổ lớn.</div>
+                        <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Khám phá 3D 360° →</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+                <div class="tech-visual-card" style="background-image: url('/images/fpv/fpv-center.jpg');" onclick="openTech3D('atmos')">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="tech-num">02 / AUDIO</span>
+                        <i class="bi bi-soundwave fs-5 text-info"></i>
+                    </div>
+                    <div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech2_title">Âm Thanh Dolby Atmos</div>
+                        <div class="small text-white-50" style="font-size: 0.78rem;">64 kênh âm thanh vòm 360° sống động chuẩn rạp quốc tế.</div>
+                        <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Khám phá 3D 360° →</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+                <div class="tech-visual-card" style="background-image: url('/images/fpv/fpv-back.jpg');" onclick="openTech3D('sweetbox')">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="tech-num">03 / COMFORT</span>
+                        <i class="bi bi-heart-fill fs-5" style="color: #f472b6;"></i>
+                    </div>
+                    <div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech3_title">Ghế Đôi Sweetbox</div>
+                        <div class="small text-white-50" style="font-size: 0.78rem;">Hàng ghế sofa đôi bọc nhung cao cấp riêng tư ở vị trí trên cao.</div>
+                        <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Khám phá 3D 360° →</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+                <div class="tech-visual-card" style="background-image: url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&auto=format&fit=crop&q=80');" onclick="openTech3D('qr')">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="tech-num">04 / FAST-TRACK</span>
+                        <i class="bi bi-qr-code-scan fs-5 text-info"></i>
+                    </div>
+                    <div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech4_title">Soát Vé QR 3 Giây</div>
+                        <div class="small text-white-50" style="font-size: 0.78rem;">Thanh toán VietQR tức thì — quét mã điện tử vào thẳng phòng chiếu.</div>
+                        <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Toàn cảnh rạp 3D →</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- MODAL KHÁM PHÁ CÔNG NGHỆ PHÒNG CHIẾU 3D 360° -->
+<div class="modal fade" id="tech3dModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0">
+                        <i class="bi bi-badge-3d-fill me-2 text-brand"></i><span id="tech3dTitle">Trải Nghiệm 3D 360°</span>
+                    </h5>
+                    <div class="small text-secondary-theme" id="tech3dSub">Giữ chuột kéo để xoay 360° khám phá phòng chiếu Storyline Cinema</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="hall-3d-viewport mb-3" style="height: 430px;">
+                    <div class="fpv-modal-hud-top">
+                        <span class="fpv-modal-hud-pill" id="tech3dBadge">01 / IMAX 4K Laser</span>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="fpv-modal-hud-pill" id="btnTech3dAudio" onclick="toggleTech3dAudio()" style="cursor:pointer;">
+                                <i class="bi bi-volume-mute-fill me-1 text-secondary"></i>Âm Thanh Atmos: Tắt
+                            </button>
+                            <button type="button" class="fpv-modal-hud-pill" id="btnTech3dLights" onclick="toggleTech3dLights()" style="cursor:pointer;">
+                                <i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng / Tối
+                            </button>
+                        </div>
+                    </div>
+                    <div class="hall-3d-canvas-host" id="tech3dCanvasHost"></div>
+                    <div class="hall-3d-bottom-bar">
+                        <div class="d-flex flex-wrap gap-1" style="pointer-events:auto;">
+                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('imax')">01 · IMAX 4K</button>
+                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('atmos')">02 · Dolby Atmos</button>
+                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('sweetbox')">03 · Sweetbox</button>
+                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('qr')">04 · Toàn Cảnh 360°</button>
+                        </div>
+                        <span class="fpv-modal-hud-pill small" style="font-weight:500;"><i class="bi bi-arrows-move me-1"></i>Kéo chuột xoay 360°</span>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="small text-secondary-theme" id="tech3dDesc"></div>
+                    <a href="/Showtimes" class="btn-brand btn-sm px-4">
+                        <i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Trải Nghiệm Ngay
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- INSTANT YOUTUBE TRAILER MODAL -->
+<div class="modal fade" id="homeTrailerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-0 rounded-4 overflow-hidden shadow-lg">
+            <div class="modal-header border-secondary py-2 px-3">
+                <h6 class="modal-title fw-bold" id="homeTrailerTitle">Trailer HD</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-0" style="aspect-ratio: 16/9; background: #000;">
+                <iframe id="homeTrailerFrame" class="w-100 h-100 border-0" src="" title="Movie Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="~/js/cinema-3d-hall.js" asp-append-version="true"></script>
+<script>
+    /* ==================== 1. 3D POSTER CAROUSEL HERO ==================== */
+    let stageMovies = [];
+    let stageIndex = 0;
+    let stageAutoTimer = null;
+
+    function buildStageCards() {
+        const ring = document.getElementById("stage3dRing");
+        ring.innerHTML = "";
+        stageMovies.forEach((m, i) => {
+            const card = document.createElement("div");
+            card.className = "stage-3d-card";
+            card.innerHTML = `
+                <img src="${m.poster}" alt="${m.title}" loading="eager" />
+                <span class="age-pill ${m.ageClass}">${m.age}</span>
+                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
+            `;
+            card.onclick = () => {
+                if (i === stageIndex) window.location.href = `/Movies/Details/${m.id}`;
+                else { stageIndex = i; updateStage(); resetStageAuto(); }
+            };
+            ring.appendChild(card);
+        });
+        updateStage();
+    }
+
+    function updateStage() {
+        const n = stageMovies.length;
+        if (!n) return;
+        const cards = document.querySelectorAll("#stage3dRing .stage-3d-card");
+        const isMobile = window.innerWidth < 768;
+        const spacingX = isMobile ? 115 : 138;
+
+        cards.forEach((card, i) => {
+            let offset = i - stageIndex;
+            if (offset > n / 2) offset -= n;
+            if (offset < -n / 2) offset += n;
+
+            const absOff = Math.abs(offset);
+            if (absOff > 2) {
+                card.style.opacity = "0";
+                card.style.pointerEvents = "none";
+                card.style.transform = `translate3d(${offset * spacingX}px, 0, -450px) scale(0.55)`;
+                card.classList.remove("is-center");
+                return;
+            }
+
+            const tx = offset * spacingX;
+            const tz = -absOff * 115;
+            const ry = offset * -24;
+            const sc = offset === 0 ? 1.03 : absOff === 1 ? 0.8 : 0.62;
+            const op = offset === 0 ? 1 : absOff === 1 ? 0.78 : 0.36;
+
+            card.style.opacity = String(op);
+            card.style.pointerEvents = "auto";
+            card.style.zIndex = String(10 - absOff);
+            card.style.transform = `translate3d(${tx}px, 0, ${tz}px) rotateY(${ry}deg) scale(${sc})`;
+            card.classList.toggle("is-center", offset === 0);
+        });
+
+        const m = stageMovies[stageIndex];
+        const todayKey = window.StorylineData.dates[0].key;
+        document.getElementById("stageBg").style.backgroundImage = `url('${m.backdrop}')`;
+        document.getElementById("stTitle").innerText = m.title;
+        document.getElementById("stAge").innerText = m.age;
+        document.getElementById("stDuration").innerText = `${m.duration} phút · ${m.genre}`;
+        document.getElementById("stFormat").innerText = m.format;
+        document.getElementById("stRating").innerHTML = `<i class="bi bi-star-fill me-1"></i>${m.rating}`;
+        document.getElementById("stSynopsis").innerText = m.synopsis;
+        document.getElementById("stageCounter").innerText = `${stageIndex + 1} / ${n}`;
+
+        const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
+        document.getElementById("stBookBtn").href = firstShow
+            ? `/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(todayKey)}`
+            : `/Movies/Details/${m.id}`;
+        document.getElementById("stDetailBtn").href = `/Movies/Details/${m.id}`;
+
+        const favBtn = document.getElementById("stFavBtn");
+        const isFav = window.StorylineAuth.getFavorites().includes(m.id);
+        favBtn.innerHTML = isFav ? '<i class="bi bi-heart-fill text-danger"></i>' : '<i class="bi bi-heart"></i>';
+    }
+
+    function stepStage(delta) {
+        if (!stageMovies.length) return;
+        stageIndex = (stageIndex + delta + stageMovies.length) % stageMovies.length;
+        updateStage();
+        resetStageAuto();
+    }
+
+    function resetStageAuto() {
+        clearInterval(stageAutoTimer);
+        stageAutoTimer = setInterval(() => {
+            if (!stageMovies.length) return;
+            stageIndex = (stageIndex + 1) % stageMovies.length;
+            updateStage();
+        }, 6500);
+    }
+
+    function toggleCurrentStageFav() {
+        const m = stageMovies[stageIndex];
+        if (!m) return;
+        window.StorylineAuth.toggleFavorite(m.id, m.title);
+        updateStage();
+    }
+
+    function openTrailerById(id) {
+        const m = window.StorylineData.getMovie(id);
+        if (!m) return;
+        document.getElementById("homeTrailerTitle").innerText = `Trailer HD · ${m.title}`;
+        document.getElementById("homeTrailerFrame").src = `https://www.youtube.com/embed/${m.trailerId}?autoplay=1&rel=0`;
+        const el = document.getElementById("homeTrailerModal");
+        el.addEventListener("hidden.bs.modal", () => { document.getElementById("homeTrailerFrame").src = ""; }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    function openCurrentStageTrailer() {
+        const m = stageMovies[stageIndex];
+        if (m) openTrailerById(m.id);
+    }
+
+    function copyVoucher(code) {
+        if (navigator.clipboard) navigator.clipboard.writeText(code);
+        window.StorylineToast.show(`Đã sao chép mã ưu đãi ${code}! Dùng tại bước Thanh Toán.`, "success");
+    }
+
+    /* ==================== 2. 3D 360° TECH SHOWCASE MODAL ==================== */
+    let techHall3d = null;
+    let pendingTechKey = "imax";
+    const TECH_SPOTS = {
+        imax: {
+            title: "01 · Màn Hình IMAX 4K Dual Laser",
+            badge: "Vị trí ghế A07 · Sát màn hình cong",
+            desc: "Cảm nhận độ choáng ngợp của màn hình cong khổ lớn chuẩn IMAX 4K Dual Laser từ hàng ghế đầu.",
+            seat: "A07"
+        },
+        atmos: {
+            title: "02 · Hệ Thống Âm Thanh Dolby Atmos 64 Kênh",
+            badge: "Vị trí ghế F07 · Điểm ngọt VIP trung tâm",
+            desc: "Tâm điểm âm thanh vòm 360° Dolby Atmos với hệ thống loa vách tiêu âm và trần rạp đồng bộ.",
+            seat: "F07"
+        },
+        sweetbox: {
+            title: "03 · Ghế Đôi Sweetbox Sofa Nhung Cao Cấp",
+            badge: "Vị trí ghế H04 · Hàng trên cao riêng tư",
+            desc: "Ghế đôi rộng rãi có khay nước riêng, tầm nhìn trên cao bao quát toàn bộ phòng chiếu ngân hà.",
+            seat: "H04"
+        },
+        qr: {
+            title: "04 · Toàn Cảnh Phòng Chiếu & Soát Vé QR 3 Giây",
+            badge: "Toàn cảnh 3D 360° · Đèn phòng chiếu sáng",
+            desc: "Giữ chuột kéo để xoay 360° khám phá toàn bộ 112 ghế, lối đi LED xanh và khu vực màn hình.",
+            seat: null
+        }
+    };
+
+    /* ==================== DOLBY ATMOS 360° SPATIAL AUDIO ENGINE (WEB AUDIO API) ==================== */
+    let atmosCtx = null;
+    let atmosMaster = null;
+    let atmosNodes = [];
+    let atmosOrbitTimer = null;
+    let atmosPlaying = false;
+
+    function updateAtmosBtn() {
+        const btn = document.getElementById("btnTech3dAudio");
+        if (!btn) return;
+        btn.innerHTML = atmosPlaying
+            ? '<span class="atmos-wave me-1"><span></span><span></span><span></span><span></span></span>Dolby Atmos 360°: BẬT'
+            : '<i class="bi bi-volume-up-fill me-1 text-info"></i>Bật Âm Thanh Atmos 360°';
+    }
+
+    function startAtmosAudio() {
+        if (atmosPlaying) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        atmosCtx = new AudioCtx();
+        const now = atmosCtx.currentTime;
+        atmosMaster = atmosCtx.createGain();
+        atmosMaster.gain.setValueAtTime(0.001, now);
+        atmosMaster.gain.exponentialRampToValueAtTime(0.24, now + 1.4);
+        atmosMaster.connect(atmosCtx.destination);
+
+        // 1. Warm Cinema Sub-Bass Foundation (55Hz + 110Hz Dolby Swell)
+        const bassFilter = atmosCtx.createBiquadFilter();
+        bassFilter.type = "lowpass";
+        bassFilter.frequency.setValueAtTime(160, now);
+        bassFilter.frequency.exponentialRampToValueAtTime(420, now + 3.0);
+        bassFilter.connect(atmosMaster);
+
+        [55, 82.41, 110].forEach((freq, idx) => {
+            const osc = atmosCtx.createOscillator();
+            osc.type = idx === 0 ? "sine" : "triangle";
+            osc.frequency.setValueAtTime(freq, now);
+            const g = atmosCtx.createGain();
+            g.gain.value = idx === 0 ? 0.42 : 0.16;
+            osc.connect(g);
+            g.connect(bassFilter);
+            osc.start(now);
+            atmosNodes.push(osc);
+        });
+
+        // 2. 360° Orbiting Spatial Surround Shimmer (HRTF Panner rotating around your seat!)
+        const panner = atmosCtx.createPanner();
+        panner.panningModel = "HRTF";
+        panner.distanceModel = "inverse";
+        panner.refDistance = 1;
+        panner.connect(atmosMaster);
+
+        const padFilter = atmosCtx.createBiquadFilter();
+        padFilter.type = "bandpass";
+        padFilter.frequency.setValueAtTime(520, now);
+        padFilter.Q.value = 1.6;
+        padFilter.connect(panner);
+
+        [220, 277.18, 329.63, 440].forEach(freq => {
+            const osc = atmosCtx.createOscillator();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(freq, now);
+            const g = atmosCtx.createGain();
+            g.gain.value = 0.055;
+            osc.connect(g);
+            g.connect(padFilter);
+            osc.start(now);
+            atmosNodes.push(osc);
+        });
+
+        // Orbit the surround sound smoothly 360° around the viewer's head
+        let angle = 0;
+        atmosOrbitTimer = setInterval(() => {
+            if (!atmosCtx || !atmosPlaying) return;
+            angle += 0.06;
+            const r = 3.2;
+            const x = Math.sin(angle) * r;
+            const z = Math.cos(angle) * r;
+            const y = Math.sin(angle * 0.5) * 0.8;
+            if (panner.positionX) {
+                panner.positionX.setValueAtTime(x, atmosCtx.currentTime);
+                panner.positionY.setValueAtTime(y, atmosCtx.currentTime);
+                panner.positionZ.setValueAtTime(z, atmosCtx.currentTime);
+            } else {
+                panner.setPosition(x, y, z);
+            }
+            // Subtle harmonic filter sweep as sound circles behind & in front
+            padFilter.frequency.setTargetAtTime(420 + Math.abs(Math.cos(angle)) * 460, atmosCtx.currentTime, 0.1);
+        }, 50);
+
+        atmosPlaying = true;
+        updateAtmosBtn();
+    }
+
+    function stopAtmosAudio() {
+        if (atmosOrbitTimer) { clearInterval(atmosOrbitTimer); atmosOrbitTimer = null; }
+        if (atmosCtx && atmosMaster) {
+            try {
+                const now = atmosCtx.currentTime;
+                atmosMaster.gain.cancelScheduledValues(now);
+                atmosMaster.gain.setValueAtTime(Math.max(0.001, atmosMaster.gain.value), now);
+                atmosMaster.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+                const oldCtx = atmosCtx;
+                const oldNodes = [...atmosNodes];
+                setTimeout(() => {
+                    oldNodes.forEach(n => { try { n.stop(); } catch {} });
+                    try { oldCtx.close(); } catch {}
+                }, 380);
+            } catch {}
+        }
+        atmosCtx = null;
+        atmosMaster = null;
+        atmosNodes = [];
+        atmosPlaying = false;
+        updateAtmosBtn();
+    }
+
+    function toggleTech3dAudio() {
+        if (atmosPlaying) stopAtmosAudio();
+        else startAtmosAudio();
+    }
+
+    function openTech3D(key) {
+        pendingTechKey = key || "imax";
+        const info = TECH_SPOTS[pendingTechKey] || TECH_SPOTS.imax;
+        document.getElementById("tech3dTitle").innerText = info.title;
+        document.getElementById("tech3dBadge").innerText = info.badge;
+        document.getElementById("tech3dDesc").innerText = info.desc;
+        // Auto-start Dolby Atmos 360° surround sound directly on user click for Audio card!
+        if (pendingTechKey === "atmos") {
+            startAtmosAudio();
+        } else {
+            updateAtmosBtn();
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("tech3dModal")).show();
+    }
+
+    function focusTechSpot(key) {
+        pendingTechKey = key;
+        const info = TECH_SPOTS[key] || TECH_SPOTS.imax;
+        document.getElementById("tech3dTitle").innerText = info.title;
+        document.getElementById("tech3dBadge").innerText = info.badge;
+        document.getElementById("tech3dDesc").innerText = info.desc;
+        if (key === "atmos" && !atmosPlaying) startAtmosAudio();
+        if (!techHall3d) return;
+        if (info.seat) {
+            techHall3d.syncPickedSeats([info.seat], info.seat);
+            techHall3d.flyToSeat(info.seat, true);
+        } else {
+            techHall3d.syncPickedSeats([], null);
+            techHall3d.flyToOverview();
+        }
+    }
+
+    function toggleTech3dLights() {
+        if (!techHall3d) return;
+        const nextDim = !techHall3d.isLightsDimmed();
+        techHall3d.setLights(nextDim);
+        document.getElementById("btnTech3dLights").innerHTML = nextDim
+            ? '<i class="bi bi-moon-stars-fill me-1 text-info"></i>Đèn Rạp: Tối (Bật đèn)'
+            : '<i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng (Tắt đèn)';
+    }
+
+    /* ==================== 3. BOX OFFICE MOVIES GRID ==================== */
+    let homeCat = "now", homeFmt = "all", homeLiveDate = window.StorylineData.dates[0].key;
+
+    function switchHomeCat(cat) {
+        homeCat = cat;
+        document.getElementById("homeTabNow").classList.toggle("active", cat === "now");
+        document.getElementById("homeTabUp").classList.toggle("active", cat === "upcoming");
+        renderHomeMovies();
+    }
+
+    function setHomeFmt(fmt, btn) {
+        homeFmt = fmt;
+        document.querySelectorAll("#homeFmtFilters .filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderHomeMovies();
+    }
+
+    function renderHomeMovies() {
+        const list = window.StorylineData.movies
+            .filter(m => m.category === homeCat && (homeFmt === "all" || m.tags.includes(homeFmt)))
+            .slice(0, 4);
+
+        const todayKey = window.StorylineData.dates[0].key;
+        const grid = document.getElementById("homeMoviesGrid");
+        if (!list.length) {
+            grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không có phim phù hợp định dạng ${homeFmt}.</div>`;
+            return;
+        }
+
+        grid.innerHTML = list.map((m, idx) => {
+            const bookUrl = m.showtimes.length
+                ? `/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(m.showtimes[0].time)}&room=${encodeURIComponent(m.showtimes[0].room)}&date=${encodeURIComponent(todayKey)}`
+                : `/Movies/Details/${m.id}`;
+
+            return `
+                <div class="col-xl-3 col-lg-3 col-sm-6 reveal-up" style="transition-delay: ${idx * 70}ms;">
+                    <div class="movie-tile">
+                        <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
+                            <img src="${m.poster}" alt="${m.title}" loading="lazy" />
+                            ${homeCat === 'now' ? `<span class="rank-num-bg">0${idx + 1}</span>` : ''}
+                            <span class="age-pill ${m.ageClass}" style="top:10px;left:10px;bottom:auto;">${m.age}</span>
+                            <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
+                            <div class="poster-actions-overlay">
+                                <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
+                                    <i class="bi bi-ticket-perforated-fill"></i>${homeCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                </a>
+                                <button type="button" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation(); openTrailerById('${m.id}')">
+                                    <i class="bi bi-play-fill"></i>Trailer HD
+                                </button>
+                            </div>
+                        </div>
+                        <a href="/Movies/Details/${m.id}" class="movie-card-title">${m.title}</a>
+                        <div class="d-flex justify-content-between align-items-center small text-muted-theme">
+                            <span class="text-truncate">${m.genre} · ${m.duration}p</span>
+                            <span class="badge bg-galaxy-soft text-brand ms-1">${m.tags[0]}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        window.StorylineMotion.initReveal();
+        window.StorylineMotion.initPosterTilt();
+    }
+
+    /* ==================== 4. LIVE INTERACTIVE SHOWTIME BOARD ==================== */
+    function renderHomeLiveDates() {
+        document.getElementById("homeLiveDates").innerHTML = window.StorylineData.dates.slice(0, 4).map(d => `
+            <button type="button" class="filter-pill py-1 px-3 ${d.key === homeLiveDate ? 'active' : ''}" onclick="homeLiveDate='${d.key}'; renderHomeLiveDates(); renderLiveShowtimesBoard();">
+                ${d.dow} (${d.key})
+            </button>
+        `).join("");
+    }
+
+    function renderLiveShowtimesBoard() {
+        const list = window.StorylineData.movies.filter(m => m.category === "now").slice(0, 4);
+        document.getElementById("liveShowtimesBoard").innerHTML = list.map(m => `
+            <div class="surface-box p-3">
+                <div class="row g-3 align-items-center">
+                    <div class="col-auto">
+                        <a href="/Movies/Details/${m.id}">
+                            <img src="${m.poster}" alt="${m.title}" class="rounded-3" style="width: 64px; height: 92px; object-fit: cover;" loading="lazy" />
+                        </a>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="age-pill position-static ${m.ageClass}" style="font-size:0.68rem;">${m.age}</span>
+                            <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none">${m.title}</a>
+                        </div>
+                        <div class="small text-muted-theme">${m.genre} · ${m.duration} phút · <strong class="text-brand">${m.format}</strong></div>
+                    </div>
+                    <div class="col-md">
+                        <div class="d-flex flex-wrap gap-2">
+                            ${m.showtimes.map(s => {
+                                const statusColor = s.seatsLeft <= 35 ? "text-danger" : s.seatsLeft <= 65 ? "text-warning" : "text-success";
+                                const statusText = s.seatsLeft <= 35 ? "Sắp đầy" : `Còn ${s.seatsLeft} ghế`;
+                                return `
+                                    <a href="/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(homeLiveDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="fw-extrabold tabular-nums">${s.time}</span>
+                                            <span style="font-size:0.68rem; opacity:0.75;">${s.format}</span>
+                                        </div>
+                                        <span class="${statusColor}" style="font-size:0.68rem; font-weight:700;">${s.room} · ${statusText}</span>
+                                    </a>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        stageMovies = window.StorylineData.movies.filter(m => m.category === "now");
+        buildStageCards();
+        resetStageAuto();
+
+        // Pointer swipe on 3D poster ring
+        const vp = document.getElementById("stage3dViewport");
+        let dragX = null;
+        vp.addEventListener("pointerdown", e => { dragX = e.clientX; });
+        vp.addEventListener("pointerup", e => {
+            if (dragX === null) return;
+            const dx = e.clientX - dragX;
+            if (Math.abs(dx) > 40) stepStage(dx < 0 ? 1 : -1);
+            dragX = null;
+        });
+
+        // Initialize 3D 360° Tech Experience Modal when opened
+        const techModalEl = document.getElementById("tech3dModal");
+        if (techModalEl) {
+            techModalEl.addEventListener("shown.bs.modal", function () {
+                if (!techHall3d && typeof THREE !== "undefined" && window.Storyline3DHall) {
+                    const demoMovie = stageMovies[stageIndex] || window.StorylineData.movies[0];
+                    techHall3d = new window.Storyline3DHall(document.getElementById("tech3dCanvasHost"), {
+                        movie: demoMovie,
+                        soldSeats: ["A01", "A02", "D05", "D06"],
+                        heldSeats: ["F09", "F10"],
+                        accessibleSeats: ["A13", "A14"],
+                        pickedSeats: []
+                    });
+                }
+                if (techHall3d) {
+                    techHall3d.resize();
+                    techHall3d.flyToOverview();
+                    setTimeout(() => focusTechSpot(pendingTechKey), 140);
+                }
+            });
+            techModalEl.addEventListener("hidden.bs.modal", function () {
+                stopAtmosAudio();
+            });
+        }
+
+        renderHomeMovies();
+        renderHomeLiveDates();
+        renderLiveShowtimesBoard();
+    });
+</script>
+}
