@@ -1,5 +1,7 @@
 using Cinema.BLL.Services;
+using Cinema.Web.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 
 namespace Cinema.Web.Controllers;
@@ -10,6 +12,7 @@ public sealed class CustomerAssistantApiController(
     CustomerAiAssistantService assistant,
     IConfiguration configuration) : ControllerBase
 {
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
     [HttpPost("chat")]
     public async Task<ActionResult<CustomerChatResponseDto>> Chat(
         [FromBody] CustomerChatRequest req,
