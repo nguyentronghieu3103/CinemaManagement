@@ -169,8 +169,10 @@ public sealed class CustomerAiAssistantService(
     {
         try
         {
-            string model = configuration["Gemini:Model"] ?? "gemini-2.0-flash";
-            string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+            string primaryModel = configuration["Gemini:Model"] ?? "gemini-flash-latest";
+            string[] models = new[] { primaryModel, "gemini-flash-latest", "gemini-flash-lite-latest" }
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
             string context = "Bạn là Trợ Lý ảo thân thiện của rạp Storyline Cinema (123 Điện Biên Phủ, Bình Thạnh, TP.HCM, hotline 1900 8888, mở cửa 08:00-24:00). " +
                              "Trả lời ngắn gọn bằng tiếng Việt (tối đa 4 câu), dựa trên dữ liệu thật sau:\n" +
@@ -189,18 +191,23 @@ public sealed class CustomerAiAssistantService(
 
             var client = httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(10);
-            using var res = await client.PostAsJsonAsync(url, payload, ct);
-            if (!res.IsSuccessStatusCode) return null;
 
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-            if (doc.RootElement.TryGetProperty("candidates", out var cands) && cands.GetArrayLength() > 0)
+            foreach (var model in models)
             {
-                var text = cands[0]
-                    .GetProperty("content")
-                    .GetProperty("parts")[0]
-                    .GetProperty("text")
-                    .GetString();
-                return text?.Trim();
+                string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+                using var res = await client.PostAsJsonAsync(url, payload, ct);
+                if (!res.IsSuccessStatusCode) continue;
+
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+                if (doc.RootElement.TryGetProperty("candidates", out var cands) && cands.GetArrayLength() > 0)
+                {
+                    var text = cands[0]
+                        .GetProperty("content")
+                        .GetProperty("parts")[0]
+                        .GetProperty("text")
+                        .GetString();
+                    if (!string.IsNullOrWhiteSpace(text)) return text.Trim();
+                }
             }
         }
         catch
