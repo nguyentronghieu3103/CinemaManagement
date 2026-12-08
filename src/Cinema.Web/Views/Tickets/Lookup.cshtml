@@ -82,59 +82,86 @@
         window.StorylineToast.show(`Đã sao chép mã vé ${code}`, "success");
     }
 
-    function runLookup() {
+    let lookupDbCombos = [];
+
+    async function runLookup() {
+        const esc = window.StorylineValidator.escapeHtml;
         const q = document.getElementById("lookupInput").value.trim();
         const box = document.getElementById("lookupResult");
         if (!q) { box.innerHTML = `<div class="surface-box p-4 text-center text-brand small">Vui lòng nhập mã vé hoặc số điện thoại.</div>`; return; }
 
-        const tk = window.StorylineAuth.findTicket(q);
-        currentFoundTicket = tk;
+        box.innerHTML = `<div class="surface-box p-4 text-center text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tra cứu vé trên hệ thống...</div>`;
+
+        let tk = null;
+        let isRealDb = false;
+        try {
+            const res = await fetch(`/api/customer/tickets/lookup?q=${encodeURIComponent(q)}`);
+            if (res.ok) {
+                tk = await res.json();
+                isRealDb = true;
+            }
+        } catch {}
+
+        // Graceful fallback for hardcoded demo sample codes (e.g. VE882194)
         if (!tk) {
-            const safeQ = window.StorylineValidator.escapeHtml(q);
-            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${safeQ}</strong>. Hãy kiểm tra lại mã vé hoặc số điện thoại.</div>`;
+            tk = window.StorylineAuth.findTicket(q);
+        }
+
+        currentFoundTicket = tk ? { ...tk, isRealDb } : null;
+        if (!tk) {
+            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${esc(q)}</strong>. Hãy kiểm tra lại mã vé (VD: VE-...) hoặc số điện thoại.</div>`;
             return;
         }
 
-        const isCheckedIn = tk.status === "Đã vào rạp";
-        const isRefundPending = tk.status === "Chờ duyệt hoàn vé";
-        const badgeCls = isCheckedIn ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : "bg-success";
+        renderFoundTicket(currentFoundTicket);
+    }
+
+    function renderFoundTicket(tk) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const box = document.getElementById("lookupResult");
+        const isCheckedIn = tk.status.includes("vào rạp");
+        const isRefundPending = tk.status.includes("Chờ duyệt");
+        const isRefunded = tk.status.includes("Đã hoàn");
+        const badgeCls = isCheckedIn ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : isRefunded ? "bg-danger" : "bg-success";
+        const canAdd = tk.isRealDb ? tk.canAddCombo : (!isCheckedIn && !isRefundPending && !isRefunded);
+        const canRefund = tk.isRealDb ? tk.canRequestRefund : (!isCheckedIn && !isRefundPending && !isRefunded);
 
         box.innerHTML = `
             <div class="surface-box p-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
                     <div>
-                        <div class="small text-muted-theme">MÃ VÉ ĐIỆN TỬ</div>
+                        <div class="small text-muted-theme">MÃ VÉ ĐIỆN TỬ ${tk.orderCode ? `· ĐƠN ${esc(tk.orderCode)}` : ''}</div>
                         <div class="d-flex align-items-center gap-2">
-                            <span class="fw-bold fs-5 text-primary-theme tabular-nums">${tk.code}</span>
-                            <button type="button" class="btn-outline-theme py-0 px-2" style="font-size:0.72rem;" onclick="copyTicketCode('${tk.code}')" title="Sao chép mã vé">
+                            <span class="fw-bold fs-5 text-primary-theme tabular-nums">${esc(tk.code)}</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" style="font-size:0.72rem;" onclick="copyTicketCode('${esc(tk.code)}')" title="Sao chép mã vé">
                                 <i class="bi bi-copy me-1"></i>Copy
                             </button>
                         </div>
                     </div>
-                    <span class="badge ${badgeCls} px-3 py-2">${tk.status}</span>
+                    <span class="badge ${badgeCls} px-3 py-2">${esc(tk.status)}</span>
                 </div>
 
                 <div class="row g-3 align-items-center">
                     <div class="col-md-7">
-                        <h5 class="fw-bold text-primary-theme mb-1">${tk.movie}</h5>
-                        <div class="small text-secondary-theme mb-3">${tk.format} · Phân loại ${tk.age}</div>
+                        <h5 class="fw-bold text-primary-theme mb-1">${esc(tk.movie)}</h5>
+                        <div class="small text-secondary-theme mb-3">${esc(tk.format)} · Phân loại ${esc(tk.age)}</div>
                         <div class="small d-flex flex-column gap-1 tabular-nums">
-                            <div><span class="text-muted-theme">Suất chiếu:</span> <strong class="text-primary-theme">${tk.time} · ${tk.date}</strong></div>
-                            <div><span class="text-muted-theme">Phòng chiếu:</span> <strong class="text-primary-theme">${tk.room}</strong></div>
-                            <div><span class="text-muted-theme">Ghế ngồi:</span> <strong class="text-brand">${tk.seats.join(", ")}</strong></div>
-                            ${tk.combos && tk.combos.length ? `<div><span class="text-muted-theme">Bắp nước đi kèm:</span> <strong class="text-primary-theme">${tk.combos.map(c => `${c.name} ×${c.qty}`).join(", ")}</strong></div>` : ''}
-                            <div><span class="text-muted-theme">Tổng thanh toán:</span> <strong class="text-primary-theme">${tk.total.toLocaleString("vi-VN")}đ</strong></div>
+                            <div><span class="text-muted-theme">Suất chiếu:</span> <strong class="text-primary-theme">${esc(tk.time)} · ${esc(tk.date)}</strong></div>
+                            <div><span class="text-muted-theme">Phòng chiếu:</span> <strong class="text-primary-theme">${esc(tk.room)}</strong></div>
+                            <div><span class="text-muted-theme">Ghế ngồi:</span> <strong class="text-brand">${esc(tk.seats.join(", "))}</strong></div>
+                            ${tk.combos && tk.combos.length ? `<div><span class="text-muted-theme">Bắp nước đi kèm:</span> <strong class="text-primary-theme">${tk.combos.map(c => `${esc(c.name)} ×${c.qty}`).join(", ")}</strong></div>` : ''}
+                            <div><span class="text-muted-theme">Tổng thanh toán:</span> <strong class="text-primary-theme">${(tk.total || 0).toLocaleString("vi-VN")}đ</strong></div>
                         </div>
 
                         <div class="d-flex flex-wrap gap-2 mt-3">
                             <button type="button" class="btn-brand btn-sm" onclick="downloadCurrentLookupTicket()">
                                 <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
                             </button>
-                            ${!isCheckedIn && !isRefundPending ? `<button type="button" class="btn-outline-theme btn-sm" onclick="openAddComboModal()"><i class="bi bi-cup-straw me-1 text-brand"></i>Mua Thêm Bắp Nước</button>` : ''}
+                            ${canAdd ? `<button type="button" class="btn-outline-theme btn-sm" onclick="openAddComboModal()"><i class="bi bi-cup-straw me-1 text-brand"></i>Mua Thêm Bắp Nước</button>` : ''}
                             <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()">
                                 <i class="bi bi-printer me-1"></i>In Vé
                             </button>
-                            ${!isCheckedIn && !isRefundPending ? `<button type="button" class="btn-outline-theme btn-sm" onclick="requestDemoRefund('${tk.code}', ${tk.total})"><i class="bi bi-arrow-counterclockwise me-1"></i>Yêu Cầu Hoàn Vé</button>` : ''}
+                            ${canRefund ? `<button type="button" class="btn-outline-theme btn-sm" onclick="requestTicketRefund()"><i class="bi bi-arrow-counterclockwise me-1"></i>Yêu Cầu Hoàn Vé</button>` : ''}
                         </div>
                     </div>
                     <div class="col-md-5 text-center">
@@ -150,60 +177,128 @@
                         </div>
                     </div>
                 </div>
-                ${isRefundPending ? `<div class="small mt-3 text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Yêu cầu hoàn vé đã được ghi nhận (phí xử lý 10.000đ · dự kiến hoàn ${Math.max(0, tk.total - 10000).toLocaleString("vi-VN")}đ).</div>` : ''}
+                ${isRefundPending ? `<div class="small mt-3 text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Yêu cầu hoàn vé ${tk.refundRequestCode ? `(${esc(tk.refundRequestCode)}) ` : ''}đã được ghi nhận (phí xử lý ${(tk.refundFee ?? 10000).toLocaleString("vi-VN")}đ · dự kiến hoàn ${(tk.refundNetAmount ?? Math.max(0, tk.total - 10000)).toLocaleString("vi-VN")}đ).</div>` : ''}
             </div>
         `;
     }
 
-    function requestDemoRefund(code, total) {
-        window.StorylineAuth.updateTicketStatus(code, "Chờ duyệt hoàn vé");
-        const net = Math.max(0, total - 10000);
-        window.StorylineToast.show(`Đã gửi yêu cầu hoàn vé ${code} (dự kiến hoàn ${net.toLocaleString("vi-VN")}đ).`, "info");
+    async function requestTicketRefund() {
+        if (!currentFoundTicket) return;
+        if (currentFoundTicket.isRealDb && currentFoundTicket.orderId) {
+            try {
+                const res = await fetch("/api/customer/tickets/refund", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ orderId: currentFoundTicket.orderId, reason: "Khách hàng yêu cầu hoàn vé trực tuyến" })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    window.StorylineToast.show(data.message || "Không thể gửi yêu cầu hoàn vé.", "error");
+                    return;
+                }
+                currentFoundTicket = { ...data, isRealDb: true };
+                renderFoundTicket(currentFoundTicket);
+                window.StorylineToast.show(`Đã tạo yêu cầu hoàn vé ${data.refundRequestCode} trên hệ thống!`, "success");
+            } catch {
+                window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+            }
+            return;
+        }
+        window.StorylineAuth.updateTicketStatus(currentFoundTicket.code, "Chờ duyệt hoàn vé");
+        const net = Math.max(0, currentFoundTicket.total - 10000);
+        window.StorylineToast.show(`Đã gửi yêu cầu hoàn vé ${currentFoundTicket.code} (dự kiến hoàn ${net.toLocaleString("vi-VN")}đ).`, "info");
         runLookup();
     }
 
     const addComboQty = {};
 
-    function openAddComboModal() {
+    async function openAddComboModal() {
         if (!currentFoundTicket) return;
+        const esc = window.StorylineValidator.escapeHtml;
         document.getElementById("addComboTicketCode").innerText = currentFoundTicket.code;
-        window.StorylineData.combos.forEach(c => addComboQty[c.id] = 0);
-        document.getElementById("addComboGrid").innerHTML = window.StorylineData.combos.map(c => `
+
+        let list = window.StorylineData.combos;
+        if (currentFoundTicket.isRealDb) {
+            try {
+                if (!lookupDbCombos.length) {
+                    const r = await fetch("/api/customer/tickets/combos");
+                    if (r.ok) lookupDbCombos = await r.json();
+                }
+                if (lookupDbCombos.length) list = lookupDbCombos;
+            } catch {}
+        }
+
+        list.forEach(c => addComboQty[String(c.productId ?? c.id)] = 0);
+        document.getElementById("addComboGrid").innerHTML = list.map(c => {
+            const key = String(c.productId ?? c.id);
+            return `
             <div class="col-md-4 col-sm-6">
                 <div class="combo-photo-card">
-                    <img src="${c.img}" alt="${c.name}" class="combo-photo-img" loading="lazy" />
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="combo-photo-img" loading="lazy" />
                     <div class="p-3 d-flex flex-column flex-grow-1">
-                        <div class="fw-bold text-primary-theme small mb-1">${c.name}</div>
-                        <div class="text-secondary-theme mb-2" style="font-size: 0.74rem;">${c.desc}</div>
+                        <div class="fw-bold text-primary-theme small mb-1">${esc(c.name)}</div>
+                        <div class="text-secondary-theme mb-2" style="font-size: 0.74rem;">${esc(c.desc)}</div>
                         <div class="fw-bold text-brand small tabular-nums mb-2">${c.price.toLocaleString("vi-VN")}đ</div>
                         <div class="d-flex align-items-center gap-2 mt-auto">
-                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${c.id}', -1)">−</button>
-                            <span class="fw-bold px-2 tabular-nums small" id="addQty_${c.id}">0</span>
-                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${c.id}', 1)">+</button>
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${key}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums small" id="addQty_${key}">0</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${key}', 1)">+</button>
                         </div>
                     </div>
                 </div>
-            </div>
-        `).join("");
+            </div>`;
+        }).join("");
         updateAddComboTotal();
         bootstrap.Modal.getOrCreateInstance(document.getElementById("addComboModal")).show();
     }
 
     function adjAddCombo(id, delta) {
-        addComboQty[id] = Math.max(0, (addComboQty[id] || 0) + delta);
-        document.getElementById(`addQty_${id}`).innerText = addComboQty[id];
+        const key = String(id);
+        addComboQty[key] = Math.max(0, Math.min(10, (addComboQty[key] || 0) + delta));
+        const el = document.getElementById(`addQty_${key}`);
+        if (el) el.innerText = addComboQty[key];
         updateAddComboTotal();
     }
 
     function updateAddComboTotal() {
+        const list = (currentFoundTicket?.isRealDb && lookupDbCombos.length) ? lookupDbCombos : window.StorylineData.combos;
         let sum = 0;
-        window.StorylineData.combos.forEach(c => sum += (addComboQty[c.id] || 0) * c.price);
+        list.forEach(c => sum += (addComboQty[String(c.productId ?? c.id)] || 0) * c.price);
         document.getElementById("addComboTotal").innerText = sum.toLocaleString("vi-VN") + "đ";
         return sum;
     }
 
-    function confirmAddCombos() {
+    async function confirmAddCombos() {
         if (!currentFoundTicket) return;
+        if (currentFoundTicket.isRealDb && currentFoundTicket.orderId) {
+            const payload = lookupDbCombos
+                .map(c => ({ productId: c.productId, quantity: addComboQty[String(c.productId)] || 0 }))
+                .filter(x => x.quantity > 0);
+            if (!payload.length) {
+                window.StorylineToast.show("Vui lòng chọn ít nhất 1 combo bắp nước.", "error");
+                return;
+            }
+            try {
+                const res = await fetch("/api/customer/tickets/add-combos", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ orderId: currentFoundTicket.orderId, combos: payload })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    window.StorylineToast.show(data.message || "Không thể mua thêm combo.", "error");
+                    return;
+                }
+                currentFoundTicket = { ...data, isRealDb: true };
+                bootstrap.Modal.getOrCreateInstance(document.getElementById("addComboModal")).hide();
+                renderFoundTicket(currentFoundTicket);
+                window.StorylineToast.show(`Đã gắn thêm bắp nước vào đơn ${data.orderCode} trên SQL Server!`, "success");
+            } catch {
+                window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+            }
+            return;
+        }
+
         const added = [];
         let extra = 0;
         window.StorylineData.combos.forEach(c => {
