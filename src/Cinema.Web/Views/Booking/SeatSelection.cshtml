@@ -967,6 +967,7 @@
                 const seats = rg.seats;
                 const mid = Math.floor(seats.length / 2);
                 const segments = seats.length >= 6 ? [seats.slice(0, mid), seats.slice(mid)] : [seats];
+                const rowCenterCol = (seats.length + 1) / 2;
                 for (const seg of segments) {
                     for (let i = 0; i <= seg.length - count; i++) {
                         const slice = seg.slice(i, i + count);
@@ -974,9 +975,8 @@
                         const leftGap = i;
                         const rightGap = seg.length - (i + count);
                         if (leftGap === 1 || rightGap === 1) continue;
-                        const centerPos = (seg.length - 1) / 2;
-                        const blockCenter = i + (count - 1) / 2;
-                        const score = rIdx * 10 + Math.abs(blockCenter - centerPos);
+                        const avgCol = slice.reduce((acc, s) => acc + (s.column || 0), 0) / slice.length;
+                        const score = rIdx * 10 + Math.abs(avgCol - rowCenterCol);
                         if (score < bestScore) {
                             bestScore = score;
                             bestBlock = slice.map(s => s.code);

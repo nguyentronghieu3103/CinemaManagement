@@ -46,8 +46,8 @@
                             <div class="fw-extrabold fs-5 mb-3" id="pfCardTier">GOLD MEMBER</div>
                             <div class="fw-semibold" id="pfCardName">Nguyễn Văn An</div>
                             <div class="d-flex justify-content-between small text-white-50 mt-1 tabular-nums">
-                                <span>SL-882194</span>
-                                <span class="text-warning fw-bold" id="pfCardPoints">250 điểm</span>
+                                <span id="pfCardCode">SL-000000</span>
+                                <span class="text-warning fw-bold" id="pfCardPoints">0 điểm</span>
                             </div>
                         </div>
                     </div>
@@ -180,6 +180,8 @@
         document.getElementById("pfTier").innerText = `${u.tier} Member · ${u.memberCode}`;
         document.getElementById("pfCardTier").innerText = `${u.tier.toUpperCase()} MEMBER`;
         document.getElementById("pfCardName").innerText = u.name;
+        const cardCodeEl = document.getElementById("pfCardCode");
+        if (cardCodeEl) cardCodeEl.innerText = u.memberCode;
         document.getElementById("pfCardPoints").innerText = `${u.points} điểm`;
         document.getElementById("pfRewardPts").innerText = `${u.points} điểm`;
         const targetPts = u.tier === "Diamond" ? 1000 : u.tier === "Gold" ? 500 : 300;
@@ -201,7 +203,7 @@
                 <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="badge ${t.status.includes('vào rạp') ? 'bg-secondary' : t.status.includes('hủy') ? 'bg-danger' : 'bg-success'}">${esc(t.status)}</span>
+                            <span class="badge ${t.status.includes('vào rạp') ? 'bg-secondary' : t.status.includes('Chờ duyệt') ? 'bg-warning text-dark' : t.status.includes('hủy') ? 'bg-danger' : 'bg-success'}">${esc(t.status)}</span>
                             <strong class="text-primary-theme">${esc(t.movie)}</strong>
                         </div>
                         <div class="small text-secondary-theme tabular-nums">${esc(t.room)} · ${esc(t.time)} (${esc(t.date)}) · Ghế: <strong class="text-brand">${esc(t.seats.join(", "))}</strong> · Mã: ${esc(t.code)}</div>

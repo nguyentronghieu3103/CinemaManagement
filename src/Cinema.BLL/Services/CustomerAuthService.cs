@@ -415,7 +415,9 @@ public sealed class CustomerAuthService(
                 {
                     op.Product.ProductName,
                     op.Quantity
-                }).ToList()
+                }).ToList(),
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
+                HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded")
             })
             .ToListAsync(ct);
 
@@ -424,11 +426,13 @@ public sealed class CustomerAuthService(
             .Select(o =>
             {
                 var local = ToLocal(o.StartsAtUtc);
-                string status = o.Tickets.All(t => t.CancelledAtUtc != null)
+                string status = (o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null))
                     ? "Đã hủy / hoàn vé"
-                    : o.Tickets.Any(t => t.CheckedInAtUtc != null)
-                        ? "Đã vào rạp"
-                        : "Hợp lệ · Chưa check-in";
+                    : o.HasPendingRefund
+                        ? "Chờ duyệt hoàn vé"
+                        : o.Tickets.Any(t => t.CheckedInAtUtc != null)
+                            ? "Đã vào rạp"
+                            : "Hợp lệ · Chưa check-in";
 
                 return new CustomerOrderTicketDto(
                     o.Tickets[0].TicketCode ?? o.OrderCode,
