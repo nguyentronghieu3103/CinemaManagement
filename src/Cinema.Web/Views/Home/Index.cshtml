@@ -429,6 +429,12 @@
     function toggleCurrentStageFav() {
         const m = stageMovies[stageIndex];
         if (!m) return;
+        const u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để lưu phim yêu thích!", "info");
+            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            return;
+        }
         window.StorylineAuth.toggleFavorite(String(m.id), m.title);
         updateStage();
     }

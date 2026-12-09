@@ -7,13 +7,13 @@
     var date = ViewBag.Date as string ?? "";
 }
 
-<div class="container-xl py-4">
+<div class="container-xl py-4 pb-5 mb-4">
     <!-- Stepper + Countdown -->
-    <div class="surface-box p-3 mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-        <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="surface-box p-3 mb-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2">
             <span class="step-chip active" id="st1" data-i18n="bk_step1">1. Chọn Ghế</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
-            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước (6 Combo)</span>
+            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
             <span class="step-chip" id="st3" data-i18n="bk_step3">3. Thanh Toán</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
@@ -68,7 +68,7 @@
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-std" style="width:18px;height:18px;cursor:default;"></span><span id="legStd">Thường 85k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-vip" style="width:18px;height:18px;cursor:default;"></span><span id="legVip">VIP 105k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-pair" style="width:28px;height:18px;cursor:default;"></span><span id="legPair">Sweetbox 220k</span></span>
-                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1" id="legAccWrap"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-picked" style="width:18px;height:18px;cursor:default;"></span>Đang chọn</span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-held" style="width:18px;height:18px;cursor:default;"></span>Đang giữ</span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-taken" style="width:18px;height:18px;cursor:default;">×</span>Đã bán</span>
@@ -159,13 +159,8 @@
                     <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
                     <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
                     <div class="text-center p-3 bg-white rounded-3 mb-3">
-                        <svg width="140" height="140" viewBox="0 0 130 130">
-                            <rect width="130" height="130" fill="#fff"/>
-                            <rect x="8" y="8" width="34" height="34" fill="#14112e"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#14112e"/>
-                            <rect x="88" y="8" width="34" height="34" fill="#14112e"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#14112e"/>
-                            <rect x="8" y="88" width="34" height="34" fill="#14112e"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#14112e"/>
-                            <rect x="54" y="54" width="22" height="22" fill="#7c3aed"/><rect x="88" y="88" width="34" height="34" fill="#14112e"/>
-                        </svg>
+                        <img id="doneQrImg" src="" alt="QR Check-in Vé Điện Tử" width="150" height="150" class="rounded-2" />
+                        <div class="small text-muted mt-1">Quét mã QR thật tại cổng soát vé POS</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <button type="button" class="btn-outline-theme flex-fill" onclick="downloadBookedTicketPng()">
@@ -186,7 +181,7 @@
                     <div>
                         <span class="badge bg-galaxy mb-1" id="sumAge">C13</span>
                         <div class="fw-bold text-primary-theme" id="sumTitle"></div>
-                        <div class="small text-secondary-theme">@room · @showtime (@date/2026)</div>
+                        <div class="small text-secondary-theme" id="sumMeta">@room · @showtime @(string.IsNullOrEmpty(date) ? "" : $"({date})")</div>
                     </div>
                 </div>
 
@@ -892,9 +887,19 @@
 
     let isSubmittingOrder = false;
 
+    async function releaseActiveHoldIfAny() {
+        if (!isRealBooking || !activeOrderId) return;
+        const oid = activeOrderId;
+        activeOrderId = null;
+        try { await fetch(`/api/customer/booking/release/${oid}`, { method: "POST" }); } catch {}
+    }
+
     function goStep(s) {
         // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
         if (curStep === 4 && s < 4) return;
+        if (curStep > 1 && s === 1 && isRealBooking && activeOrderId) {
+            releaseActiveHoldIfAny().then(() => loadRealBookingInit(true));
+        }
         curStep = s;
         for (let i = 1; i <= 4; i++) {
             document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
@@ -944,8 +949,53 @@
         return null;
     }
 
-    // Smart Auto-Pick Best Contiguous Seats (prioritizes VIP center rows F, E, G -> D, C -> B, A)
+    // Smart Auto-Pick Best Contiguous Seats (works dynamically on BOTH real SQL Server rooms and demo rooms)
     function autoPickBestSeats(count) {
+        if (isRealBooking && dbSeatRows.length) {
+            // Prioritize VIP rows first, then Standard rows (skip Sweetbox for single-seat clusters)
+            const candidateRows = [...dbSeatRows]
+                .filter(rg => rg.seats.some(s => s.seatType !== "Sweetbox"))
+                .sort((a, b) => {
+                    const aVip = a.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    const bVip = b.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    return aVip - bVip || b.label.localeCompare(a.label);
+                });
+
+            let bestBlock = null;
+            let bestScore = Infinity;
+            candidateRows.forEach((rg, rIdx) => {
+                const seats = rg.seats;
+                const mid = Math.floor(seats.length / 2);
+                const segments = seats.length >= 6 ? [seats.slice(0, mid), seats.slice(mid)] : [seats];
+                for (const seg of segments) {
+                    for (let i = 0; i <= seg.length - count; i++) {
+                        const slice = seg.slice(i, i + count);
+                        if (slice.some(s => s.status !== "Available" || s.seatType === "Sweetbox")) continue;
+                        const leftGap = i;
+                        const rightGap = seg.length - (i + count);
+                        if (leftGap === 1 || rightGap === 1) continue;
+                        const centerPos = (seg.length - 1) / 2;
+                        const blockCenter = i + (count - 1) / 2;
+                        const score = rIdx * 10 + Math.abs(blockCenter - centerPos);
+                        if (score < bestScore) {
+                            bestScore = score;
+                            bestBlock = slice.map(s => s.code);
+                        }
+                    }
+                }
+            });
+
+            if (!bestBlock) {
+                window.StorylineToast.show(`Không tìm thấy cụm ${count} ghế liền kề trống trong phòng này.`, "error");
+                return;
+            }
+            pickedSeats = [...bestBlock];
+            activeSeat = bestBlock[Math.floor(bestBlock.length / 2)];
+            syncAllUI();
+            window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
+            return;
+        }
+
         const blocked = new Set([...SOLD_SEATS, ...HELD_SEATS]);
         const priorityRows = ["F", "E", "G", "D", "C", "B", "A"];
         let bestBlock = null;
@@ -1101,6 +1151,7 @@
                     document.getElementById("doneCode").innerText = data.primaryTicketCode;
                     document.getElementById("doneMovie").innerText = data.movie;
                     document.getElementById("doneInfo").innerText = `${data.room} · ${data.time} (${data.date}) · Ghế: ${data.seats.join(", ")}`;
+                    document.getElementById("doneQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(data.tickets?.[0]?.qrToken || data.primaryTicketCode)}`;
                     document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${encodeURIComponent(data.primaryTicketCode)}`;
                     window.StorylineToast.show(`Đặt vé thành công! Mã vé ${data.primaryTicketCode} (+${data.earnedPoints} điểm)`, "success");
                     // Refresh navbar points from SQL Server
@@ -1201,6 +1252,10 @@
             document.getElementById("sumPoster").src = bkMovie.poster;
             document.getElementById("sumAge").innerText = bkMovie.age;
             document.getElementById("sumTitle").innerText = bkMovie.title;
+            const sumMetaEl = document.getElementById("sumMeta");
+            if (sumMetaEl) sumMetaEl.innerText = `${bkRoom} · ${bkTime} (${bkDate})`;
+            const accWrap = document.getElementById("legAccWrap");
+            if (accWrap) accWrap.classList.add("d-none");
             const stdP = data.seats.find(s => s.seatType === "Standard")?.price;
             const vipP = data.seats.find(s => s.seatType === "VIP")?.price;
             const pairP = data.seats.find(s => s.seatType === "Sweetbox")?.price;

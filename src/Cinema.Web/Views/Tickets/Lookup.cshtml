@@ -15,18 +15,16 @@
         <div class="col-lg-7">
             <div class="surface-box p-4 mb-4">
                 <h1 class="h4 fw-extrabold text-primary-theme mb-1" data-i18n="lookup_title">Tra Cứu Vé Điện Tử</h1>
-                <p class="small text-secondary-theme mb-3">Nhập mã vé (VD: <code>VE882194</code>) hoặc số điện thoại đặt vé để kiểm tra trạng thái và mở mã QR vào rạp.</p>
+                <p class="small text-secondary-theme mb-3">Nhập mã vé (VD: <code>VE-...</code>), mã đơn (<code>WEB-...</code>) hoặc số điện thoại đặt vé để kiểm tra trạng thái và mở mã QR vào rạp.</p>
 
                 <div class="d-flex gap-2 mb-2">
-                    <input type="text" id="lookupInput" class="form-control form-control-theme" placeholder="Nhập mã vé hoặc số điện thoại..." value="@(string.IsNullOrEmpty(initCode) ? "VE882194" : initCode)" onkeydown="if(event.key==='Enter') runLookup()" />
+                    <input type="text" id="lookupInput" class="form-control form-control-theme" placeholder="Nhập mã vé, mã đơn hoặc số điện thoại..." value="@initCode" onkeydown="if(event.key==='Enter') runLookup()" />
                     <button type="button" class="btn-brand px-4 flex-shrink-0" onclick="runLookup()">
                         <i class="bi bi-search"></i>Tra Cứu
                     </button>
                 </div>
                 <div class="small text-muted-theme">
-                    Thử nhanh:
-                    <button type="button" class="btn btn-link p-0 small text-brand fw-semibold text-decoration-none me-2" onclick="document.getElementById('lookupInput').value='VE882194'; runLookup();">VE882194</button>
-                    <button type="button" class="btn btn-link p-0 small text-brand fw-semibold text-decoration-none" onclick="document.getElementById('lookupInput').value='VE771203'; runLookup();">VE771203</button>
+                    Bạn đã đăng nhập? Xem nhanh toàn bộ vé đã đặt tại <a href="/Account/Profile?tab=tickets" class="text-brand fw-semibold text-decoration-none">Vé Của Tôi →</a>
                 </div>
             </div>
 
@@ -93,23 +91,16 @@
         box.innerHTML = `<div class="surface-box p-4 text-center text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tra cứu vé trên hệ thống...</div>`;
 
         let tk = null;
-        let isRealDb = false;
         try {
             const res = await fetch(`/api/customer/tickets/lookup?q=${encodeURIComponent(q)}`);
             if (res.ok) {
                 tk = await res.json();
-                isRealDb = true;
             }
         } catch {}
 
-        // Graceful fallback for hardcoded demo sample codes (e.g. VE882194)
+        currentFoundTicket = tk ? { ...tk, isRealDb: true } : null;
         if (!tk) {
-            tk = window.StorylineAuth.findTicket(q);
-        }
-
-        currentFoundTicket = tk ? { ...tk, isRealDb } : null;
-        if (!tk) {
-            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${esc(q)}</strong>. Hãy kiểm tra lại mã vé (VD: VE-...) hoặc số điện thoại.</div>`;
+            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${esc(q)}</strong> trên hệ thống. Hãy kiểm tra lại mã vé (VD: <code>VE-...</code>) hoặc số điện thoại đặt vé.</div>`;
             return;
         }
 
@@ -166,14 +157,8 @@
                     </div>
                     <div class="col-md-5 text-center">
                         <div class="p-3 bg-white rounded-3 border d-inline-block">
-                            <svg width="140" height="140" viewBox="0 0 130 130">
-                                <rect width="130" height="130" fill="#fff"/>
-                                <rect x="8" y="8" width="34" height="34" fill="#14112e"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#14112e"/>
-                                <rect x="88" y="8" width="34" height="34" fill="#14112e"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#14112e"/>
-                                <rect x="8" y="88" width="34" height="34" fill="#14112e"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#14112e"/>
-                                <rect x="54" y="54" width="22" height="22" fill="#7c3aed"/><rect x="88" y="88" width="34" height="34" fill="#14112e"/>
-                            </svg>
-                            <div class="small text-muted mt-1">Quét tại cổng soát vé</div>
+                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(tk.qrToken || tk.code)}" alt="Mã QR vé ${esc(tk.code)}" width="150" height="150" class="rounded-2" />
+                            <div class="small text-muted mt-1">Quét tại cổng soát vé POS</div>
                         </div>
                     </div>
                 </div>
@@ -328,6 +313,10 @@
         runLookup();
     }
 
-    document.addEventListener("DOMContentLoaded", runLookup);
+    document.addEventListener("DOMContentLoaded", function () {
+        if (document.getElementById("lookupInput").value.trim()) {
+            runLookup();
+        }
+    });
 </script>
 }
