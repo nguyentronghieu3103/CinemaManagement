@@ -105,11 +105,15 @@
 
 @section Scripts {
 <script>
-    const movie = window.StorylineData.getMovie("@movieId");
-    let selectedDate = window.StorylineData.dates[0].key;
+    const rawMovieId = "@movieId";
+    let movie = null;
+    let detailDates = [];
+    let detailShowtimesByDate = {};
+    let selectedDateIso = "";
     let pickedStars = 5;
 
     function openDetailsTrailer() {
+        if (!movie) return;
         document.getElementById("trailerTitle").innerText = "Trailer HD · " + movie.title;
         document.getElementById("detTrailerFrame").src = `https://www.youtube.com/embed/${movie.trailerId}?autoplay=1&rel=0`;
         const el = document.getElementById("trailerModal");
@@ -118,14 +122,16 @@
     }
 
     function syncFavBtn() {
-        const isFav = window.StorylineAuth.getFavorites().includes(movie.id);
+        if (!movie) return;
+        const isFav = window.StorylineAuth.getFavorites().includes(String(movie.id));
         const btn = document.getElementById("btnFavMovie");
         btn.classList.toggle("active", isFav);
         btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
     }
 
     function onToggleFav() {
-        window.StorylineAuth.toggleFavorite(movie.id, movie.title);
+        if (!movie) return;
+        window.StorylineAuth.toggleFavorite(String(movie.id), movie.title);
         syncFavBtn();
     }
 
@@ -135,8 +141,9 @@
     }
 
     function renderReviews() {
+        if (!movie) return;
         const esc = window.StorylineValidator.escapeHtml;
-        const list = window.StorylineAuth.getReviews(movie.id);
+        const list = window.StorylineAuth.getReviews(String(movie.id));
         document.getElementById("reviewsListBox").innerHTML = list.map(r => `
             <div class="subtle-box p-3">
                 <div class="d-flex justify-content-between align-items-center mb-1">
@@ -149,11 +156,12 @@
     }
 
     function submitMovieReview() {
+        if (!movie) return;
         const txt = document.getElementById("txtReviewContent").value.trim();
         if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
         if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
         const u = window.StorylineAuth.getUser();
-        window.StorylineAuth.addReview(movie.id, {
+        window.StorylineAuth.addReview(String(movie.id), {
             author: u ? u.name : "Khách xem phim",
             stars: pickedStars,
             date: "Vừa xong",
@@ -165,6 +173,7 @@
     }
 
     function renderDetails() {
+        if (!movie) return;
         document.title = movie.title + " - Storyline Cinema";
         document.getElementById("bcTitle").innerText = movie.title;
         document.getElementById("detPoster").src = movie.poster;
@@ -187,24 +196,31 @@
     }
 
     function renderDateStrip() {
-        document.getElementById("detDateStrip").innerHTML = window.StorylineData.dates.map(d => `
-            <button type="button" class="date-pill ${d.key === selectedDate ? 'active' : ''}" onclick="selectedDate='${d.key}'; renderDateStrip(); renderShowtimes();">
-                <div class="small text-muted-theme">${d.dow}</div>
-                <div class="fw-bold tabular-nums">${d.key}</div>
+        const esc = window.StorylineValidator.escapeHtml;
+        document.getElementById("detDateStrip").innerHTML = detailDates.map(d => `
+            <button type="button" class="date-pill ${d.dateIso === selectedDateIso ? 'active' : ''}" onclick="selectedDateIso='${esc(d.dateIso)}'; renderDateStrip(); renderShowtimes();">
+                <div class="small text-muted-theme">${esc(d.dow)}</div>
+                <div class="fw-bold tabular-nums">${esc(d.key)}</div>
             </button>
         `).join("");
     }
 
     function notifyUpcomingMovie() {
+        if (!movie) return;
         window.StorylineToast.show(`Đã đăng ký nhắc lịch khi ${movie.title} mở bán vé!`, "success");
     }
 
     function renderShowtimes() {
+        const esc = window.StorylineValidator.escapeHtml;
         const box = document.getElementById("detShowtimesList");
-        if (!movie.showtimes.length) {
+        const slots = detailShowtimesByDate[selectedDateIso] || [];
+        const pickedDateObj = detailDates.find(d => d.dateIso === selectedDateIso);
+        const dateLabel = pickedDateObj ? pickedDateObj.key : selectedDateIso;
+
+        if (!movie.showtimes || !movie.showtimes.length) {
             box.innerHTML = `
                 <div class="subtle-box p-4 text-center">
-                    <div class="fw-bold text-primary-theme mb-1">Phim dự kiến khởi chiếu ngày ${movie.releaseDate}</div>
+                    <div class="fw-bold text-primary-theme mb-1">Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}</div>
                     <div class="small text-secondary-theme mb-3">Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu 3 ngày.</div>
                     <button type="button" class="btn-brand btn-sm px-4" onclick="notifyUpcomingMovie()">
                         <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Mở Bán Vé
@@ -213,14 +229,21 @@
             document.getElementById("btnJumpShowtime").classList.add("d-none");
             return;
         }
+
+        document.getElementById("btnJumpShowtime").classList.remove("d-none");
+        if (!slots.length) {
+            box.innerHTML = `<div class="subtle-box p-4 text-center text-muted-theme">Không có suất chiếu trong ngày ${esc(dateLabel)}. Vui lòng chọn ngày khác.</div>`;
+            return;
+        }
+
         box.innerHTML = `
             <div class="subtle-box p-3">
-                <div class="small fw-bold text-secondary-theme mb-3">Storyline Cinema · 123 Điện Biên Phủ (${selectedDate}/2026)</div>
+                <div class="small fw-bold text-secondary-theme mb-3">Storyline Cinema · 123 Điện Biên Phủ (${esc(dateLabel)})</div>
                 <div class="d-flex flex-wrap gap-2">
-                    ${movie.showtimes.map(s => `
-                        <a href="/Booking/SeatSelection?movieId=${movie.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(selectedDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
-                            <span class="fw-bold fs-6 tabular-nums">${s.time}</span>
-                            <span style="font-size: 0.72rem; opacity: 0.8;">${s.format} · Còn ${s.seatsLeft} ghế</span>
+                    ${slots.map(s => `
+                        <a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${movie.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                            <span class="fw-bold fs-6 tabular-nums">${esc(s.time)}</span>
+                            <span style="font-size: 0.72rem; opacity: 0.8;">${esc(s.format)} · ${esc(s.room)} · Còn ${s.seatsLeft}/${s.totalSeats} ghế</span>
                         </a>
                     `).join("")}
                 </div>
@@ -228,6 +251,43 @@
         `;
     }
 
-    document.addEventListener("DOMContentLoaded", renderDetails);
+    async function loadMovieDetails() {
+        const numericId = parseInt(rawMovieId, 10);
+        if (!Number.isNaN(numericId) && numericId > 0) {
+            try {
+                const res = await fetch(`/api/customer/movies/${numericId}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    movie = data.movie;
+                    detailDates = data.dates || [];
+                    detailShowtimesByDate = data.showtimesByDate || {};
+                    selectedDateIso = detailDates.length ? detailDates[0].dateIso : "";
+                    renderDetails();
+                    return;
+                }
+            } catch (e) { /* fallback below */ }
+        }
+
+        // Graceful fallback for legacy string IDs (e.g. "dm4")
+        movie = window.StorylineData.getMovie(rawMovieId);
+        detailDates = window.StorylineData.dates.map(d => ({ dateIso: d.key, key: d.key, dow: d.dow, showtimeCount: movie.showtimes.length }));
+        selectedDateIso = detailDates[0].dateIso;
+        detailShowtimesByDate = {};
+        detailDates.forEach(d => {
+            detailShowtimesByDate[d.dateIso] = (movie.showtimes || []).map((s, idx) => ({
+                showtimeId: idx + 1,
+                time: s.time,
+                dateIso: d.dateIso,
+                dateDisplay: d.key,
+                room: s.room,
+                format: s.format,
+                seatsLeft: s.seatsLeft,
+                totalSeats: 112
+            }));
+        });
+        renderDetails();
+    }
+
+    document.addEventListener("DOMContentLoaded", loadMovieDetails);
 </script>
 }

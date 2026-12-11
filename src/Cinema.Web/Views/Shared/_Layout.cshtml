@@ -270,31 +270,39 @@
                 }
             });
 
-            // Live Navbar Search Dropdown
+            // Live Navbar Search Dropdown (SQL Server API)
             const inp = document.getElementById("navSearchInput");
             const dd = document.getElementById("navSearchResults");
+            let navSearchTimer = null;
             if (inp && dd) {
                 inp.addEventListener("input", () => {
-                    const q = inp.value.trim().toLowerCase();
-                    if (!q) { dd.classList.add("d-none"); return; }
-                    const matches = window.StorylineData.movies.filter(m =>
-                        m.title.toLowerCase().includes(q) || m.englishTitle.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q)
-                    );
-                    dd.classList.remove("d-none");
-                    if (!matches.length) {
-                        const safeQ = window.StorylineValidator.escapeHtml(inp.value);
-                        dd.innerHTML = `<div class="p-3 text-center small text-muted-theme">Không tìm thấy phim "${safeQ}"</div>`;
-                        return;
-                    }
-                    dd.innerHTML = matches.slice(0, 5).map(m => `
-                        <a href="/Movies/Details/${m.id}" class="nav-search-item">
-                            <img src="${m.poster}" alt="${m.title}" class="rounded-2 flex-shrink-0" style="width: 36px; height: 50px; object-fit: cover;" />
-                            <div class="overflow-hidden">
-                                <div class="fw-bold small text-truncate">${m.title}</div>
-                                <div style="font-size: 0.72rem;" class="text-muted-theme">${m.age} · ${m.format} · ★ ${m.rating}</div>
-                            </div>
-                        </a>
-                    `).join("");
+                    const raw = inp.value.trim();
+                    if (!raw) { dd.classList.add("d-none"); return; }
+                    clearTimeout(navSearchTimer);
+                    navSearchTimer = setTimeout(async () => {
+                        const esc = window.StorylineValidator.escapeHtml;
+                        try {
+                            const res = await fetch(`/api/customer/movies/search?q=${encodeURIComponent(raw)}&take=6`);
+                            if (!res.ok) throw new Error("API error");
+                            const matches = await res.json();
+                            dd.classList.remove("d-none");
+                            if (!matches.length) {
+                                dd.innerHTML = `<div class="p-3 text-center small text-muted-theme">Không tìm thấy phim "${esc(raw)}"</div>`;
+                                return;
+                            }
+                            dd.innerHTML = matches.map(m => `
+                                <a href="/Movies/Details/${m.id}" class="nav-search-item">
+                                    <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-2 flex-shrink-0" style="width: 36px; height: 50px; object-fit: cover;" />
+                                    <div class="overflow-hidden">
+                                        <div class="fw-bold small text-truncate">${esc(m.title)}</div>
+                                        <div style="font-size: 0.72rem;" class="text-muted-theme">${esc(m.age)} · ${esc(m.genre)} · ${esc(m.format)} · ★ ${esc(m.rating)}</div>
+                                    </div>
+                                </a>
+                            `).join("");
+                        } catch {
+                            dd.classList.add("d-none");
+                        }
+                    }, 220);
                 });
                 document.addEventListener("click", e => {
                     if (!e.target.closest(".nav-search-wrap")) dd.classList.add("d-none");

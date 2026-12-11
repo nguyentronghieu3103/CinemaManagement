@@ -390,7 +390,6 @@
         });
 
         const m = stageMovies[stageIndex];
-        const todayKey = window.StorylineData.dates[0].key;
         document.getElementById("stageBg").style.backgroundImage = `url('${m.backdrop}')`;
         document.getElementById("stTitle").innerText = m.title;
         document.getElementById("stAge").innerText = m.age;
@@ -402,12 +401,12 @@
 
         const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
         document.getElementById("stBookBtn").href = firstShow
-            ? `/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(todayKey)}`
+            ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(firstShow.dateDisplay)}`
             : `/Movies/Details/${m.id}`;
         document.getElementById("stDetailBtn").href = `/Movies/Details/${m.id}`;
 
         const favBtn = document.getElementById("stFavBtn");
-        const isFav = window.StorylineAuth.getFavorites().includes(m.id);
+        const isFav = window.StorylineAuth.getFavorites().includes(String(m.id));
         favBtn.innerHTML = isFav ? '<i class="bi bi-heart-fill text-danger"></i>' : '<i class="bi bi-heart"></i>';
     }
 
@@ -430,15 +429,16 @@
     function toggleCurrentStageFav() {
         const m = stageMovies[stageIndex];
         if (!m) return;
-        window.StorylineAuth.toggleFavorite(m.id, m.title);
+        window.StorylineAuth.toggleFavorite(String(m.id), m.title);
         updateStage();
     }
 
-    function openTrailerById(id) {
-        const m = window.StorylineData.getMovie(id);
-        if (!m) return;
-        document.getElementById("homeTrailerTitle").innerText = `Trailer HD · ${m.title}`;
-        document.getElementById("homeTrailerFrame").src = `https://www.youtube.com/embed/${m.trailerId}?autoplay=1&rel=0`;
+    function openTrailerById(id, titleOverride, trailerIdOverride) {
+        const found = stageMovies.find(x => String(x.id) === String(id)) || homeGridMovies.find(x => String(x.id) === String(id));
+        const title = titleOverride || (found ? found.title : "Storyline Cinema");
+        const trailerId = trailerIdOverride || (found ? found.trailerId : "Way9Dexny3w");
+        document.getElementById("homeTrailerTitle").innerText = `Trailer HD · ${title}`;
+        document.getElementById("homeTrailerFrame").src = `https://www.youtube.com/embed/${trailerId}?autoplay=1&rel=0`;
         const el = document.getElementById("homeTrailerModal");
         el.addEventListener("hidden.bs.modal", () => { document.getElementById("homeTrailerFrame").src = ""; }, { once: true });
         bootstrap.Modal.getOrCreateInstance(el).show();
@@ -446,7 +446,7 @@
 
     function openCurrentStageTrailer() {
         const m = stageMovies[stageIndex];
-        if (m) openTrailerById(m.id);
+        if (m) openTrailerById(m.id, m.title, m.trailerId);
     }
 
     function copyVoucher(code) {
@@ -648,8 +648,9 @@
             : '<i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng (Tắt đèn)';
     }
 
-    /* ==================== 3. BOX OFFICE MOVIES GRID ==================== */
-    let homeCat = "now", homeFmt = "all", homeLiveDate = window.StorylineData.dates[0].key;
+    /* ==================== 3. BOX OFFICE MOVIES GRID (SQL SERVER API) ==================== */
+    let homeCat = "now", homeFmt = "all", homeLiveDateIso = "";
+    let homeGridMovies = [];
 
     function switchHomeCat(cat) {
         homeCat = cat;
@@ -665,106 +666,155 @@
         renderHomeMovies();
     }
 
-    function renderHomeMovies() {
-        const list = window.StorylineData.movies
-            .filter(m => m.category === homeCat && (homeFmt === "all" || m.tags.includes(homeFmt)))
-            .slice(0, 4);
-
-        const todayKey = window.StorylineData.dates[0].key;
+    async function renderHomeMovies() {
+        const esc = window.StorylineValidator.escapeHtml;
         const grid = document.getElementById("homeMoviesGrid");
-        if (!list.length) {
-            grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không có phim phù hợp định dạng ${homeFmt}.</div>`;
-            return;
-        }
+        grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tải phim...</div>`;
 
-        grid.innerHTML = list.map((m, idx) => {
-            const bookUrl = m.showtimes.length
-                ? `/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(m.showtimes[0].time)}&room=${encodeURIComponent(m.showtimes[0].room)}&date=${encodeURIComponent(todayKey)}`
-                : `/Movies/Details/${m.id}`;
+        try {
+            const params = new URLSearchParams({ tab: homeCat, format: homeFmt, take: "4" });
+            const res = await fetch(`/api/customer/movies/featured?${params.toString()}`);
+            if (!res.ok) throw new Error("API error");
+            const list = await res.json();
+            homeGridMovies = list;
 
-            return `
-                <div class="col-xl-3 col-lg-3 col-sm-6 reveal-up" style="transition-delay: ${idx * 70}ms;">
-                    <div class="movie-tile">
-                        <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
-                            <img src="${m.poster}" alt="${m.title}" loading="lazy" />
-                            ${homeCat === 'now' ? `<span class="rank-num-bg">0${idx + 1}</span>` : ''}
-                            <span class="age-pill ${m.ageClass}" style="top:10px;left:10px;bottom:auto;">${m.age}</span>
-                            <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
-                            <div class="poster-actions-overlay">
-                                <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
-                                    <i class="bi bi-ticket-perforated-fill"></i>${homeCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
-                                </a>
-                                <button type="button" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation(); openTrailerById('${m.id}')">
-                                    <i class="bi bi-play-fill"></i>Trailer HD
-                                </button>
+            if (!list.length) {
+                grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không có phim phù hợp định dạng ${esc(homeFmt)}.</div>`;
+                return;
+            }
+
+            grid.innerHTML = list.map((m, idx) => {
+                const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
+                const bookUrl = firstShow
+                    ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(firstShow.dateDisplay)}`
+                    : `/Movies/Details/${m.id}`;
+
+                return `
+                    <div class="col-xl-3 col-lg-3 col-sm-6 reveal-up" style="transition-delay: ${idx * 70}ms;">
+                        <div class="movie-tile">
+                            <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
+                                <img src="${esc(m.poster)}" alt="${esc(m.title)}" loading="lazy" />
+                                ${homeCat === 'now' ? `<span class="rank-num-bg">0${idx + 1}</span>` : ''}
+                                <span class="age-pill ${esc(m.ageClass)}" style="top:10px;left:10px;bottom:auto;">${esc(m.age)}</span>
+                                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${esc(m.rating)}</span>
+                                <div class="poster-actions-overlay">
+                                    <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
+                                        <i class="bi bi-ticket-perforated-fill"></i>${homeCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                    </a>
+                                    <button type="button" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation(); openTrailerById(${m.id})">
+                                        <i class="bi bi-play-fill"></i>Trailer HD
+                                    </button>
+                                </div>
+                            </div>
+                            <a href="/Movies/Details/${m.id}" class="movie-card-title">${esc(m.title)}</a>
+                            <div class="d-flex justify-content-between align-items-center small text-muted-theme">
+                                <span class="text-truncate">${esc(m.genre)} · ${m.duration}p</span>
+                                <span class="badge bg-galaxy-soft text-brand ms-1">${esc(m.tags[0] || "2D")}</span>
                             </div>
                         </div>
-                        <a href="/Movies/Details/${m.id}" class="movie-card-title">${m.title}</a>
-                        <div class="d-flex justify-content-between align-items-center small text-muted-theme">
-                            <span class="text-truncate">${m.genre} · ${m.duration}p</span>
-                            <span class="badge bg-galaxy-soft text-brand ms-1">${m.tags[0]}</span>
+                    </div>
+                `;
+            }).join("");
+
+            window.StorylineMotion.initReveal();
+            window.StorylineMotion.initPosterTilt();
+        } catch (err) {
+            grid.innerHTML = `<div class="col-12 text-center py-5 text-danger">Không thể tải danh sách phim từ máy chủ.</div>`;
+        }
+    }
+
+    /* ==================== 4. LIVE INTERACTIVE SHOWTIME BOARD (SQL SERVER API) ==================== */
+    function selectHomeLiveDate(iso) {
+        homeLiveDateIso = iso;
+        renderLiveShowtimesBoard();
+    }
+
+    async function renderLiveShowtimesBoard() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const board = document.getElementById("liveShowtimesBoard");
+        board.innerHTML = `<div class="surface-box p-4 text-center text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tải lịch chiếu...</div>`;
+
+        try {
+            const url = homeLiveDateIso
+                ? `/api/customer/showtimes?date=${encodeURIComponent(homeLiveDateIso)}`
+                : `/api/customer/showtimes`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("API error");
+            const data = await res.json();
+            homeLiveDateIso = data.selectedDateIso;
+
+            document.getElementById("homeLiveDates").innerHTML = (data.dates || []).slice(0, 4).map(d => `
+                <button type="button" class="filter-pill py-1 px-3 ${d.dateIso === homeLiveDateIso ? 'active' : ''}" onclick="selectHomeLiveDate('${esc(d.dateIso)}')">
+                    ${esc(d.dow)} (${esc(d.key)})
+                </button>
+            `).join("");
+
+            const list = (data.movies || []).slice(0, 4);
+            if (!list.length) {
+                board.innerHTML = `<div class="surface-box p-4 text-center text-muted-theme">Chưa có suất chiếu mở bán trong ngày ${esc(data.selectedDateDisplay)}.</div>`;
+                return;
+            }
+
+            board.innerHTML = list.map(m => `
+                <div class="surface-box p-3">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-auto">
+                            <a href="/Movies/Details/${m.id}">
+                                <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-3" style="width: 64px; height: 92px; object-fit: cover;" loading="lazy" />
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="age-pill position-static ${esc(m.ageClass)}" style="font-size:0.68rem;">${esc(m.age)}</span>
+                                <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none">${esc(m.title)}</a>
+                            </div>
+                            <div class="small text-muted-theme">${esc(m.genre)} · ${m.duration} phút · <strong class="text-brand">${esc(m.format)}</strong></div>
+                        </div>
+                        <div class="col-md">
+                            <div class="d-flex flex-wrap gap-2">
+                                ${m.showtimes.map(s => {
+                                    const statusColor = s.seatsLeft <= 10 ? "text-danger" : s.seatsLeft <= 20 ? "text-warning" : "text-success";
+                                    const statusText = s.seatsLeft <= 10 ? "Sắp đầy" : `Còn ${s.seatsLeft}/${s.totalSeats} ghế`;
+                                    return `
+                                        <a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="fw-extrabold tabular-nums">${esc(s.time)}</span>
+                                                <span style="font-size:0.68rem; opacity:0.75;">${esc(s.format)}</span>
+                                            </div>
+                                            <span class="${statusColor}" style="font-size:0.68rem; font-weight:700;">${esc(s.room)} · ${statusText}</span>
+                                        </a>
+                                    `;
+                                }).join("")}
+                            </div>
                         </div>
                     </div>
                 </div>
-            `;
-        }).join("");
-
-        window.StorylineMotion.initReveal();
-        window.StorylineMotion.initPosterTilt();
+            `).join("");
+        } catch (err) {
+            board.innerHTML = `<div class="surface-box p-4 text-center text-danger">Không thể tải lịch chiếu từ máy chủ.</div>`;
+        }
     }
 
-    /* ==================== 4. LIVE INTERACTIVE SHOWTIME BOARD ==================== */
-    function renderHomeLiveDates() {
-        document.getElementById("homeLiveDates").innerHTML = window.StorylineData.dates.slice(0, 4).map(d => `
-            <button type="button" class="filter-pill py-1 px-3 ${d.key === homeLiveDate ? 'active' : ''}" onclick="homeLiveDate='${d.key}'; renderHomeLiveDates(); renderLiveShowtimesBoard();">
-                ${d.dow} (${d.key})
-            </button>
-        `).join("");
-    }
-
-    function renderLiveShowtimesBoard() {
-        const list = window.StorylineData.movies.filter(m => m.category === "now").slice(0, 4);
-        document.getElementById("liveShowtimesBoard").innerHTML = list.map(m => `
-            <div class="surface-box p-3">
-                <div class="row g-3 align-items-center">
-                    <div class="col-auto">
-                        <a href="/Movies/Details/${m.id}">
-                            <img src="${m.poster}" alt="${m.title}" class="rounded-3" style="width: 64px; height: 92px; object-fit: cover;" loading="lazy" />
-                        </a>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <span class="age-pill position-static ${m.ageClass}" style="font-size:0.68rem;">${m.age}</span>
-                            <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none">${m.title}</a>
-                        </div>
-                        <div class="small text-muted-theme">${m.genre} · ${m.duration} phút · <strong class="text-brand">${m.format}</strong></div>
-                    </div>
-                    <div class="col-md">
-                        <div class="d-flex flex-wrap gap-2">
-                            ${m.showtimes.map(s => {
-                                const statusColor = s.seatsLeft <= 35 ? "text-danger" : s.seatsLeft <= 65 ? "text-warning" : "text-success";
-                                const statusText = s.seatsLeft <= 35 ? "Sắp đầy" : `Còn ${s.seatsLeft} ghế`;
-                                return `
-                                    <a href="/Booking/SeatSelection?movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(homeLiveDate)}" class="showtime-btn flex-column align-items-start px-3 py-2">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="fw-extrabold tabular-nums">${s.time}</span>
-                                            <span style="font-size:0.68rem; opacity:0.75;">${s.format}</span>
-                                        </div>
-                                        <span class="${statusColor}" style="font-size:0.68rem; font-weight:700;">${s.room} · ${statusText}</span>
-                                    </a>
-                                `;
-                            }).join("")}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `).join("");
-    }
-
-    document.addEventListener("DOMContentLoaded", function () {
+    async function initHomeHeroStage() {
+        try {
+            const res = await fetch("/api/customer/movies/featured?tab=now&take=7");
+            if (res.ok) {
+                const items = await res.json();
+                if (items && items.length) {
+                    stageMovies = items;
+                    buildStageCards();
+                    resetStageAuto();
+                    return;
+                }
+            }
+        } catch (e) { /* fallback below */ }
         stageMovies = window.StorylineData.movies.filter(m => m.category === "now");
         buildStageCards();
         resetStageAuto();
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        initHomeHeroStage();
 
         // Pointer swipe on 3D poster ring
         const vp = document.getElementById("stage3dViewport");
@@ -803,7 +853,6 @@
         }
 
         renderHomeMovies();
-        renderHomeLiveDates();
         renderLiveShowtimesBoard();
     });
 </script>

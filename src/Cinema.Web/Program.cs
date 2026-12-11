@@ -28,6 +28,7 @@ namespace Cinema.Web
             // Add services to the container.
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
+            builder.Services.AddScoped<CustomerMovieService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
