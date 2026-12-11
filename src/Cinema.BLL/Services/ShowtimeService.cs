@@ -1,0 +1,269 @@
+using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.BLL.Services;
+
+/// <summary>Xếp suất, cấu hình giá theo suất và mở/dừng bán cho Quản lý.</summary>
+public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContext db)
+{
+    public const int CleanupMinutes = 20;
+    private const decimal MaxPrice = 10_000_000m;
+    private static readonly string[] Formats = { "2D", "3D" };
+    private static readonly string[] SeatTypes = { "Standard", "VIP", "Sweetbox" };
+
+    public async Task<ManagerShowtimeOptions> OptionsAsync(CancellationToken ct)
+    {
+        var movies = await showtimes.SchedulableMoviesAsync(ct);
+        var rooms = await showtimes.ActiveRoomsAsync(ct);
+        return new ManagerShowtimeOptions(
+            movies.Select(movie => new ManagerMovieOption(movie.MovieId, movie.Title, movie.DurationMinutes,
+                movie.ReleaseStatus)).ToList(),
+            rooms.Select(room => new ManagerRoomOption(room.AuditoriumId, room.AuditoriumName, room.Supports3D)).ToList(),
+            CleanupMinutes);
+    }
+
+    public async Task<List<ManagerShowtimeRow>> ListAsync(DateOnly date, CancellationToken ct)
+    {
+        var facts = await showtimes.ListAsync(ReportService.ToUtc(date), ReportService.ToUtc(date.AddDays(1)), ct);
+        return await RowsAsync(facts, ct);
+    }
+
+    public async Task<ManagerShowtimeRow> CreateAsync(int actor, ManagerShowtimeInput input, CancellationToken ct)
+    {
+        if (input is null)
+            throw BusinessRuleException.Invalid("invalid_showtime", "Thiếu thông tin suất chiếu.");
+        if (!Formats.Contains(input.Format))
+            throw BusinessRuleException.Invalid("invalid_format", "Định dạng suất chỉ gồm 2D hoặc 3D.");
+
+        var movie = await showtimes.MovieAsync(input.MovieId, ct)
+            ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim.");
+        var room = await showtimes.RoomAsync(input.AuditoriumId, ct)
+            ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
+
+        DateTime now = DateTime.UtcNow;
+        DateTime startsAt = new DateTimeOffset(DateTime.SpecifyKind(input.StartsAtLocal, DateTimeKind.Unspecified),
+            CinemaLocalTime.Offset).UtcDateTime;
+        startsAt = startsAt.AddTicks(-(startsAt.Ticks % TimeSpan.TicksPerMinute));
+        DateTime endsAt = startsAt.AddMinutes(movie.DurationMinutes);
+        DateTime busyUntil = endsAt.AddMinutes(CleanupMinutes);
+        var localDate = DateOnly.FromDateTime(input.StartsAtLocal);
+
+        if (startsAt <= now)
+            throw BusinessRuleException.Invalid("start_in_past", "Giờ bắt đầu phải ở tương lai.");
+        if (movie.LicenseStatus != "Approved")
+            throw new BusinessRuleException("movie_not_licensed", "Phim chưa được Admin cấp phép chiếu.");
+        if (movie.ReleaseStatus == ManagerMovieStatus.Stopped)
+            throw new BusinessRuleException("movie_stopped", "Phim đã ngừng chiếu.");
+        if (movie.LicenseStartDate is { } licenseStart && localDate < licenseStart ||
+            movie.LicenseEndDate is { } licenseEnd && localDate > licenseEnd)
+            throw new BusinessRuleException("license_window", "Ngày chiếu nằm ngoài thời hạn bản quyền của phim.");
+        if (!room.IsActive)
+            throw new BusinessRuleException("room_inactive", "Phòng chiếu đang tạm ngưng.");
+        if (input.Format == "3D" && !room.Supports3D)
+            throw new BusinessRuleException("room_no_3d", "Phòng này không hỗ trợ suất 3D.");
+
+        await EnsureNoOverlapAsync(room.AuditoriumId, startsAt, busyUntil, null, ct);
+
+        var seats = await showtimes.ActiveSeatsAsync(room.AuditoriumId, ct);
+        if (seats.Count == 0)
+            throw new BusinessRuleException("room_no_seats", "Phòng chưa có ghế đang hoạt động.");
+
+        var showtime = new Showtime
+        {
+            MovieId = movie.MovieId,
+            AuditoriumId = room.AuditoriumId,
+            FormatCode = input.Format,
+            StartsAtUtc = startsAt,
+            EndsAtUtc = endsAt,
+            RoomBusyUntilUtc = busyUntil,
+            SalesStatus = ManagerShowtimeStatus.Scheduled,
+            CreatedByUserId = actor
+        };
+
+        try
+        {
+            await using var transaction = await showtimes.BeginTransactionAsync(ct);
+            showtimes.Add(showtime);
+            await showtimes.SaveAsync(ct);
+            showtimes.AddSeats(seats.Select(seat => new ShowtimeSeat
+            {
+                ShowtimeId = showtime.ShowtimeId,
+                SeatId = seat.SeatId,
+                AuditoriumId = room.AuditoriumId,
+                SeatType = seat.SeatType
+            }));
+            await showtimes.SaveAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsOverlap(ex))
+        {
+            throw new BusinessRuleException("showtime_overlap",
+                "Phòng vừa được xếp một suất khác trùng giờ. Hãy tải lại lịch và chọn giờ khác.");
+        }
+
+        return await RowAsync(showtime.ShowtimeId, ct);
+    }
+
+    public async Task<ManagerShowtimeRow> UpdatePricingAsync(int id, ManagerPricingInput input, CancellationToken ct)
+    {
+        if (input is null || new[] { input.Standard, input.Vip, input.Sweetbox, input.Surcharge }
+                .Any(amount => amount < 0 || amount > MaxPrice || amount != decimal.Truncate(amount)))
+            throw BusinessRuleException.Invalid("invalid_price", "Giá vé và phụ thu phải là số nguyên từ 0 đến 10.000.000 đ.");
+
+        var showtime = await showtimes.TrackedAsync(id, ct)
+            ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
+        if (showtime.SalesStatus == ManagerShowtimeStatus.Cancelled)
+            throw new BusinessRuleException("showtime_cancelled", "Suất đã hủy, không thể đổi giá.");
+        if (showtime.StartsAtUtc <= DateTime.UtcNow)
+            throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể đổi giá.");
+
+        string surchargeName = string.IsNullOrWhiteSpace(input.SurchargeName)
+            ? "Phụ thu suất" : input.SurchargeName.Trim();
+        if (surchargeName.Length > 80)
+            surchargeName = surchargeName[..80];
+
+        var rules = new List<TicketPriceRule>
+        {
+            BaseRule(id, "Standard", "Giá suất - Ghế thường", input.Standard),
+            BaseRule(id, "VIP", "Giá suất - Ghế VIP", input.Vip),
+            BaseRule(id, "Sweetbox", "Giá suất - Ghế đôi", input.Sweetbox)
+        };
+        if (input.Surcharge > 0)
+            rules.Add(new TicketPriceRule
+            {
+                ShowtimeId = id, RuleName = surchargeName, RuleType = "Surcharge", DayType = "Any",
+                Amount = input.Surcharge, Priority = 0, IsActive = true
+            });
+
+        await using (var transaction = await showtimes.BeginTransactionAsync(ct))
+        {
+            await showtimes.ReplaceShowtimeRulesAsync(id, rules, ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        return await RowAsync(id, ct);
+    }
+
+    public async Task<ManagerShowtimeRow> UpdateStatusAsync(int id, ManagerShowtimeStatusInput input, CancellationToken ct)
+    {
+        string status = input?.Status ?? string.Empty;
+        var showtime = await showtimes.TrackedAsync(id, ct)
+            ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
+        if (showtime.SalesStatus == status)
+            return await RowAsync(id, ct);
+
+        bool allowed = (showtime.SalesStatus, status) switch
+        {
+            (ManagerShowtimeStatus.Scheduled, ManagerShowtimeStatus.OnSale) => true,
+            (ManagerShowtimeStatus.Scheduled, ManagerShowtimeStatus.Cancelled) => true,
+            (ManagerShowtimeStatus.OnSale, ManagerShowtimeStatus.SalesClosed) => true,
+            (ManagerShowtimeStatus.OnSale, ManagerShowtimeStatus.Cancelled) => true,
+            (ManagerShowtimeStatus.SalesClosed, ManagerShowtimeStatus.OnSale) => true,
+            (ManagerShowtimeStatus.SalesClosed, ManagerShowtimeStatus.Cancelled) => true,
+            _ => false
+        };
+        if (!allowed)
+            throw BusinessRuleException.Invalid("invalid_transition",
+                $"Không thể chuyển suất từ \"{ManagerShowtimeStatus.Display(showtime.SalesStatus)}\" sang \"{ManagerShowtimeStatus.Display(status)}\".");
+
+        DateTime now = DateTime.UtcNow;
+        if (status == ManagerShowtimeStatus.OnSale)
+        {
+            if (showtime.StartsAtUtc <= now)
+                throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể mở bán.");
+            var movie = await showtimes.MovieAsync(showtime.MovieId, ct);
+            if (movie is null || movie.LicenseStatus != "Approved" || movie.ReleaseStatus == ManagerMovieStatus.Stopped)
+                throw new BusinessRuleException("movie_not_licensed", "Phim chưa được cấp phép hoặc đã ngừng chiếu.");
+
+            var prices = await PosTicketPricing.GetAsync(db, id, showtime.FormatCode, showtime.StartsAtUtc, ct);
+            var missing = (await showtimes.SeatTypesAsync(id, ct)).Where(type => !prices.ContainsKey(type)).ToList();
+            if (missing.Count > 0)
+                throw new BusinessRuleException("price_missing",
+                    $"Chưa có giá cho loại ghế: {string.Join(", ", missing.Select(SeatTypeName))}. Hãy cấu hình giá trước khi mở bán.");
+        }
+
+        if (status == ManagerShowtimeStatus.Cancelled &&
+            (await showtimes.HasActiveTicketsAsync(id, ct) || await showtimes.HasActiveHoldsAsync(id, now, ct)))
+            throw new BusinessRuleException("showtime_has_tickets",
+                "Suất đã có vé bán hoặc ghế đang được giữ. Hãy dừng bán và xử lý hoàn vé trước khi hủy.");
+
+        showtime.SalesStatus = status;
+        await showtimes.SaveAsync(ct);
+        return await RowAsync(id, ct);
+    }
+
+    private async Task EnsureNoOverlapAsync(int roomId, DateTime startsAt, DateTime busyUntil, int? excludeId,
+        CancellationToken ct)
+    {
+        var conflict = await showtimes.FindOverlapAsync(roomId, startsAt, busyUntil, excludeId, ct);
+        if (conflict is not null)
+        {
+            string from = Local(conflict.StartsAtUtc).ToString("dd/MM HH:mm");
+            string to = Local(conflict.BusyUntilUtc).ToString("HH:mm");
+            throw new BusinessRuleException("showtime_overlap",
+                $"Trùng lịch với suất \"{conflict.Movie}\" ({from} - {to}, đã gồm {CleanupMinutes} phút dọn phòng).");
+        }
+    }
+
+    private async Task<ManagerShowtimeRow> RowAsync(int id, CancellationToken ct)
+    {
+        var fact = await showtimes.FactAsync(id, ct)
+            ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
+        return (await RowsAsync(new List<ShowtimeFact> { fact }, ct))[0];
+    }
+
+    private async Task<List<ManagerShowtimeRow>> RowsAsync(List<ShowtimeFact> facts, CancellationToken ct)
+    {
+        var ids = facts.Select(fact => fact.Id).ToArray();
+        var rules = (await showtimes.ShowtimeRulesAsync(ids, ct)).ToLookup(rule => rule.ShowtimeId!.Value);
+        var rows = new List<ManagerShowtimeRow>(facts.Count);
+        foreach (var fact in facts)
+        {
+            // Giá thực thu giống hệt POS: dùng chung bộ tính giá PosTicketPricing.
+            var prices = await PosTicketPricing.GetAsync(db, fact.Id, fact.Format, fact.StartsAtUtc, ct);
+            var own = rules[fact.Id].ToList();
+            rows.Add(new ManagerShowtimeRow(fact.Id, $"SC-{fact.Id}", fact.AuditoriumId, fact.Auditorium,
+                fact.MovieId, fact.Movie, fact.Format, Local(fact.StartsAtUtc), Local(fact.EndsAtUtc),
+                Local(fact.BusyUntilUtc), fact.SalesStatus, fact.SoldTickets, fact.TotalSeats,
+                Price(prices, "Standard"), Price(prices, "VIP"), Price(prices, "Sweetbox"),
+                Base(own, "Standard"), Base(own, "VIP"), Base(own, "Sweetbox"),
+                own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount)));
+        }
+
+        return rows;
+    }
+
+    private static TicketPriceRule BaseRule(int showtimeId, string seatType, string name, decimal amount) => new()
+    {
+        ShowtimeId = showtimeId, RuleName = name, RuleType = "Base", SeatType = seatType, DayType = "Any",
+        Amount = amount, Priority = 0, IsActive = true
+    };
+
+    private static decimal? Price(Dictionary<string, decimal> prices, string seatType) =>
+        prices.TryGetValue(seatType, out decimal price) ? price : null;
+
+    private static decimal? Base(IEnumerable<TicketPriceRule> rules, string seatType) =>
+        rules.Where(rule => rule.RuleType == "Base" && rule.SeatType == seatType)
+            .OrderByDescending(rule => rule.Priority).ThenByDescending(rule => rule.TicketPriceRuleId)
+            .Select(rule => (decimal?)rule.Amount).FirstOrDefault();
+
+    private static string SeatTypeName(string seatType) => seatType switch
+    {
+        "Standard" => "Thường",
+        "VIP" => "VIP",
+        "Sweetbox" => "Đôi",
+        _ => seatType
+    };
+
+    private static DateTimeOffset Local(DateTime utc) =>
+        new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToOffset(CinemaLocalTime.Offset);
+
+    // 51100: trigger TR_Showtimes_NoOverlap. 2601/2627: chỉ mục duy nhất phòng + giờ bắt đầu.
+    private static bool IsOverlap(DbUpdateException ex) =>
+        (ex.InnerException as SqlException)?.Number is 51100 or 2601 or 2627;
+}

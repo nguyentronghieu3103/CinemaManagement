@@ -20,6 +20,7 @@ namespace Cinema.WinForms.Forms
         private Button? activeMenuBtn;
         private Button[] menuButtons = Array.Empty<Button>();
         private readonly InternalPosApiClient? posApi;
+        private readonly InternalManagerApiClient? managerApi;
         private readonly int userId;
 
         public ManagementForm()
@@ -31,6 +32,7 @@ namespace Cinema.WinForms.Forms
         internal ManagementForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
         {
             this.posApi = posApi;
+            managerApi = posApi.CreateManagerClient();
             userId = user.UserAccountId;
             if (user.RoleCode == "Admin")
                 AddAdminMenu();
@@ -38,6 +40,7 @@ namespace Cinema.WinForms.Forms
             var logout = new ToolStripStatusLabel("Đăng xuất") { IsLink = true };
             logout.Click += (_, _) => requestLogout(this);
             statusStrip.Items.Add(logout);
+            MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
         }
 
         private void SetupRuntime()
@@ -72,16 +75,34 @@ namespace Cinema.WinForms.Forms
             Controls.SetChildIndex(contentHost, 0);  // Fill docks last (front)
 
             ShowView(new UcDashboard(), btnMenu1);
+            LoadStorylineLogo();
+        }
+
+        private void LoadStorylineLogo()
+        {
+            try
+            {
+                string logoPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "storyline_logo.png");
+                if (System.IO.File.Exists(logoPath))
+                {
+                    using (var temp = Image.FromFile(logoPath))
+                    {
+                        picBrand.Image = new Bitmap(temp);
+                        picBrand.SizeMode = PictureBoxSizeMode.Zoom;
+                    }
+                }
+            }
+            catch { }
         }
 
         private void MenuClick(int index)
         {
             UserControl view = index switch
             {
-                0 => new UcDashboard(),
-                1 => new UcMoviesAndHalls(),
-                2 => new UcScheduleCoordinator(),
-                3 => new UcFnBConcession(),
+                0 => managerApi is null ? new UcDashboard() : new UcDashboard(managerApi),
+                1 => managerApi is null ? new UcMoviesAndHalls() : new UcMoviesAndHalls(managerApi),
+                2 => managerApi is null ? new UcScheduleCoordinator() : new UcScheduleCoordinator(managerApi),
+                3 => managerApi is null ? new UcFnBConcession() : new UcFnBConcession(managerApi),
                 4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
                 5 => new UcCustomerLoyalty(),
                 6 => new UcAdminConsole(),

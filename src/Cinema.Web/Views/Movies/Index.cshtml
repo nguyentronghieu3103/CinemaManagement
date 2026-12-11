@@ -1,0 +1,191 @@
+@{
+    ViewData["Title"] = "Danh Sách Phim";
+    var initialTab = ViewBag.InitialTab as string ?? "now";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Phim</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+        <div class="nav-tabs-clean">
+            <button type="button" class="tab-clean-btn @(initialTab == "now" ? "active" : "")" id="tabNow" onclick="setCat('now')">Phim Đang Chiếu</button>
+            <button type="button" class="tab-clean-btn @(initialTab == "upcoming" ? "active" : "")" id="tabUp" onclick="setCat('upcoming')">Phim Sắp Chiếu</button>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="filter-pill active" onclick="setFmt('all', this)">Tất cả</button>
+            <button type="button" class="filter-pill" onclick="setFmt('2D', this)">2D</button>
+            <button type="button" class="filter-pill" onclick="setFmt('3D', this)">3D</button>
+            <button type="button" class="filter-pill" onclick="setFmt('IMAX', this)">IMAX</button>
+
+            <select id="movieGenreFilter" class="form-select form-control-theme py-1 px-3 small" style="width: 165px;" onchange="resetAndLoad()">
+                <option value="all">Mọi thể loại</option>
+            </select>
+
+            <select id="movieSortFilter" class="form-select form-control-theme py-1 px-3 small" style="width: 155px;" onchange="resetAndLoad()">
+                <option value="default">Mặc định</option>
+                <option value="rating">Điểm cao nhất</option>
+                <option value="duration">Thời lượng dài nhất</option>
+            </select>
+
+            <input type="text" id="movieSearch" class="form-control form-control-theme py-1 px-3" style="width: 185px;" placeholder="Tìm tên phim..." oninput="debouncedLoad()" />
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 small text-muted-theme">
+        <span id="moviesCountMeta">Đang tải danh sách phim từ SQL Server...</span>
+        <span id="moviesPageMeta" class="tabular-nums"></span>
+    </div>
+
+    <div class="row g-4" id="moviesCatalogGrid"></div>
+
+    <div class="d-flex justify-content-center align-items-center gap-2 mt-5" id="moviesPagination"></div>
+</div>
+
+@section Scripts {
+<script>
+    let curCat = "@initialTab";
+    let curFmt = "all";
+    let curPage = 1;
+    let genresLoaded = false;
+    let searchTimer = null;
+
+    function setCat(c) {
+        curCat = c;
+        curPage = 1;
+        document.getElementById("tabNow").classList.toggle("active", c === "now");
+        document.getElementById("tabUp").classList.toggle("active", c === "upcoming");
+        loadMovies();
+    }
+
+    function setFmt(f, btn) {
+        curFmt = f;
+        curPage = 1;
+        document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadMovies();
+    }
+
+    function resetAndLoad() {
+        curPage = 1;
+        loadMovies();
+    }
+
+    function debouncedLoad() {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { curPage = 1; loadMovies(); }, 220);
+    }
+
+    function goPage(p) {
+        curPage = p;
+        loadMovies();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function loadMovies() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const q = (document.getElementById("movieSearch").value || "").trim();
+        const genre = document.getElementById("movieGenreFilter").value;
+        const sortBy = document.getElementById("movieSortFilter").value;
+        const grid = document.getElementById("moviesCatalogGrid");
+
+        grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tải phim...</div>`;
+
+        try {
+            const params = new URLSearchParams({
+                tab: curCat,
+                format: curFmt,
+                genre,
+                sort: sortBy,
+                q,
+                page: String(curPage),
+                pageSize: "24"
+            });
+            const res = await fetch(`/api/customer/movies?${params.toString()}`);
+            if (!res.ok) throw new Error("API error");
+            const data = await res.json();
+
+            if (!genresLoaded && Array.isArray(data.genres)) {
+                const sel = document.getElementById("movieGenreFilter");
+                sel.innerHTML = `<option value="all">Mọi thể loại</option>` +
+                    data.genres.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+                genresLoaded = true;
+            }
+
+            document.getElementById("moviesCountMeta").innerText =
+                `Tìm thấy ${data.totalCount.toLocaleString("vi-VN")} phim ${curCat === "now" ? "đang chiếu" : "sắp chiếu"}`;
+            document.getElementById("moviesPageMeta").innerText =
+                data.totalCount > 0 ? `Trang ${data.page} / ${data.totalPages}` : "";
+
+            if (!data.items || !data.items.length) {
+                grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không tìm thấy phim phù hợp với bộ lọc hiện tại.</div>`;
+                document.getElementById("moviesPagination").innerHTML = "";
+                return;
+            }
+
+            grid.innerHTML = data.items.map((m, i) => {
+                const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
+                const bookUrl = firstShow
+                    ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(firstShow.dateDisplay)}`
+                    : `/Movies/Details/${m.id}`;
+
+                const showRow = curCat === "now" && m.showtimes.length
+                    ? `<div class="d-flex flex-wrap gap-1 mt-2">${m.showtimes.slice(0, 3).map(s =>
+                        `<a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn py-1 px-2 tabular-nums" title="${esc(s.dateDisplay)} · ${esc(s.room)}">${esc(s.time)}</a>`
+                    ).join("")}</div>`
+                    : `<div class="small text-muted-theme mt-1">Khởi chiếu ${esc(m.releaseDate)}</div>`;
+
+                return `
+                    <div class="col-xl-3 col-lg-4 col-sm-6 reveal-up" style="transition-delay: ${Math.min(i * 40, 200)}ms;">
+                        <div class="movie-tile">
+                            <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
+                                <img src="${esc(m.poster)}" alt="${esc(m.title)}" loading="lazy" />
+                                <span class="age-pill ${esc(m.ageClass)}">${esc(m.age)}</span>
+                                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${esc(m.rating)}</span>
+                                <div class="poster-actions-overlay">
+                                    <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
+                                        <i class="bi bi-ticket-perforated-fill"></i>${curCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                    </a>
+                                    <a href="/Movies/Details/${m.id}" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation()">Chi Tiết</a>
+                                </div>
+                            </div>
+                            <a href="/Movies/Details/${m.id}" class="movie-card-title">${esc(m.title)}</a>
+                            <div class="small text-muted-theme">${esc(m.genre)} · ${m.duration}p · ${esc(m.format)}</div>
+                            ${showRow}
+                        </div>
+                    </div>
+                `;
+            }).join("");
+
+            renderPagination(data.page, data.totalPages);
+            window.StorylineMotion.initReveal();
+            window.StorylineMotion.initPosterTilt();
+        } catch (err) {
+            grid.innerHTML = `<div class="col-12 text-center py-5 text-danger">Không thể tải dữ liệu phim từ máy chủ. Vui lòng thử lại.</div>`;
+        }
+    }
+
+    function renderPagination(page, totalPages) {
+        const box = document.getElementById("moviesPagination");
+        if (totalPages <= 1) { box.innerHTML = ""; return; }
+
+        const start = Math.max(1, page - 2);
+        const end = Math.min(totalPages, page + 2);
+        let html = `<button type="button" class="btn-outline-theme btn-sm px-3" ${page <= 1 ? "disabled" : ""} onclick="goPage(${page - 1})"><i class="bi bi-chevron-left"></i> Trước</button>`;
+        if (start > 1) html += `<button type="button" class="filter-pill px-3" onclick="goPage(1)">1</button><span class="text-muted-theme">…</span>`;
+        for (let p = start; p <= end; p++) {
+            html += `<button type="button" class="filter-pill px-3 ${p === page ? "active" : ""}" onclick="goPage(${p})">${p}</button>`;
+        }
+        if (end < totalPages) html += `<span class="text-muted-theme">…</span><button type="button" class="filter-pill px-3" onclick="goPage(${totalPages})">${totalPages}</button>`;
+        html += `<button type="button" class="btn-outline-theme btn-sm px-3" ${page >= totalPages ? "disabled" : ""} onclick="goPage(${page + 1})">Sau <i class="bi bi-chevron-right"></i></button>`;
+        box.innerHTML = html;
+    }
+
+    document.addEventListener("DOMContentLoaded", loadMovies);
+</script>
+}

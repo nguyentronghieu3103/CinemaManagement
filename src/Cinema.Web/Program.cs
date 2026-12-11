@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Cinema.BLL.Services;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Web.Authorization;
 using Cinema.Web.Controllers;
 using Cinema.Web.Services;
@@ -27,6 +28,7 @@ namespace Cinema.Web
             // Add services to the container.
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
+            builder.Services.AddScoped<CustomerMovieService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
@@ -34,6 +36,22 @@ namespace Cinema.Web
             builder.Services.AddScoped<PosCheckoutService>();
             builder.Services.AddScoped<PosOrderService>();
             builder.Services.AddScoped<PosShiftService>();
+
+            // Quản lý: Repository (DAL) + Service (BLL) cho Dashboard, phim/phòng, lịch chiếu, F&B, thành viên.
+            builder.Services.AddScoped<ReportRepository>();
+            builder.Services.AddScoped<MovieRepository>();
+            builder.Services.AddScoped<AuditoriumRepository>();
+            builder.Services.AddScoped<ShowtimeRepository>();
+            builder.Services.AddScoped<ProductRepository>();
+            builder.Services.AddScoped<MemberLoyaltyRepository>();
+            builder.Services.AddScoped<ReportService>();
+            builder.Services.AddScoped<MovieService>();
+            builder.Services.AddScoped<AuditoriumService>();
+            builder.Services.AddScoped<ShowtimeService>();
+            builder.Services.AddScoped<InventoryService>();
+            builder.Services.AddScoped<MembershipService>();
+            builder.Services.AddSingleton(builder.Configuration.GetSection("Loyalty").Get<LoyaltyRewardOptions>()
+                ?? new LoyaltyRewardOptions());
             builder.Services.AddSingleton<VnpaySandbox>();
             builder.Services.AddSingleton(new PosDemoQrOptions(demoEnabled, demoLanPort, demoPublicUrl));
             builder.Services.AddSingleton(new PasswordResetOtpKey(builder.Configuration["PasswordReset:OtpKey"]));
