@@ -12,7 +12,7 @@ public sealed class MovieService(MovieRepository movies)
         if (!string.IsNullOrWhiteSpace(status) && !ManagerMovieStatus.All.Contains(status))
             throw BusinessRuleException.Invalid("invalid_status", "Trạng thái phim không hợp lệ.");
         return movies.PageAsync(string.IsNullOrWhiteSpace(status) ? null : status, search?.Trim(),
-            Math.Max(1, page), Math.Clamp(size, 1, 100), DateTime.UtcNow, ct);
+            Math.Clamp(page, 1, 100_000), Math.Clamp(size, 1, 100), DateTime.UtcNow, ct);
     }
 
     public async Task<ManagerMovieRow> UpdateStatusAsync(int id, ManagerMovieStatusInput input, CancellationToken ct)
@@ -29,7 +29,7 @@ public sealed class MovieService(MovieRepository movies)
         {
             var today = DateOnly.FromDateTime(now.Add(CinemaLocalTime.Offset));
             if (status == ManagerMovieStatus.NowShowing &&
-                (movie.LicenseStatus != "Approved" || movie.LicenseEndDate is { } end && end < today))
+                (movie.LicenseStatus != "Approved" || movie.LicenseStartDate is { } start && start > today || movie.LicenseEndDate is { } end && end < today))
                 throw new BusinessRuleException("movie_not_licensed",
                     "Phim chưa được Admin cấp phép hoặc đã hết hạn bản quyền nên chưa thể chuyển sang Đang chiếu.");
 

@@ -111,7 +111,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         CancellationToken ct = default)
     {
         DateTime nowUtc = DateTime.UtcNow;
-        page = Math.Max(1, page);
+        page = Math.Clamp(page, 1, 100_000);
         pageSize = Math.Clamp(pageSize, 1, 48);
 
         string normalizedTab = string.Equals(tab, "upcoming", StringComparison.OrdinalIgnoreCase)
@@ -138,8 +138,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         }
         else
         {
-            query = query.Where(m => m.ReleaseStatus == "ComingSoon" || !m.Showtimes.Any(s =>
-                s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive));
+            query = query.Where(m => m.ReleaseStatus == "ComingSoon");
         }
 
         if (!string.IsNullOrEmpty(normalizedFormat) && !normalizedFormat.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -157,9 +156,9 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         if (!string.IsNullOrEmpty(normalizedQuery))
         {
             query = query.Where(m =>
-                m.Title.Contains(normalizedQuery) ||
-                (m.Genre != null && m.Genre.Contains(normalizedQuery)) ||
-                (m.CastText != null && m.CastText.Contains(normalizedQuery)));
+                EF.Functions.Collate(m.Title, "Vietnamese_100_CI_AI").Contains(normalizedQuery) ||
+                (m.Genre != null && EF.Functions.Collate(m.Genre, "Vietnamese_100_CI_AI").Contains(normalizedQuery)) ||
+                (m.CastText != null && EF.Functions.Collate(m.CastText, "Vietnamese_100_CI_AI").Contains(normalizedQuery)));
         }
 
         int totalCount = await query.CountAsync(ct);
@@ -222,6 +221,8 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         string? q = null,
         CancellationToken ct = default)
     {
+        if (date == DateOnly.MaxValue)
+            throw BusinessRuleException.Invalid("invalid_date", "Ngày không hợp lệ.");
         DateTime nowUtc = DateTime.UtcNow;
         DateOnly todayLocal = DateOnly.FromDateTime(new DateTimeOffset(nowUtc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset).DateTime);
 
@@ -273,8 +274,8 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         if (!string.IsNullOrEmpty(normalizedQuery))
         {
             query = query.Where(s =>
-                s.Movie.Title.Contains(normalizedQuery) ||
-                (s.Movie.Genre != null && s.Movie.Genre.Contains(normalizedQuery)));
+                EF.Functions.Collate(s.Movie.Title, "Vietnamese_100_CI_AI").Contains(normalizedQuery) ||
+                (s.Movie.Genre != null && EF.Functions.Collate(s.Movie.Genre, "Vietnamese_100_CI_AI").Contains(normalizedQuery)));
         }
 
         var rows = await query
@@ -375,7 +376,8 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         DateTime nowUtc = DateTime.UtcNow;
         var items = await db.Movies.AsNoTracking()
             .Where(m => m.LicenseStatus == "Approved" &&
-                        (m.Title.Contains(term) || (m.Genre != null && m.Genre.Contains(term))))
+                        (EF.Functions.Collate(m.Title, "Vietnamese_100_CI_AI").Contains(term) ||
+                         (m.Genre != null && EF.Functions.Collate(m.Genre, "Vietnamese_100_CI_AI").Contains(term))))
             .OrderByDescending(m => m.Showtimes.Any(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc))
             .ThenBy(m => m.MovieId)
             .Take(Math.Clamp(take, 1, 12))

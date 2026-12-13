@@ -5,6 +5,7 @@ using Cinema.Web.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Cinema.Web.ApiControllers;
 
@@ -13,16 +14,16 @@ namespace Cinema.Web.ApiControllers;
 [Authorize(Policy = InternalAuth.Policy)]
 public sealed class InternalAuthController(InternalAuthService auth) : ControllerBase
 {
+    public const string LoginRateLimitPolicy = "internal-login";
+
     [AllowAnonymous]
+    [EnableRateLimiting(LoginRateLimitPolicy)]
     [HttpPost("login")]
     public async Task<ActionResult<InternalUser>> Login(
         InternalLoginRequest input, CancellationToken cancellationToken)
     {
         var (user, mustChangePassword, credentialVersion) =
             await auth.AuthenticateAsync(input, cancellationToken);
-
-        if (mustChangePassword)
-            return StatusCode(StatusCodes.Status403Forbidden);
 
         if (user is null)
             return Unauthorized();
@@ -35,11 +36,14 @@ public sealed class InternalAuthController(InternalAuthService auth) : Controlle
             new(InternalAuth.CredentialVersionClaim, credentialVersion.ToString())
         ];
 
+        if (mustChangePassword)
+            claims = [.. claims, new(InternalAuth.MustChangePasswordClaim, "1")];
+
         var principal = new ClaimsPrincipal(
             new ClaimsIdentity(claims, InternalAuth.Scheme));
 
         await HttpContext.SignInAsync(InternalAuth.Scheme, principal);
-        return Ok(user);
+        return Ok(new { user.UserAccountId, user.DisplayName, user.RoleCode, MustChangePassword = mustChangePassword });
     }
 
     [HttpGet("me")]
@@ -57,4 +61,8 @@ public sealed class InternalAuthController(InternalAuthService auth) : Controlle
         await HttpContext.SignOutAsync(InternalAuth.Scheme);
         return NoContent();
     }
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(InternalChangePasswordRequest input, CancellationToken ct)
+    { try { await auth.ChangePasswordAsync(int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), input.CurrentPassword, input.NewPassword, ct); await HttpContext.SignOutAsync(InternalAuth.Scheme); return NoContent(); }
+      catch (BusinessRuleException ex) { return Problem(statusCode: ex.Status, detail: ex.Message, extensions: new Dictionary<string, object?> { ["code"] = ex.Code }); } }
 }

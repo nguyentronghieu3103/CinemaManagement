@@ -29,6 +29,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
     public async Task<List<ManagerShowtimeRow>> ListAsync(DateOnly date, CancellationToken ct)
     {
+        if (date == DateOnly.MaxValue)
+            throw BusinessRuleException.Invalid("invalid_date", "Ngày không hợp lệ.");
         var facts = await showtimes.ListAsync(ReportService.ToUtc(date), ReportService.ToUtc(date.AddDays(1)), ct);
         return await RowsAsync(facts, ct);
     }
