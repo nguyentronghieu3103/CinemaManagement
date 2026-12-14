@@ -32,6 +32,7 @@ namespace Cinema.Web
             builder.Services.AddScoped<CustomerMovieService>();
             builder.Services.AddHttpClient();
             builder.Services.AddScoped<CustomerAuthService>();
+            builder.Services.AddScoped<CustomerSettingsService>();
             builder.Services.AddScoped<CustomerBookingService>();
             builder.Services.AddScoped<CustomerTicketLookupService>();
             builder.Services.AddScoped<CustomerAiAssistantService>();

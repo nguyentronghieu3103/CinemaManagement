@@ -5,8 +5,15 @@ namespace Cinema.Web.Controllers;
 
 [ApiController]
 [Route("api/customer")]
-public sealed class CustomerCatalogApiController(CustomerMovieService movies) : ControllerBase
+public sealed class CustomerCatalogApiController(
+    CustomerMovieService movies,
+    CustomerSettingsService settings) : ControllerBase
 {
+    [HttpGet("settings")]
+    public async Task<ActionResult<CustomerCinemaSettingsDto>> GetSettings(CancellationToken ct = default)
+    {
+        return Ok(await settings.GetEffectiveSettingsAsync(ct));
+    }
     [HttpGet("movies/featured")]
     public async Task<ActionResult<IReadOnlyList<CustomerMovieCardDto>>> GetFeatured(
         [FromQuery] string tab = "now",

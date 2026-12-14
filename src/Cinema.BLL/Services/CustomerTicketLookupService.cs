@@ -26,7 +26,8 @@ public sealed record CustomerLookupTicketDto(
     decimal RefundFee,
     decimal RefundNetAmount,
     bool CanAddCombo,
-    bool CanRequestRefund);
+    bool CanRequestRefund,
+    int RefundCutoffMinutes = 60);
 
 public sealed record CustomerAddComboRequest(
     int OrderId,
@@ -44,7 +45,8 @@ public sealed record CustomerLookupResult<T>(
 
 public sealed class CustomerTicketLookupService(
     CinemaDbContext db,
-    PosConcessionService posConcessions)
+    PosConcessionService posConcessions,
+    CustomerSettingsService settingsService)
 {
     public async Task<CustomerLookupTicketDto?> LookupAsync(string query, CancellationToken ct = default)
     {
@@ -250,13 +252,16 @@ public sealed class CustomerTicketLookupService(
             if (order.Status != "Paid")
                 return new(false, "Đơn vé không ở trạng thái đã thanh toán để hoàn tiền.");
 
+            var settings = await settingsService.GetEffectiveSettingsAsync(ct);
             DateTime nowUtc = DateTime.UtcNow;
-            if (order.Showtime.StartsAtUtc < nowUtc.AddMinutes(60))
-                return new(false, "Chỉ hỗ trợ yêu cầu hoàn vé trước giờ chiếu tối thiểu 60 phút.");
+            if (order.Showtime.StartsAtUtc < nowUtc.AddMinutes(settings.RefundCutoffMinutes))
+                return new(false, $"Chỉ hỗ trợ yêu cầu hoàn vé trước giờ chiếu tối thiểu {settings.RefundCutoffMinutes} phút.");
 
-            bool anyCheckedIn = await db.Tickets.AsNoTracking()
-                .AnyAsync(t => t.OrderId == order.OrderId && t.CheckedInAtUtc != null, ct);
-            if (anyCheckedIn)
+            var ticketList = await db.Tickets.AsNoTracking()
+                .Where(t => t.OrderId == order.OrderId)
+                .Select(t => new { t.CheckedInAtUtc, t.CancelledAtUtc })
+                .ToListAsync(ct);
+            if (ticketList.Any(t => t.CheckedInAtUtc != null))
                 return new(false, "Vé đã được soát vào rạp, không thể hoàn tiền.");
 
             bool existingPending = await db.RefundRequests.AsNoTracking()
@@ -265,7 +270,8 @@ public sealed class CustomerTicketLookupService(
                 return new(false, "Đơn vé này đã có yêu cầu hoàn tiền trước đó.");
 
             decimal paidAmount = Math.Max(0, order.TotalAmount ?? (order.Subtotal - order.RewardDiscount));
-            decimal fee = Math.Min(10000m, paidAmount);
+            int activeTickets = Math.Max(1, ticketList.Count(t => t.CancelledAtUtc == null));
+            decimal fee = Math.Min(settings.FixedRefundFee * activeTickets, paidAmount);
 
             db.RefundRequests.Add(new RefundRequest
             {
@@ -346,7 +352,9 @@ public sealed class CustomerTicketLookupService(
                     ? "Đã vào rạp"
                     : "Hợp lệ · Chưa soát vé";
 
-        decimal fee = order.LatestRefund?.RefundFee ?? Math.Min(10000m, order.TotalAmount);
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        int activeTicketCount = Math.Max(1, order.Tickets.Count(t => t.CancelledAtUtc == null));
+        decimal fee = order.LatestRefund?.RefundFee ?? Math.Min(settings.FixedRefundFee * activeTicketCount, order.TotalAmount);
         decimal net = Math.Max(0, order.TotalAmount - fee);
         var local = ToLocal(order.StartsAtUtc);
 
@@ -369,7 +377,8 @@ public sealed class CustomerTicketLookupService(
             fee,
             net,
             CanAddCombo: order.Status == "Paid" && !isCheckedIn && !isRefundPending && !isRefunded,
-            CanRequestRefund: order.Status == "Paid" && !isCheckedIn && !isRefundPending && !isRefunded && order.StartsAtUtc >= nowUtc.AddMinutes(60));
+            CanRequestRefund: order.Status == "Paid" && !isCheckedIn && !isRefundPending && !isRefunded && order.StartsAtUtc >= nowUtc.AddMinutes(settings.RefundCutoffMinutes),
+            RefundCutoffMinutes: settings.RefundCutoffMinutes);
     }
 
     private static DateTimeOffset ToLocal(DateTime utc) =>

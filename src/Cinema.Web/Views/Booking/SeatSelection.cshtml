@@ -324,6 +324,7 @@
     let curStep = 1;
     let pickedSeats = [];
     let activeSeat = null;
+    let configuredHoldMinutes = 10;
     let holdSeconds = 600;
     let holdExpiresAtMs = null;
     let holdTimerId = null;
@@ -392,7 +393,8 @@
         }
         if (curStep === 1 || !holdExpiresAtMs) {
             badge.className = "badge bg-secondary fs-6 tabular-nums px-3 py-2";
-            badge.innerText = pickedSeats.length ? "10:00 · Chưa giữ" : "--:--";
+            const mm = String(configuredHoldMinutes).padStart(2, "0");
+            badge.innerText = pickedSeats.length ? `${mm}:00 · Chưa giữ` : "--:--";
             return;
         }
         const m = String(Math.floor(holdSeconds / 60)).padStart(2, "0");
@@ -416,7 +418,7 @@
                 clearInterval(holdTimerId);
                 holdTimerId = null;
                 holdExpiresAtMs = null;
-                holdSeconds = 600;
+                holdSeconds = configuredHoldMinutes * 60;
                 await releaseActiveHoldIfAny();
                 pickedSeats = [];
                 activeSeat = null;
@@ -425,7 +427,7 @@
                 goStep(1);
                 await loadRealBookingInit(false);
                 renderHoldBadge();
-                window.StorylineToast.show("Hết thời gian giữ ghế (10:00). Ghế đã được mở lại, vui lòng chọn lại!", "error");
+                window.StorylineToast.show(`Hết thời gian giữ ghế (${String(configuredHoldMinutes).padStart(2, "0")}:00). Ghế đã được mở lại, vui lòng chọn lại!`, "error");
                 return;
             }
             renderHoldBadge();
@@ -1211,6 +1213,10 @@
                 return;
             }
             const data = await res.json();
+            if (data.seatHoldMinutes && data.seatHoldMinutes > 0) {
+                configuredHoldMinutes = data.seatHoldMinutes;
+                if (!holdExpiresAtMs) holdSeconds = configuredHoldMinutes * 60;
+            }
             bkMovie = {
                 ...bkMovie,
                 id: String(data.movieId),
