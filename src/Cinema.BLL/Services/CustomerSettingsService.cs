@@ -18,13 +18,15 @@ public sealed record CustomerCinemaSettingsDto(
 
 public sealed class CustomerSettingsService(CinemaDbContext db)
 {
+    internal const string DefaultCinemaName = "Storyline Cinema";
+
     public async Task<CustomerCinemaSettingsDto> GetEffectiveSettingsAsync(CancellationToken ct = default)
     {
         var row = await db.CinemaSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         if (row is null)
         {
             return new CustomerCinemaSettingsDto(
-                CinemaName: "Storyline Cinema",
+                CinemaName: DefaultCinemaName,
                 Address: "123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM",
                 Hotline: "1900 8888",
                 OpensAt: "08:00",
@@ -37,8 +39,8 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
                 GateClosesAfterStartMinutes: 15);
         }
 
-        string name = string.IsNullOrWhiteSpace(row.CinemaName) || row.CinemaName.Equals("Cinema", StringComparison.OrdinalIgnoreCase)
-            ? "Storyline Cinema"
+        string name = string.IsNullOrWhiteSpace(row.CinemaName)
+            ? DefaultCinemaName
             : row.CinemaName.Trim();
 
         string address = string.IsNullOrWhiteSpace(row.Address) || row.Address.Contains("Chưa cấu hình", StringComparison.OrdinalIgnoreCase)

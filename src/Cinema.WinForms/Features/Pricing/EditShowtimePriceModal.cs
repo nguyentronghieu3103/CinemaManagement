@@ -17,6 +17,10 @@ namespace Cinema.WinForms.Features.Pricing
         private readonly ManagerShowtimeRow? row;
         private readonly CancellationTokenSource lifetime = new();
 
+        public EditShowtimePriceModal() : this(string.Empty)
+        {
+        }
+
         public EditShowtimePriceModal(string code)
         {
             this.code = code;

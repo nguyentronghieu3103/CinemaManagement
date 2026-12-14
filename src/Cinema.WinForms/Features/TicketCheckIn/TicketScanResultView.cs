@@ -6,6 +6,11 @@ public partial class TicketScanResultView : UserControl
 {
     private readonly Label lblResultDetail;
     private bool canConfirm;
+    private readonly TextBox groupSeats = new()
+    {
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
+        TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.None, Visible = false
+    };
 
     public TicketScanResultView()
     {
@@ -34,6 +39,15 @@ public partial class TicketScanResultView : UserControl
         lblResultStatus.BackColor = accepted ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 226, 226);
         lblResultStatus.ForeColor = accepted ? Color.FromArgb(22, 101, 52) : Color.FromArgb(153, 27, 27);
         lblSeatCode.Text = accepted ? result.SeatCode ?? "—" : "—";
+        if (groupSeats.Parent is null)
+        {
+            groupSeats.Font = lblResultSession.Font;
+            lblSeatCode.Controls.Add(groupSeats);
+        }
+        groupSeats.Visible = accepted && result.SeatCode?.Contains(',') == true;
+        groupSeats.Text = result.SeatCode;
+        if (groupSeats.Visible)
+            lblSeatCode.Text = string.Empty;
         lblResultSession.Text = $"{result.Session.AuditoriumName}  ·  Suất {result.Session.StartsAt:HH:mm}";
         lblResultDetail.Text = result.Detail;
         SetBusy(false);

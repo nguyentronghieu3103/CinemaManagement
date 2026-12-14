@@ -135,6 +135,28 @@ public partial class MainForm
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
         }
+        catch (PosPaymentApiException ex) when (ex.Code == "shift_payment_pending" && !IsDisposed)
+        {
+            if (!shiftHandoverView.Visible)
+                return;
+
+            if (holdAttempt is { Hold: { } hold } selection && hold.ExpiresAtUtc > DateTimeOffset.UtcNow &&
+                replacementKey is null && !holdBusy)
+            {
+                // Keep the existing payment screen, including any pending VNPAY transaction.
+                if (activeTicketSalesView != paymentView)
+                    ShowHeldPayment(selection, hold);
+                DisplayTicketSales();
+                paymentView.UpdateHoldCountdown();
+                paymentView.ShowHoldNotice("Hoàn tất hoặc hủy đơn trước khi kết ca.");
+                await paymentView.PollPaymentAsync();
+            }
+            else
+            {
+                MessageBox.Show(this, ex.Message + "\nChưa xác định được đơn trên máy này. Kiểm tra máy đã giữ ghế hoặc chờ hết hạn.",
+                    "Quản lý ca", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
         catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException or OperationCanceledException)
         {
             string message = ex is PosPaymentApiException problem ? problem.Message :

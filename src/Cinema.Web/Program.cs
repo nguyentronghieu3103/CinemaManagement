@@ -225,6 +225,20 @@ namespace Cinema.Web
             }
             app.UseRouting();
             app.UseRateLimiter();
+            app.Use(async (context, next) =>
+            {
+                try
+                {
+                    context.RequestAborted.ThrowIfCancellationRequested();
+                    await next(context);
+                }
+                catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                {
+                    // The client abandoned the request, including during a permission lookup.
+                    if (!context.Response.HasStarted)
+                        context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+                }
+            });
             app.UseAuthentication();
             app.UseAuthorization();
             app.UseMiddleware<ManagerPermissionMiddleware>();

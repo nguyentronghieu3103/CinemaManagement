@@ -37,4 +37,7 @@ public sealed record ManagerSeatMap(int AuditoriumId, string Name, string Screen
 /// <summary>IsActive = false nghĩa là ghế hỏng/khóa, POS không bán được.</summary>
 public sealed record ManagerSeatChange(int SeatId, string SeatType, bool IsActive);
 
-public sealed record ManagerSeatMapInput(IReadOnlyList<ManagerSeatChange> Seats);
+public sealed record ManagerSeatEdit(int Row, int Column, string SeatType, bool IsActive);
+
+public sealed record ManagerSeatMapInput(IReadOnlyList<ManagerSeatChange>? Seats,
+    IReadOnlyList<ManagerSeatEdit>? Edits = null, IReadOnlyList<ManagerSeat>? OriginalSeats = null);

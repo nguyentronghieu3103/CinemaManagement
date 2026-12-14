@@ -315,17 +315,18 @@ partial class MainForm
         // 
         // btnLogout
         // 
-        btnLogout.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        btnLogout.Dock = DockStyle.Fill;
         btnLogout.BackColor = Color.White;
         btnLogout.Enabled = false;
         btnLogout.FlatAppearance.BorderSize = 0;
         btnLogout.FlatStyle = FlatStyle.Flat;
         btnLogout.Location = new Point(1011, 9);
-        btnLogout.Margin = new Padding(0);
+        btnLogout.Margin = new Padding(0, 9, 0, 9);
         btnLogout.Name = "btnLogout";
         btnLogout.Size = new Size(105, 34);
         btnLogout.TabIndex = 3;
         btnLogout.Text = "Đăng xuất";
+        btnLogout.TextAlign = ContentAlignment.MiddleCenter;
         btnLogout.UseVisualStyleBackColor = false;
         // 
         // pnlWorkspace

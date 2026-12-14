@@ -17,6 +17,10 @@ namespace Cinema.WinForms.Features.Members
         private readonly CancellationTokenSource lifetime = new();
         private ManagerMemberDetail? detail;
 
+        public CustomerDetailModal() : this(string.Empty, string.Empty)
+        {
+        }
+
         public CustomerDetailModal(string name, string tier)
         {
             this.customerName = name;

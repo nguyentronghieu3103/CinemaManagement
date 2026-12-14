@@ -24,7 +24,6 @@ partial class ConcessionSelectionView
         layoutCatalog = new TableLayoutPanel();
         layoutHeading = new TableLayoutPanel();
         lblTitle = new Label();
-        lblCountdown = new Label();
         flowCategories = new FlowLayoutPanel();
         btnAll = new Button();
         btnCombo = new Button();
@@ -53,7 +52,6 @@ partial class ConcessionSelectionView
         lblTotalCaption = new Label();
         lblTotal = new Label();
         lblNotice = new Label();
-        layoutButtons = new TableLayoutPanel();
         btnBack = new Button();
         btnContinue = new Button();
         layoutPage.SuspendLayout();
@@ -70,7 +68,6 @@ partial class ConcessionSelectionView
         layoutTicketRow.SuspendLayout();
         pnlOrderScroll.SuspendLayout();
         layoutTotal.SuspendLayout();
-        layoutButtons.SuspendLayout();
         SuspendLayout();
         // 
         // layoutPage
@@ -78,14 +75,16 @@ partial class ConcessionSelectionView
         layoutPage.ColumnCount = 1;
         layoutPage.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         layoutPage.Controls.Add(progressBar, 0, 0);
-        layoutPage.Controls.Add(layoutWorkArea, 0, 1);
+        layoutPage.Controls.Add(layoutHeading, 0, 1);
+        layoutPage.Controls.Add(layoutWorkArea, 0, 2);
         layoutPage.Dock = DockStyle.Fill;
         layoutPage.Location = new Point(0, 0);
         layoutPage.Margin = new Padding(0);
         layoutPage.Name = "layoutPage";
         layoutPage.Padding = new Padding(22, 15, 22, 20);
-        layoutPage.RowCount = 2;
+        layoutPage.RowCount = 3;
         layoutPage.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
+        layoutPage.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
         layoutPage.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutPage.Size = new Size(1400, 825);
         layoutPage.TabIndex = 0;
@@ -110,7 +109,7 @@ partial class ConcessionSelectionView
         layoutWorkArea.Controls.Add(pnlSummary, 1, 0);
         layoutWorkArea.Dock = DockStyle.Fill;
         layoutWorkArea.Location = new Point(22, 77);
-        layoutWorkArea.Margin = new Padding(0, 12, 0, 0);
+        layoutWorkArea.Margin = new Padding(0);
         layoutWorkArea.Name = "layoutWorkArea";
         layoutWorkArea.RowCount = 1;
         layoutWorkArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -121,15 +120,13 @@ partial class ConcessionSelectionView
         // 
         layoutCatalog.ColumnCount = 1;
         layoutCatalog.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layoutCatalog.Controls.Add(layoutHeading, 0, 0);
-        layoutCatalog.Controls.Add(flowCategories, 0, 1);
-        layoutCatalog.Controls.Add(pnlProductScroll, 0, 2);
+        layoutCatalog.Controls.Add(flowCategories, 0, 0);
+        layoutCatalog.Controls.Add(pnlProductScroll, 0, 1);
         layoutCatalog.Dock = DockStyle.Fill;
         layoutCatalog.Location = new Point(0, 0);
         layoutCatalog.Margin = new Padding(0, 0, 12, 0);
         layoutCatalog.Name = "layoutCatalog";
-        layoutCatalog.RowCount = 3;
-        layoutCatalog.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
+        layoutCatalog.RowCount = 2;
         layoutCatalog.RowStyles.Add(new RowStyle());
         layoutCatalog.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutCatalog.Size = new Size(838, 728);
@@ -139,16 +136,15 @@ partial class ConcessionSelectionView
         // 
         layoutHeading.ColumnCount = 2;
         layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 81F));
+        layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200F));
         layoutHeading.Controls.Add(lblTitle, 0, 0);
-        layoutHeading.Controls.Add(lblCountdown, 1, 0);
+        layoutHeading.Controls.Add(btnBack, 1, 0);
         layoutHeading.Dock = DockStyle.Fill;
         layoutHeading.Location = new Point(0, 0);
         layoutHeading.Margin = new Padding(0);
         layoutHeading.Name = "layoutHeading";
-        layoutHeading.RowCount = 2;
-        layoutHeading.RowStyles.Add(new RowStyle(SizeType.Absolute, 60F));
-        layoutHeading.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
+        layoutHeading.RowCount = 1;
+        layoutHeading.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutHeading.Size = new Size(838, 60);
         layoutHeading.TabIndex = 0;
         // 
@@ -164,21 +160,6 @@ partial class ConcessionSelectionView
         lblTitle.Text = "CHỌN BẮP NƯỚC & COMBO";
         lblTitle.TextAlign = ContentAlignment.MiddleLeft;
         lblTitle.UseMnemonic = false;
-        // 
-        // lblCountdown
-        // 
-        lblCountdown.AccessibleName = "Thời gian giữ ghế";
-        lblCountdown.BackColor = Color.FromArgb(219, 234, 254);
-        lblCountdown.Dock = DockStyle.Fill;
-        lblCountdown.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        lblCountdown.ForeColor = Color.FromArgb(30, 64, 175);
-        lblCountdown.Location = new Point(757, 11);
-        lblCountdown.Margin = new Padding(0, 11, 0, 11);
-        lblCountdown.Name = "lblCountdown";
-        lblCountdown.Size = new Size(81, 38);
-        lblCountdown.TabIndex = 1;
-        lblCountdown.Text = "—";
-        lblCountdown.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // flowCategories
         // 
@@ -364,7 +345,7 @@ partial class ConcessionSelectionView
         layoutSummary.Controls.Add(pnlOrderScroll, 0, 3);
         layoutSummary.Controls.Add(layoutTotal, 0, 4);
         layoutSummary.Controls.Add(lblNotice, 0, 6);
-        layoutSummary.Controls.Add(layoutButtons, 0, 7);
+        layoutSummary.Controls.Add(btnContinue, 0, 7);
         layoutSummary.Dock = DockStyle.Fill;
         layoutSummary.Location = new Point(1, 1);
         layoutSummary.Margin = new Padding(0);
@@ -620,23 +601,6 @@ partial class ConcessionSelectionView
         lblNotice.TextAlign = ContentAlignment.MiddleLeft;
         lblNotice.Text = "Chưa có vé được chọn";
         // 
-        // layoutButtons
-        // 
-        layoutButtons.ColumnCount = 2;
-        layoutButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43F));
-        layoutButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57F));
-        layoutButtons.Controls.Add(btnBack, 0, 0);
-        layoutButtons.Controls.Add(btnContinue, 1, 0);
-        layoutButtons.Dock = DockStyle.Fill;
-        layoutButtons.Location = new Point(14, 621);
-        layoutButtons.Margin = new Padding(0);
-        layoutButtons.Name = "layoutButtons";
-        layoutButtons.RowCount = 2;
-        layoutButtons.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
-        layoutButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 0F));
-        layoutButtons.Size = new Size(476, 52);
-        layoutButtons.TabIndex = 6;
-        // 
         // btnBack
         // 
         btnBack.BackColor = Color.White;
@@ -647,7 +611,7 @@ partial class ConcessionSelectionView
         btnBack.FlatStyle = FlatStyle.Flat;
         btnBack.ForeColor = Color.FromArgb(15, 23, 42);
         btnBack.Location = new Point(0, 0);
-        btnBack.Margin = new Padding(0, 0, 8, 0);
+        btnBack.Margin = new Padding(0, 11, 0, 11);
         btnBack.Name = "btnBack";
         btnBack.Size = new Size(196, 52);
         btnBack.TabIndex = 0;
@@ -704,7 +668,6 @@ partial class ConcessionSelectionView
         pnlOrderScroll.ResumeLayout(false);
         pnlOrderScroll.PerformLayout();
         layoutTotal.ResumeLayout(false);
-        layoutButtons.ResumeLayout(false);
         ResumeLayout(false);
     }
 
@@ -714,7 +677,6 @@ partial class ConcessionSelectionView
     private TableLayoutPanel layoutCatalog;
     private TableLayoutPanel layoutHeading;
     private Label lblTitle;
-    private Label lblCountdown;
     private FlowLayoutPanel flowCategories;
     private Button btnAll;
     private Button btnCombo;
@@ -743,7 +705,6 @@ partial class ConcessionSelectionView
     private Label lblTotalCaption;
     private Label lblTotal;
     private Label lblNotice;
-    private TableLayoutPanel layoutButtons;
     private Button btnBack;
     private Button btnContinue;
 }

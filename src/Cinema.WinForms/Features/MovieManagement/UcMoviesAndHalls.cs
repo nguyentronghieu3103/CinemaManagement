@@ -85,12 +85,11 @@ namespace Cinema.WinForms.Features.MovieManagement
                     gridMovies.CurrentCell = gridMovies.Rows[e.RowIndex].Cells[e.ColumnIndex >= 0 ? e.ColumnIndex : 0];
             };
 
-            var hallButtons = new[] { btnHall1, btnHall2, btnHall3, btnHall4 };
-            for (int i = 0; i < hallButtons.Length; i++)
+            tlpHalls.SizeChanged += (_, _) =>
             {
-                int index = i;
-                hallButtons[i].Click += async (_, _) => await OpenSeatMapAsync(index);
-            }
+                if (tlpHalls.ColumnCount != RoomColumns)
+                    ArrangeRoomCards();
+            };
 
             Disposed += (_, _) =>
             {
@@ -174,50 +173,104 @@ namespace Cinema.WinForms.Features.MovieManagement
             }, "Chưa tải được danh sách phòng chiếu.");
         }
 
+        private int RoomColumns => Math.Clamp(tlpHalls.ClientSize.Width / LogicalToDeviceUnits(230), 1, 4);
+
         private void RenderRooms()
         {
-            var cards = new[]
+            tlpHalls.SuspendLayout();
+            try
             {
-                (hallCard1, lblHall1Name, lblHall1Type, lblHall1Seats, lblHall1Status, btnHall1),
-                (hallCard2, lblHall2Name, lblHall2Type, lblHall2Seats, lblHall2Status, btnHall2),
-                (hallCard3, lblHall3Name, lblHall3Type, lblHall3Seats, lblHall3Status, btnHall3),
-                (hallCard4, lblHall4Name, lblHall4Type, lblHall4Seats, lblHall4Status, btnHall4)
-            };
-            for (int i = 0; i < cards.Length; i++)
+                while (tlpHalls.Controls.Count > 0)
+                    tlpHalls.Controls[0].Dispose();
+                int columns = RoomColumns;
+                tlpHalls.ColumnCount = columns;
+                tlpHalls.RowCount = (rooms.Length + columns - 1) / columns;
+                for (int i = 0; i < rooms.Length; i++)
+                    tlpHalls.Controls.Add(CreateRoomCard(rooms[i]), i % columns, i / columns);
+                ArrangeRoomCards();
+            }
+            finally
             {
-                var (card, name, type, seats, status, button) = cards[i];
-                if (i >= rooms.Length)
-                {
-                    card.Visible = false;
-                    continue;
-                }
-
-                var room = rooms[i];
-                card.Visible = true;
-                name.Text = room.Name;
-                type.Text = $"Màn hình: {room.ScreenType} · {room.Rows} hàng × {room.Columns} cột";
-                type.AutoSize = true;
-                seats.Text = $"{room.Seats - room.Locked} ghế bán được · Thường {room.Standard} · VIP {room.Vip} · Đôi {room.Sweetbox}";
-                seats.AutoSize = true;
-                status.Text = room.IsActive
-                    ? (room.Locked > 0 ? $"Đang hoạt động · {room.Locked} ghế khóa" : "Đang hoạt động")
-                    : "Tạm ngưng";
-                status.ForeColor = room.IsActive ? UiTheme.Success : UiTheme.Danger;
-                status.AutoSize = true;
-                button.Enabled = api is not null;
+                tlpHalls.ResumeLayout();
             }
 
-            lblHalls.Text = rooms.Length > cards.Length
-                ? $"Phòng chiếu & Sơ đồ ghế (hiển thị {cards.Length}/{rooms.Length} phòng)"
-                : "Danh sách phòng vật lý & Sơ đồ ghế";
-            lblHalls.AutoSize = true;
+            lblHalls.UseMnemonic = false;
+            lblHalls.Text = $"Phòng chiếu & Sơ đồ ghế ({rooms.Length} phòng)";
         }
 
-        private async Task OpenSeatMapAsync(int index)
+        private void ArrangeRoomCards()
         {
-            if (api is null || index >= rooms.Length)
+            int columns = RoomColumns;
+            int rows = (tlpHalls.Controls.Count + columns - 1) / columns;
+            int rowHeight = LogicalToDeviceUnits(182);
+            tlpHalls.SuspendLayout();
+            try
+            {
+                tlpHalls.ColumnCount = columns;
+                tlpHalls.RowCount = rows;
+                tlpHalls.ColumnStyles.Clear();
+                tlpHalls.RowStyles.Clear();
+                for (int i = 0; i < columns; i++)
+                    tlpHalls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / columns));
+                for (int i = 0; i < rows; i++)
+                    tlpHalls.RowStyles.Add(new RowStyle(SizeType.Absolute, rowHeight));
+                for (int i = 0; i < tlpHalls.Controls.Count; i++)
+                {
+                    var card = tlpHalls.Controls[i];
+                    tlpHalls.SetCellPosition(card, new TableLayoutPanelCellPosition(i % columns, i / columns));
+                    card.Margin = new Padding(0, 0, i % columns == columns - 1 ? 0 : LogicalToDeviceUnits(12),
+                        LogicalToDeviceUnits(12));
+                }
+                tlpHalls.Height = rows * rowHeight;
+            }
+            finally
+            {
+                tlpHalls.ResumeLayout();
+            }
+        }
+
+        private TableLayoutPanel CreateRoomCard(ManagerAuditoriumRow room)
+        {
+            var card = new TableLayoutPanel
+            {
+                BackColor = UiTheme.CardBg, Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5,
+                Padding = new Padding(LogicalToDeviceUnits(12))
+            };
+            card.Paint += UiTheme.DrawCardBorder;
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int i = 0; i < 4; i++)
+                card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            card.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            card.Controls.Add(new Label
+            {
+                Text = room.Name, Font = UiTheme.H2, AutoSize = true, UseMnemonic = false, ForeColor = UiTheme.TextMain
+            }, 0, 0);
+            card.Controls.Add(UiTheme.Muted($"Màn hình: {room.ScreenType} · {room.Rows} hàng × {room.Columns} cột"), 0, 1);
+            card.Controls.Add(UiTheme.Muted($"Thường {room.Standard} · VIP {room.Vip} · Đôi {room.Sweetbox}"), 0, 2);
+            string status = room.IsActive
+                ? $"Đang hoạt động · {room.Seats - room.Locked} ghế bán được"
+                : "Tạm ngưng";
+            card.Controls.Add(new Label
+            {
+                Text = status, AutoSize = true, Font = UiTheme.H3,
+                ForeColor = room.IsActive ? UiTheme.Success : UiTheme.Danger
+            }, 0, 3);
+
+            var button = UiTheme.SecondaryButton("Mở sơ đồ ghế");
+            button.Height = LogicalToDeviceUnits(36);
+            button.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            button.Enabled = api is not null;
+            button.Click += async (_, _) => await OpenSeatMapAsync(room);
+            card.Controls.Add(button, 0, 4);
+            return card;
+        }
+
+        private async Task OpenSeatMapAsync(ManagerAuditoriumRow room)
+        {
+            if (api is null)
                 return;
-            using (var modal = new SeatMapModal(api, rooms[index].Id, rooms[index].Name))
+            using (var modal = new SeatMapModal(api, room.Id, room.Name))
                 modal.ShowDialog(FindForm());
             await LoadRoomsAsync();
         }

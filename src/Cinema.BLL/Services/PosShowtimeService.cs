@@ -1,5 +1,6 @@
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ public sealed class PosShowtimeService(CinemaDbContext db)
         DateTime from = startOfDay.UtcDateTime;
         DateTime until = startOfDay.AddDays(1).UtcDateTime;
         var seatStates = SeatStates(now);
+        var roomSeats = db.Seats.WithVisibleLayout();
 
         var showtimes = await OnSaleShowtimes(now)
             .Where(showtime => showtime.StartsAtUtc >= from && showtime.StartsAtUtc < until)
@@ -35,7 +37,7 @@ public sealed class PosShowtimeService(CinemaDbContext db)
                 showtime.FormatCode,
                 SeatsRemaining = seatStates.Count(seat => seat.ShowtimeId == showtime.ShowtimeId &&
                     seat.Availability == PosSeatAvailability.Available),
-                TotalSeats = showtime.ShowtimeSeats.Count()
+                TotalSeats = roomSeats.Count(seat => seat.AuditoriumId == showtime.AuditoriumId)
             })
             .ToListAsync(ct);
 
@@ -59,6 +61,7 @@ public sealed class PosShowtimeService(CinemaDbContext db)
     {
         DateTime now = DateTime.UtcNow;
         var seatStates = SeatStates(now);
+        var roomSeats = db.Seats.WithVisibleLayout();
 
         var showing = await OnSaleShowtimes(now)
             .Where(showtime => showtime.ShowtimeId == showtimeId)
@@ -68,11 +71,20 @@ public sealed class PosShowtimeService(CinemaDbContext db)
                 showtime.StartsAtUtc,
                 showtime.Auditorium.RowCount,
                 showtime.Auditorium.ColumnCount,
+                showtime.Auditorium.AuditoriumName,
+                ScreenType = showtime.Auditorium.Supports3D ? "3D" : "2D",
                 Seats = seatStates.Where(seat => seat.ShowtimeId == showtime.ShowtimeId)
                     .OrderBy(seat => seat.Row)
                     .ThenBy(seat => seat.Column)
                     .Select(seat => new PosShowtimeSeat(seat.SeatId, seat.Code, seat.Row, seat.Column,
-                        seat.SeatType, seat.Availability, null))
+                        seat.SeatType, seat.Availability, null, seat.SeatType == "Sweetbox" ? 2 : 1))
+                    .ToList(),
+                MissingSeats = roomSeats.Where(seat => seat.AuditoriumId == showtime.AuditoriumId &&
+                        !showtime.ShowtimeSeats.Any(snapshot => snapshot.SeatId == seat.SeatId ||
+                            (snapshot.SeatType == "Sweetbox" && snapshot.Seat.RowNumber == seat.RowNumber &&
+                                snapshot.Seat.ColumnNumber == seat.ColumnNumber - 1)))
+                    .Select(seat => new PosShowtimeSeat(seat.SeatId, seat.SeatCode, seat.RowNumber, seat.ColumnNumber,
+                        seat.SeatType, PosSeatAvailability.Blocked, null, seat.SeatType == "Sweetbox" ? 2 : 1))
                     .ToList()
             })
             .SingleOrDefaultAsync(ct);
@@ -81,8 +93,12 @@ public sealed class PosShowtimeService(CinemaDbContext db)
             return null;
 
         var prices = await PosTicketPricing.GetAsync(db, showtimeId, showing.FormatCode, showing.StartsAtUtc, ct);
-        return new PosShowtimeSeatMap(showtimeId, showing.RowCount, showing.ColumnCount, showing.Seats.Select(seat =>
-            seat with { Price = prices.TryGetValue(seat.SeatType, out decimal price) ? price : null }).ToArray());
+        var seats = showing.Seats.Concat(showing.MissingSeats)
+            .OrderBy(seat => seat.Row).ThenBy(seat => seat.Column)
+            .Select(seat => seat with { Price = prices.TryGetValue(seat.SeatType, out decimal price) ? price : null })
+            .ToArray();
+        return new PosShowtimeSeatMap(showtimeId, showing.RowCount, showing.ColumnCount, seats,
+            showing.ScreenType, showing.AuditoriumName);
     }
 
     public async Task<PosHoldResult> ValidateSelectionAsync(int showtimeId, IReadOnlyList<PosSeatChoice>? seats,
@@ -97,6 +113,9 @@ public sealed class PosShowtimeService(CinemaDbContext db)
             return new(PosHoldFailure.ShowtimeClosed);
 
         var byId = map.Seats.ToDictionary(seat => seat.SeatId);
+        if (seats.Any(choice => choice.ExpectedSeatType is { } type &&
+            byId.TryGetValue(choice.SeatId, out var seat) && type != seat.SeatType))
+            return new(PosHoldFailure.SeatLayoutChanged);
         var unavailable = seats.Where(choice => !byId.TryGetValue(choice.SeatId, out var seat) ||
             seat.Availability != PosSeatAvailability.Available).Select(choice => choice.SeatId).ToArray();
         if (unavailable.Length > 0)
@@ -116,7 +135,7 @@ public sealed class PosShowtimeService(CinemaDbContext db)
     private IQueryable<Showtime> OnSaleShowtimes(DateTime now) => db.Showtimes.AsNoTracking()
         .Where(showtime => showtime.SalesStatus == "OnSale" && showtime.StartsAtUtc > now && showtime.Auditorium.IsActive);
 
-    private IQueryable<SeatState> SeatStates(DateTime now) => db.ShowtimeSeats.AsNoTracking()
+    private IQueryable<SeatState> SeatStates(DateTime now) => db.ShowtimeSeats.AsNoTracking().WithVisibleLayout()
         .Select(seat => new SeatState
         {
             ShowtimeId = seat.ShowtimeId,

@@ -8,7 +8,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
         private System.Windows.Forms.Panel screenAccent;
         private System.Windows.Forms.Panel screen;
         private System.Windows.Forms.Label lblScreen;
-        private System.Windows.Forms.Panel toolbar;
+        private System.Windows.Forms.TableLayoutPanel toolbar;
         private System.Windows.Forms.Label lblTool;
         private System.Windows.Forms.Button btnToolNormal;
         private System.Windows.Forms.Button btnToolVip;
@@ -33,7 +33,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.screenAccent = new System.Windows.Forms.Panel();
             this.screen = new System.Windows.Forms.Panel();
             this.lblScreen = new System.Windows.Forms.Label();
-            this.toolbar = new System.Windows.Forms.Panel();
+            this.toolbar = new System.Windows.Forms.TableLayoutPanel();
             this.lblTool = new System.Windows.Forms.Label();
             this.btnToolNormal = new System.Windows.Forms.Button();
             this.btnToolVip = new System.Windows.Forms.Button();
@@ -81,7 +81,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             // 
             // screen
             // 
-            this.screen.BackColor = System.Drawing.Color.FromArgb(203, 213, 225);
+            this.screen.BackColor = UiTheme.ScreenBg;
             this.screen.Controls.Add(this.lblScreen);
             this.screen.Location = new System.Drawing.Point(180, 20);
             this.screen.Name = "screen";
@@ -104,22 +104,32 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             // 
             this.toolbar.BackColor = UiTheme.CardBg;
             this.toolbar.Paint += UiTheme.DrawCardBorder;
-            this.toolbar.Controls.Add(this.btnToolLock);
-            this.toolbar.Controls.Add(this.btnToolCouple);
-            this.toolbar.Controls.Add(this.btnToolVip);
-            this.toolbar.Controls.Add(this.btnToolNormal);
-            this.toolbar.Controls.Add(this.lblTool);
+            this.toolbar.ColumnCount = 5;
+            this.toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            this.toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            this.toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            this.toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            this.toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            this.toolbar.Controls.Add(this.lblTool, 0, 0);
+            this.toolbar.Controls.Add(this.btnToolNormal, 1, 0);
+            this.toolbar.Controls.Add(this.btnToolVip, 2, 0);
+            this.toolbar.Controls.Add(this.btnToolCouple, 3, 0);
+            this.toolbar.Controls.Add(this.btnToolLock, 4, 0);
             this.toolbar.Location = new System.Drawing.Point(20, 62);
             this.toolbar.Name = "toolbar";
+            this.toolbar.Padding = new Padding(12, 10, 12, 10);
+            this.toolbar.RowCount = 1;
+            this.toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.toolbar.Size = new System.Drawing.Size(944, 52);
             this.toolbar.TabIndex = 1;
             // 
             // lblTool
             // 
+            this.lblTool.Anchor = AnchorStyles.Left;
             this.lblTool.AutoSize = true;
             this.lblTool.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
             this.lblTool.ForeColor = UiTheme.TextMain;
-            this.lblTool.Location = new System.Drawing.Point(12, 16);
+            this.lblTool.Margin = new Padding(0, 0, 12, 0);
             this.lblTool.Name = "lblTool";
             this.lblTool.Text = "T\u00F9y ch\u1EC9nh lo\u1EA1i gh\u1EBF:";
             // 
@@ -130,9 +140,9 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolNormal.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnToolNormal.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
             this.btnToolNormal.ForeColor = UiTheme.CardBg;
-            this.btnToolNormal.Location = new System.Drawing.Point(110, 10);
+            this.btnToolNormal.Dock = DockStyle.Fill;
+            this.btnToolNormal.Margin = new Padding(0, 0, 10, 0);
             this.btnToolNormal.Name = "btnToolNormal";
-            this.btnToolNormal.Size = new System.Drawing.Size(150, 32);
             this.btnToolNormal.TabIndex = 1;
             this.btnToolNormal.Text = "Gh\u1EBF Th\u01B0\u1EDDng";
             this.btnToolNormal.UseVisualStyleBackColor = false;
@@ -144,9 +154,9 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolVip.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnToolVip.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
             this.btnToolVip.ForeColor = UiTheme.CardBg;
-            this.btnToolVip.Location = new System.Drawing.Point(270, 10);
+            this.btnToolVip.Dock = DockStyle.Fill;
+            this.btnToolVip.Margin = new Padding(0, 0, 10, 0);
             this.btnToolVip.Name = "btnToolVip";
-            this.btnToolVip.Size = new System.Drawing.Size(150, 32);
             this.btnToolVip.TabIndex = 2;
             this.btnToolVip.Text = "Gh\u1EBF VIP";
             this.btnToolVip.UseVisualStyleBackColor = false;
@@ -158,9 +168,9 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolCouple.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnToolCouple.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
             this.btnToolCouple.ForeColor = UiTheme.CardBg;
-            this.btnToolCouple.Location = new System.Drawing.Point(430, 10);
+            this.btnToolCouple.Dock = DockStyle.Fill;
+            this.btnToolCouple.Margin = new Padding(0, 0, 10, 0);
             this.btnToolCouple.Name = "btnToolCouple";
-            this.btnToolCouple.Size = new System.Drawing.Size(150, 32);
             this.btnToolCouple.TabIndex = 3;
             this.btnToolCouple.Text = "Gh\u1EBF \u0110\u00F4i";
             this.btnToolCouple.UseVisualStyleBackColor = false;
@@ -172,9 +182,9 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolLock.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnToolLock.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
             this.btnToolLock.ForeColor = UiTheme.CardBg;
-            this.btnToolLock.Location = new System.Drawing.Point(590, 10);
+            this.btnToolLock.Dock = DockStyle.Fill;
+            this.btnToolLock.Margin = Padding.Empty;
             this.btnToolLock.Name = "btnToolLock";
-            this.btnToolLock.Size = new System.Drawing.Size(180, 32);
             this.btnToolLock.TabIndex = 4;
             this.btnToolLock.Text = "Kh\u00F3a / B\u1EA3o tr\u00EC";
             this.btnToolLock.UseVisualStyleBackColor = false;

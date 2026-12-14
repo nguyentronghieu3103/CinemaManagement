@@ -16,6 +16,11 @@ internal sealed class InternalPosApiClient(HttpClient http)
     internal InternalManagerApiClient CreateManagerClient() => new(http);
     internal InternalAdminApiClient CreateAdminClient() => new(http);
 
+    private sealed record CinemaIdentity(string CinemaName);
+
+    internal async Task<string?> GetCinemaNameAsync(CancellationToken ct) =>
+        (await http.GetFromJsonAsync<CinemaIdentity>("api/customer/settings", ct))?.CinemaName;
+
     internal async Task<PosMemberPage> GetMembersAsync(string search, string? tier, bool? active, int page, int size,
         CancellationToken ct) =>
         await http.GetFromJsonAsync<PosMemberPage>(

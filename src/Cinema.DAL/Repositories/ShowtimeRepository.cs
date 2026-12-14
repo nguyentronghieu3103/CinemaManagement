@@ -57,11 +57,11 @@ public sealed class ShowtimeRepository(CinemaDbContext db)
                 showtime.StartsAtUtc, showtime.RoomBusyUntilUtc))
             .FirstOrDefaultAsync(ct);
 
-    public Task<List<Seat>> ActiveSeatsAsync(int auditoriumId, CancellationToken ct) =>
-        db.Seats.AsNoTracking().Where(seat => seat.AuditoriumId == auditoriumId && seat.IsActive).ToListAsync(ct);
+    public Task<List<Seat>> LayoutSeatsAsync(int auditoriumId, CancellationToken ct) =>
+        db.Seats.AsNoTracking().WithVisibleLayout().Where(seat => seat.AuditoriumId == auditoriumId).ToListAsync(ct);
 
     public Task<List<string>> SeatTypesAsync(int showtimeId, CancellationToken ct) =>
-        db.ShowtimeSeats.AsNoTracking().Where(seat => seat.ShowtimeId == showtimeId)
+        db.ShowtimeSeats.AsNoTracking().WithVisibleLayout().Where(seat => seat.ShowtimeId == showtimeId && seat.Seat.IsActive)
             .Select(seat => seat.SeatType).Distinct().ToListAsync(ct);
 
     public Task<bool> HasActiveTicketsAsync(int showtimeId, CancellationToken ct) =>
@@ -91,13 +91,16 @@ public sealed class ShowtimeRepository(CinemaDbContext db)
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
-    private IQueryable<ShowtimeFact> Facts(IQueryable<Showtime> query) =>
-        query.OrderBy(showtime => showtime.Auditorium.AuditoriumCode)
+    private IQueryable<ShowtimeFact> Facts(IQueryable<Showtime> query)
+    {
+        var seats = db.ShowtimeSeats.WithVisibleLayout();
+        return query.OrderBy(showtime => showtime.Auditorium.AuditoriumCode)
             .ThenBy(showtime => showtime.StartsAtUtc)
             .Select(showtime => new ShowtimeFact(
                 showtime.ShowtimeId, showtime.AuditoriumId, showtime.Auditorium.AuditoriumName,
                 showtime.MovieId, showtime.Movie.Title, showtime.FormatCode,
                 showtime.StartsAtUtc, showtime.EndsAtUtc, showtime.RoomBusyUntilUtc, showtime.SalesStatus,
                 db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null),
-                db.ShowtimeSeats.Count(seat => seat.ShowtimeId == showtime.ShowtimeId)));
+                seats.Count(seat => seat.ShowtimeId == showtime.ShowtimeId)));
+    }
 }

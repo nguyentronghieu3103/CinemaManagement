@@ -17,13 +17,20 @@ internal sealed class CinemaSettingsView : AdminView
     private readonly DateTimePicker closes = AdminUi.TimePicker();
     private readonly Label preview = new()
     {
-        Dock = DockStyle.Top, Height = 130, TextAlign = ContentAlignment.MiddleCenter, Font = UiTheme.Body,
-        BackColor = UiTheme.MainBg, ForeColor = UiTheme.TextMain
+        Dock = DockStyle.Top,
+        Height = 130,
+        TextAlign = ContentAlignment.MiddleCenter,
+        Font = UiTheme.Body,
+        BackColor = UiTheme.MainBg,
+        ForeColor = UiTheme.TextMain
     };
     private readonly Button save = AdminUi.SaveButton();
     private readonly PictureBox logoPreview = new()
     {
-        Dock = DockStyle.Top, Height = 110, SizeMode = PictureBoxSizeMode.Zoom, BackColor = UiTheme.MainBg
+        Dock = DockStyle.Top,
+        Height = 110,
+        SizeMode = PictureBoxSizeMode.Zoom,
+        BackColor = UiTheme.MainBg
     };
     private readonly Label logoFile = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0), Text = "Chưa có logo" };
     private byte[]? pendingLogo;
@@ -135,6 +142,18 @@ internal sealed class CinemaSettingsView : AdminView
 
     private void UpdatePreview() =>
         preview.Text = $"{cinemaName.Text}\n{address.Text}\nHotline: {(hotline.Text.Length > 0 ? hotline.Text : "—")}\nCảm ơn quý khách!";
+
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // CinemaSettingsView
+        // 
+        Name = "CinemaSettingsView";
+        Size = new Size(1490, 605);
+        ResumeLayout(false);
+
+    }
 
     private async Task SaveAsync()
     {

@@ -20,7 +20,6 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private readonly Button btnCloseSale = new() { Text = "Dừng bán", Size = new Size(96, 36) };
         private readonly Button btnCancel = new() { Text = "Hủy suất", Size = new Size(96, 36) };
         private readonly ToolTip tip = new();
-        private string subtitleBase = string.Empty;
         private readonly List<(RectangleF Box, ManagerShowtimeRow Row)> blocks = new();
         private static readonly string?[] StatusFilterCodes =
         {
@@ -92,6 +91,11 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 UpdateActions();
                 tl.Invalidate();
             };
+            tabs.SelectedIndexChanged += (_, _) =>
+            {
+                if (tabs.SelectedTab == tabPrice && Selected is { } row)
+                    SelectShowtime(row.Id);
+            };
 
             btnAdd.Click += async (_, __) =>
             {
@@ -161,7 +165,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 if (row.Tag is not ManagerShowtimeRow showtime || showtime.Id != showtimeId)
                     continue;
                 gridPrice.CurrentCell = row.Cells[0];
-                if (!row.Displayed)
+                if (gridPrice.Visible && !row.Displayed)
                     gridPrice.FirstDisplayedScrollingRowIndex = row.Index;
                 break;
             }
@@ -230,9 +234,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             }
 
             string count = visibleRows.Length == rows.Length ? $"{rows.Length} suất" : $"{visibleRows.Length}/{rows.Length} suất";
-            subtitleBase = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
-            lblSubtitle.Text = subtitleBase;
-            lblSubtitle.AutoSize = true;
+            lblSubtitle.Text = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
             tl.Invalidate();
             UpdateActions();
         }
@@ -245,9 +247,8 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             btnCloseSale.Enabled = upcoming && row!.SalesStatus == ManagerShowtimeStatus.OnSale;
             btnCancel.Enabled = api is not null && row is not null && row.SalesStatus != ManagerShowtimeStatus.Cancelled;
             btnAdd.Enabled = api is not null;
-            lblSubtitle.UseMnemonic = false;
-            lblSubtitle.Text = row is null ? subtitleBase
-                : $"{subtitleBase}   ·   Đang chọn: {row.Code} – {row.Movie} ({row.Auditorium} {row.StartsAt:HH:mm})";
+            lblSelectedShowtime.Text = row is null ? string.Empty
+                : $"{row.Movie} · {row.Code} · {row.Auditorium} · {row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}";
         }
 
         private async Task ChangeStatusAsync(string status)

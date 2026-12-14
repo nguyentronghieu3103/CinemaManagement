@@ -9,7 +9,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
 {
     /// <summary>
     /// Cấu hình sơ đồ ghế vật lý của một phòng. Công cụ: Thường / VIP / Đôi đổi loại ghế; Khóa đánh dấu ghế hỏng (POS không bán).
-    /// Ghế đôi chiếm 2 ô: đổi ghế đơn thành ghế đôi cần ô bên phải trống; đổi ghế đôi thành ghế đơn thì ô bên phải để trống.
+    /// Ghế đôi gộp với ô bên phải. Chọn Thường hoặc VIP trên ghế đôi để tách thành hai ghế.
     /// </summary>
     public partial class SeatMapModal : Form
     {
@@ -17,13 +17,10 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
         private readonly int auditoriumId;
         private readonly string roomName;
         private readonly CancellationTokenSource lifetime = new();
-        private readonly Dictionary<int, (string Type, bool Active)> original = new();
-        private readonly Dictionary<int, (string Type, bool Active)> current = new();
-        private readonly Dictionary<int, Button> buttons = new();
-        private readonly Dictionary<int, (int Row, int Column)> positions = new();
-        private int columnCount;
-        private int cellWidth = 40;
-        private const int SeatGap = 6;
+        private ManagerSeatMap? original;
+        private ManagerSeatLayout? layout;
+        private readonly List<ManagerSeatEdit> edits = [];
+        private bool saving;
         private readonly Panel seatGrid = new() { BackColor = Color.Transparent, Margin = Padding.Empty };
         private string selectedTool = "normal";
 
@@ -61,6 +58,11 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             btnSave.Click += async (_, __) => await SaveAsync();
             FormClosing += (_, e) =>
             {
+                if (saving && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true;
+                    return;
+                }
                 if (HasChanges && DialogResult != DialogResult.OK &&
                     MessageBox.Show(this, "Sơ đồ có thay đổi chưa lưu. Đóng và bỏ thay đổi?", "Sơ đồ ghế",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
@@ -69,7 +71,12 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
         }
 
-        private bool HasChanges => current.Any(item => original[item.Key] != item.Value);
+        private bool HasChanges => original is not null && layout is not null &&
+            !original.Seats.Select(SeatState).OrderBy(seat => (seat.Row, seat.Column))
+                .SequenceEqual(layout.Seats.Select(SeatState).OrderBy(seat => (seat.Row, seat.Column)));
+
+        private static (int Row, int Column, string Type, bool Active) SeatState(ManagerSeat seat) =>
+            (seat.Row, seat.Column, seat.SeatType, seat.IsActive);
 
         private async Task LoadMapAsync()
         {
@@ -85,24 +92,28 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
 
         private void BuildSeats(ManagerSeatMap map)
         {
+            lblScreen.Text = UiTheme.ScreenCaption(map.ScreenType);
+            original = map;
+            layout = new ManagerSeatLayout(map);
+            edits.Clear();
+            RenderSeats(map, layout);
+        }
+
+        private void RenderSeats(ManagerSeatMap map, ManagerSeatLayout currentLayout)
+        {
+            Point scroll = seatPanel.AutoScrollPosition;
             seatPanel.SuspendLayout();
             seatGrid.SuspendLayout();
             foreach (Control control in seatGrid.Controls.Cast<Control>().ToArray())
                 control.Dispose();
-            original.Clear();
-            current.Clear();
-            buttons.Clear();
-            positions.Clear();
-            columnCount = map.Columns;
 
             const int labelWidth = 28, gap = 6;
             int usable = seatPanel.ClientSize.Width - labelWidth - 24;
             int cell = Math.Clamp(usable / Math.Max(1, map.Columns), 30, 70);
-            cellWidth = cell;
             int seatHeight = 30;
             var rowLabels = new HashSet<int>();
 
-            foreach (var seat in map.Seats)
+            foreach (var seat in currentLayout.Seats.OrderBy(seat => seat.Row).ThenBy(seat => seat.Column))
             {
                 int x = labelWidth + 8 + (seat.Column - 1) * cell;
                 int y = 8 + (seat.Row - 1) * (seatHeight + gap);
@@ -114,7 +125,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
                         Font = new Font("Segoe UI", 9F, FontStyle.Bold),
                         ForeColor = UiTheme.TextMain,
                         Location = new Point(4, y + 6),
-                        Text = RowName(seat.Row)
+                        Text = ManagerSeatLayout.RowName(seat.Row)
                     });
                 }
 
@@ -125,15 +136,12 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
                     Location = new Point(x, y),
                     Size = new Size(cell * seat.ColumnSpan - gap, seatHeight),
                     Text = seat.Code,
-                    Tag = seat.SeatId,
+                    Tag = seat,
                     TabStop = false
                 };
                 button.FlatAppearance.BorderSize = 0;
                 button.Click += Seat_Click;
-                original[seat.SeatId] = current[seat.SeatId] = (seat.SeatType, seat.IsActive);
-                positions[seat.SeatId] = (seat.Row, seat.Column);
-                buttons[seat.SeatId] = button;
-                ApplySeatStyle(button, current[seat.SeatId]);
+                ApplySeatStyle(button, (seat.SeatType, seat.IsActive));
                 seatGrid.Controls.Add(button);
             }
 
@@ -142,6 +150,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             seatGrid.ResumeLayout();
             CenterSeatGrid();
             seatPanel.ResumeLayout();
+            seatPanel.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
             UpdateSaveState();
         }
 
@@ -151,18 +160,6 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             int x = Math.Max(0, (seatPanel.ClientSize.Width - seatGrid.Width) / 2);
             int y = Math.Max(0, (seatPanel.ClientSize.Height - seatGrid.Height) / 2);
             seatGrid.Location = new Point(x + seatPanel.AutoScrollPosition.X, y + seatPanel.AutoScrollPosition.Y);
-        }
-
-        private static string RowName(int row)
-        {
-            string name = string.Empty;
-            while (row > 0)
-            {
-                row--;
-                name = (char)('A' + row % 26) + name;
-                row /= 26;
-            }
-            return name;
         }
 
         private static void ApplySeatStyle(Button button, (string Type, bool Active) state)
@@ -193,70 +190,52 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
 
         private void Seat_Click(object? sender, EventArgs e)
         {
-            if (sender is not Button { Tag: int seatId } button || !current.TryGetValue(seatId, out var state))
+            if (saving || sender is not Button { Tag: ManagerSeat seat } || original is null || layout is null)
                 return;
 
             (string Type, bool Active) next = selectedTool switch
             {
-                "locked" => (state.Type, !state.Active),
+                "locked" => (seat.SeatType, !seat.IsActive),
                 "couple" => ("Sweetbox", true),
                 "vip" => ("VIP", true),
                 _ => ("Standard", true)
             };
-            if (next == state)
+            if (next == (seat.SeatType, seat.IsActive))
                 return;
-            if (next.Type == "Sweetbox" && state.Type != "Sweetbox" && CoupleBlockReason(seatId) is { } reason)
+            var edit = new ManagerSeatEdit(seat.Row, seat.Column, next.Type, next.Active);
+            if (layout.Apply(edit) is { } reason)
             {
                 MessageBox.Show(this, reason, "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            current[seatId] = next;
-            button.Width = cellWidth * (next.Type == "Sweetbox" ? 2 : 1) - SeatGap;
-            ApplySeatStyle(button, next);
-            UpdateSaveState();
-        }
-
-        /// <summary>Ghế đôi chiếm thêm ô bên phải: ô đó phải trống và không vượt quá số cột của phòng.</summary>
-        private string? CoupleBlockReason(int seatId)
-        {
-            var (row, column) = positions[seatId];
-            if (column + 1 > columnCount)
-                return "Ghế ở cột cuối nên không đổi thành ghế đôi được (ghế đôi cần 2 ô).";
-            foreach (var (otherId, position) in positions)
-            {
-                if (otherId == seatId || position.Row != row)
-                    continue;
-                int span = current[otherId].Type == "Sweetbox" ? 2 : 1;
-                if (column + 1 >= position.Column && column + 1 < position.Column + span)
-                    return $"Ô bên phải đang có ghế {buttons[otherId].Text} nên chưa đổi thành ghế đôi được (ghế đôi cần 2 ô). " +
-                           "Ghế đôi được tạo ở chỗ có ô trống bên phải, ví dụ ghế đôi vừa đổi thành ghế đơn.";
-            }
-            return null;
+            edits.Add(edit);
+            RenderSeats(original, layout);
+            if (!HasChanges)
+                edits.Clear();
         }
 
         private void UpdateSaveState()
         {
-            int changed = current.Count(item => original[item.Key] != item.Value);
-            btnSave.Enabled = api is not null && changed > 0;
-            btnSave.Text = changed > 0 ? $"Lưu sơ đồ ({changed} ghế)" : "Lưu sơ đồ";
+            btnSave.Enabled = api is not null && !saving && HasChanges;
         }
 
         private async Task SaveAsync()
         {
-            if (api is null || !HasChanges)
+            if (api is null || original is null || saving || !HasChanges)
                 return;
-            var changes = current.Where(item => original[item.Key] != item.Value)
-                .Select(item => new ManagerSeatChange(item.Key, item.Value.Type, item.Value.Active)).ToList();
-            btnSave.Enabled = false;
+            var input = new ManagerSeatMapInput(null, edits.ToArray(), original.Seats);
+            saving = true;
+            UpdateSaveState();
             bool saved = await ManagerUi.RunAsync(this, async () =>
             {
-                var map = await api.SaveSeatMapAsync(auditoriumId, new ManagerSeatMapInput(changes), lifetime.Token);
+                var map = await api.SaveSeatMapAsync(auditoriumId, input, lifetime.Token);
                 BuildSeats(map);
             });
+            saving = false;
             if (saved)
             {
-                MessageBox.Show(this, "Đã lưu sơ đồ ghế. Ghế khóa bị chặn bán ngay; loại ghế mới áp dụng cho các suất chưa bán ghế đó.",
+                MessageBox.Show(this, "Đã lưu sơ đồ ghế. Các suất sắp chiếu dùng sơ đồ mới khi mở lại màn chọn ghế.",
                     "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
             }

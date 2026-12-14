@@ -7,6 +7,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private System.ComponentModel.IContainer components = null;
         private System.Windows.Forms.Label lblTitle;
         private System.Windows.Forms.Label lblSubtitle;
+        private System.Windows.Forms.Label lblSelectedShowtime;
         private System.Windows.Forms.Panel toolbar;
         private System.Windows.Forms.Label lblDate;
         private System.Windows.Forms.DateTimePicker dtpDate;
@@ -42,6 +43,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         {
             this.lblTitle = new System.Windows.Forms.Label();
             this.lblSubtitle = new System.Windows.Forms.Label();
+            this.lblSelectedShowtime = new System.Windows.Forms.Label();
             this.toolbar = new System.Windows.Forms.Panel();
             this.lblDate = new System.Windows.Forms.Label();
             this.dtpDate = new System.Windows.Forms.DateTimePicker();
@@ -84,6 +86,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             this.BackColor = UiTheme.MainBg;
             this.Controls.Add(this.tabs);
             this.Controls.Add(this.toolbar);
+            this.Controls.Add(this.lblSelectedShowtime);
             this.Controls.Add(this.lblSubtitle);
             this.Controls.Add(this.lblTitle);
             this.Name = "UcScheduleCoordinator";
@@ -146,6 +149,19 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             this.btnAdd.TabIndex = 2;
             this.btnAdd.Text = "+ X\u1EBFp Su\u1EA5t M\u1EDBi";
             this.btnAdd.UseVisualStyleBackColor = false;
+            //
+            // lblSelectedShowtime
+            //
+            this.lblSelectedShowtime.Anchor = System.Windows.Forms.AnchorStyles.Top |
+                System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.lblSelectedShowtime.AutoEllipsis = true;
+            this.lblSelectedShowtime.Font = UiTheme.H2;
+            this.lblSelectedShowtime.ForeColor = UiTheme.TextMain;
+            this.lblSelectedShowtime.Location = new System.Drawing.Point(0, 111);
+            this.lblSelectedShowtime.Name = "lblSelectedShowtime";
+            this.lblSelectedShowtime.Size = new System.Drawing.Size(1080, 32);
+            this.lblSelectedShowtime.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.lblSelectedShowtime.UseMnemonic = false;
             // 
             // tabs
             // 
@@ -155,7 +171,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             this.tabs.Controls.Add(this.tabTl);
             this.tabs.Controls.Add(this.tabPrice);
             this.tabs.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.tabs.Location = new System.Drawing.Point(0, 112);
+            this.tabs.Location = new System.Drawing.Point(0, 149);
             this.tabs.Name = "tabs";
             this.tabs.Padding = new System.Drawing.Point(14, 7);
             this.tabs.SelectedIndex = 0;

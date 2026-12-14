@@ -30,7 +30,30 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
     public async Task<AdminAuditPage> AuditAsync(string? action, int page, int size, CancellationToken ct) { page=Math.Clamp(page,1,100000);size=Math.Clamp(size,1,100);var q=db.AuditLogs.AsNoTracking();if(!string.IsNullOrWhiteSpace(action))q=q.Where(x=>x.ActionCode==action);var total=await q.CountAsync(ct);var rows=await q.OrderByDescending(x=>x.OccurredAtUtc).Skip((page-1)*size).Take(size).Select(x=>new AdminAuditRow(x.AuditLogId,new DateTimeOffset(x.OccurredAtUtc,TimeSpan.Zero),x.ActorUser==null?null:x.ActorUser.LoginName,x.ActionCode,x.EntityType,x.EntityKey,x.DetailsJson)).ToListAsync(ct);return new(rows,total,page,size);}
     private async Task<UserAccount> Account(int id,CancellationToken ct)=>await db.UserAccounts.SingleOrDefaultAsync(x=>x.UserAccountId==id,ct)??throw BusinessRuleException.NotFound("account_not_found","Không tìm thấy tài khoản.");
     private async Task EnsureUniqueAsync(AdminAccountInput input,int? ignoredId,CancellationToken ct) {var login=input.LoginName.Trim();var email=Blank(input.Email);var phone=Blank(input.Phone);var code=Blank(input.EmployeeCode);if(await db.UserAccounts.AnyAsync(x=>x.UserAccountId!=ignoredId&&(x.LoginName==login||(email!=null&&x.Email==email)||(phone!=null&&x.Phone==phone)||(code!=null&&x.EmployeeCode==code)),ct))throw BusinessRuleException.Invalid("account_duplicate","Tên đăng nhập, email, số điện thoại hoặc mã nhân viên đã tồn tại.");}
-    private async Task<CinemaSetting> GetOrCreateSettingsAsync(CancellationToken ct) { var x=await db.CinemaSettings.FirstOrDefaultAsync(ct); if(x is not null)return x; x=new CinemaSetting{CinemaSettingsId=1,CinemaName="Cinema",Address="Chưa cấu hình",OpensAtLocal=new TimeOnly(8,0),ClosesAtLocal=new TimeOnly(23,0),SeatHoldMinutes=10,SalesCutoffMinutes=15,RefundCutoffMinutes=30,FixedRefundFee=0,GateOpensBeforeMinutes=30,GateClosesAfterStartMinutes=15};db.CinemaSettings.Add(x);await db.SaveChangesAsync(ct);return x; }
+    private async Task<CinemaSetting> GetOrCreateSettingsAsync(CancellationToken ct)
+    {
+        var settings = await db.CinemaSettings.FirstOrDefaultAsync(ct);
+        if (settings is not null)
+            return settings;
+
+        settings = new CinemaSetting
+        {
+            CinemaSettingsId = 1,
+            CinemaName = CustomerSettingsService.DefaultCinemaName,
+            Address = "Chưa cấu hình",
+            OpensAtLocal = new TimeOnly(8, 0),
+            ClosesAtLocal = new TimeOnly(23, 0),
+            SeatHoldMinutes = 10,
+            SalesCutoffMinutes = 15,
+            RefundCutoffMinutes = 30,
+            FixedRefundFee = 0,
+            GateOpensBeforeMinutes = 30,
+            GateClosesAfterStartMinutes = 15
+        };
+        db.CinemaSettings.Add(settings);
+        await db.SaveChangesAsync(ct);
+        return settings;
+    }
     private Task Audit(int actor,string action,string type,string key,string? details,CancellationToken ct){db.AuditLogs.Add(new AuditLog{ActorUserId=actor,ActionCode=action,EntityType=type,EntityKey=key,DetailsJson=details,OccurredAtUtc=DateTime.UtcNow});return Task.CompletedTask;}
     private async Task<string> NextEmployeeCodeAsync(string role, CancellationToken ct)
     {

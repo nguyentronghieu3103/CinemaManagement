@@ -35,10 +35,18 @@ namespace Cinema.WinForms.Forms
             // Nút Đăng xuất dễ thấy thay cho liên kết chữ nhỏ.
             lnkLogout.Visible = false;
             btnLogout.FlatAppearance.BorderColor = UiTheme.Danger;
-            btnLogout.Location = new Point(topbar.Width - btnLogout.Width - 16, 12);
+            btnLogout.Left = topbar.ClientSize.Width - btnLogout.Width - 16;
             topbar.Controls.Add(btnLogout);
             lblClock.Left = btnLogout.Left - lblClock.Width - 8;
             lblUser.Left = lblClock.Left - lblUser.Width - 8;
+            topbar.Layout += (_, _) =>
+            {
+                int height = topbar.ClientSize.Height;
+                btnLogout.Top = (height - btnLogout.Height) / 2;
+                lblClock.Top = (height - lblClock.Height) / 2;
+                lblUser.Top = (height - lblUser.Height) / 2;
+            };
+            topbar.PerformLayout();
             clockTimer.Tick += (_, _) => lblClock.Text = DateTime.Now.ToString("HH:mm:ss");
             topbar.Paint += (_, e) =>
             {
@@ -212,7 +220,11 @@ namespace Cinema.WinForms.Forms
             if (IsDisposed)
                 return;
             if (!string.IsNullOrWhiteSpace(cinemaName))
-                lblBrand.Text = cinemaName.Trim().ToUpperInvariant();
+            {
+                string name = cinemaName.Trim();
+                lblBrand.Text = name.ToUpperInvariant();
+                Text = $"{name} · Quản trị hệ thống";
+            }
             if (logo is not null)
             {
                 var old = picBrand.Image;

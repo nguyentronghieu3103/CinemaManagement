@@ -40,7 +40,6 @@ public partial class ConcessionSelectionView : UserControl
             }
 
             picMovie.Paint += ConcessionProductCard.DrawPlaceholder;
-            lblCountdown.Hide();
             layoutWorkArea.SizeChanged += LayoutWorkArea_SizeChanged;
             pnlProductScroll.SizeChanged += PnlProductScroll_SizeChanged;
         }
@@ -274,52 +273,29 @@ public partial class ConcessionSelectionView : UserControl
     {
         int summaryWidth = Math.Max(LogicalToDeviceUnits(272), (int)Math.Round(layoutWorkArea.Width * 0.38));
         layoutWorkArea.ColumnStyles[1].Width = summaryWidth;
-        UpdateCatalogHeading(layoutWorkArea.Width - summaryWidth < LogicalToDeviceUnits(305));
+        UpdateCatalogHeading(layoutWorkArea.Width < LogicalToDeviceUnits(500));
         bool compact = layoutWorkArea.Height < LogicalToDeviceUnits(365);
-        bool stack = summaryWidth < LogicalToDeviceUnits(310);
         int buttonHeight = compact ? 36 : 42;
-        layoutButtons.SuspendLayout();
-        if (stack)
-        {
-            layoutButtons.SetCellPosition(btnContinue, new TableLayoutPanelCellPosition(0, 1));
-            layoutButtons.SetColumnSpan(btnBack, 2);
-            layoutButtons.SetColumnSpan(btnContinue, 2);
-            btnBack.Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(5));
-        }
-        else
-        {
-            layoutButtons.SetColumnSpan(btnBack, 1);
-            layoutButtons.SetColumnSpan(btnContinue, 1);
-            layoutButtons.SetCellPosition(btnContinue, new TableLayoutPanelCellPosition(1, 0));
-            btnBack.Margin = new Padding(0, 0, LogicalToDeviceUnits(6), 0);
-        }
-
-        layoutButtons.RowStyles[0].SizeType = stack ? SizeType.Percent : SizeType.Absolute;
-        layoutButtons.RowStyles[0].Height = stack ? 50F : LogicalToDeviceUnits(buttonHeight);
-        layoutButtons.RowStyles[1].Height = stack ? 50F : 0F;
         layoutSummary.RowStyles[0].Height = LogicalToDeviceUnits(compact ? 27 : 34);
         layoutSummary.RowStyles[1].Height = LogicalToDeviceUnits(compact ? 88 : 100);
         layoutSummary.RowStyles[2].Height = LogicalToDeviceUnits(compact ? 29 : 38);
         layoutSummary.RowStyles[4].Height = LogicalToDeviceUnits(compact ? 38 : 48);
-        layoutSummary.RowStyles[7].Height = LogicalToDeviceUnits(stack ? 2 * buttonHeight : buttonHeight);
+        layoutSummary.RowStyles[7].Height = LogicalToDeviceUnits(buttonHeight);
         layoutSummary.RowStyles[8].Height = LogicalToDeviceUnits(compact ? 26 : 31);
         layoutMovieDetails.RowStyles[0].Height = LogicalToDeviceUnits(compact ? 18 : 23);
         layoutMovieDetails.RowStyles[1].Height = LogicalToDeviceUnits(compact ? 16 : 19);
         layoutMovieDetails.RowStyles[2].Height = LogicalToDeviceUnits(compact ? 16 : 19);
-        layoutButtons.ResumeLayout(true);
         UpdateOrderItemsHeight();
     }
 
     private void UpdateCatalogHeading(bool stacked)
     {
         layoutHeading.SuspendLayout();
-        layoutHeading.SetColumnSpan(lblTitle, 2);
+
         lblTitle.Font = stacked ? lblSummary.Font : catalogTitleFont;
         lblTitle.UseCompatibleTextRendering = stacked;
         lblTitle.Text = stacked ? catalogTitle.Replace("BẮP NƯỚC", "BẮP\nNƯỚC", StringComparison.Ordinal) : catalogTitle;
-        layoutHeading.RowStyles[0].Height = LogicalToDeviceUnits(48);
-        layoutHeading.RowStyles[1].Height = 0;
-        layoutCatalog.RowStyles[0].Height = LogicalToDeviceUnits(48);
+        layoutPage.RowStyles[1].Height = LogicalToDeviceUnits(48);
         layoutHeading.ResumeLayout(true);
     }
 

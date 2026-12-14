@@ -21,6 +21,12 @@ namespace Cinema.WinForms.Forms
         private readonly InternalPosApiClient? posApi;
         private readonly InternalManagerApiClient? managerApi;
         private readonly int userId;
+        private readonly Button logout = new()
+        {
+            Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+            BackColor = UiTheme.CardBg, ForeColor = UiTheme.Danger, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Visible = false
+        };
 
         public ManagementForm()
         {
@@ -31,20 +37,12 @@ namespace Cinema.WinForms.Forms
         internal ManagementForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
         {
             this.posApi = posApi;
+            CinemaBranding.RefreshNameOnActivation(this, lblBrand, "Quản lý rạp", posApi);
             managerApi = posApi.CreateManagerClient();
             userId = user.UserAccountId;
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
-            // Nút Đăng xuất nằm trên thanh tiêu đề, cạnh chuông thông báo, cho dễ thấy.
-            var logout = new Button
-            {
-                Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                BackColor = UiTheme.CardBg, ForeColor = UiTheme.Danger, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
-            };
-            logout.FlatAppearance.BorderColor = UiTheme.Danger;
-            logout.Location = new Point(lblBell.Left - logout.Width - 20, 12);
             logout.Click += (_, _) => requestLogout(this);
-            topbar.Controls.Add(logout);
+            logout.Show();
             MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
         }
 
@@ -63,7 +61,19 @@ namespace Cinema.WinForms.Forms
                 using var border = new Pen(UiTheme.Border);
                 e.Graphics.DrawLine(border, 0, topbar.ClientSize.Height - 1, topbar.ClientSize.Width, topbar.ClientSize.Height - 1);
             };
-            topbar.Resize += (_, __) => { lblBell.Left = topbar.Width - 70; lblBadge.Left = topbar.Width - 48; };
+            logout.FlatAppearance.BorderColor = UiTheme.Danger;
+            topbar.Controls.Add(logout);
+            topbar.Layout += (_, _) =>
+            {
+                int height = topbar.ClientSize.Height;
+                int right = topbar.ClientSize.Width - LogicalToDeviceUnits(24);
+                lblTitle.Top = (height - lblTitle.Height) / 2;
+                lblBell.Location = new Point(right - lblBell.Width, (height - lblBell.Height) / 2);
+                lblBadge.Location = new Point(lblBell.Right - lblBadge.Width / 2, Math.Max(0, lblBell.Top - lblBadge.Height / 3));
+                logout.Location = new Point(lblBell.Left - logout.Width - LogicalToDeviceUnits(20),
+                    (height - logout.Height) / 2);
+            };
+            topbar.PerformLayout();
             lblBell.Click += (_, __) => OpenApprovalQueue();
             lblBadge.Hide();
             lblStatusTime.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");

@@ -7,15 +7,15 @@ namespace Cinema.WinForms.Features.TicketSales;
 
 public partial class SaleCompletionView : UserControl
 {
-    private const int TicketsPerPage = 2;
+    private const int TicketsPerPage = 4;
     private CompletedSale? sale;
     private int firstTicketIndex;
 
     public SaleCompletionView()
     {
         InitializeComponent();
-        firstTicket.PrintRequested += (_, _) => PrintTicket(firstTicketIndex);
-        secondTicket.PrintRequested += (_, _) => PrintTicket(firstTicketIndex + 1);
+        firstTicket.PrintRequested += (_, _) => PrintAll();
+        secondTicket.Visible = false;
         pnlTicketScroll.ClientSizeChanged += PreviewSizeChanged;
         pnlReceiptScroll.ClientSizeChanged += PreviewSizeChanged;
         flowTickets.SizeChanged += PreviewSizeChanged;
@@ -43,7 +43,7 @@ public partial class SaleCompletionView : UserControl
         lblDemo.Visible = completedSale.IsDemo;
         lblStatusIcon.Visible = true;
         lblTicketCount.Text = $"VÉ XEM PHIM · {completedSale.Tickets.Count} vé";
-        btnPrintAll.Text = $"In tất cả vé ({completedSale.Tickets.Count})";
+        btnPrintAll.Text = $"In chung 1 mã ({completedSale.Tickets.Count})";
         btnPrintAll.Enabled = completedSale.Tickets.Count > 0;
         btnPrintInvoice.Enabled = btnNewSale.Enabled = true;
 
@@ -106,7 +106,7 @@ public partial class SaleCompletionView : UserControl
     {
         int count = sale?.Tickets.Count ?? 0;
         ShowTicket(firstTicket, firstTicketIndex);
-        ShowTicket(secondTicket, firstTicketIndex + 1);
+
         bool needsPaging = count > TicketsPerPage;
         layoutTicketFrame.RowStyles[3].Height = needsPaging || count == 0 ? LogicalToDeviceUnits(46) : 0;
         layoutPaging.Visible = needsPaging || count == 0;
@@ -127,7 +127,7 @@ public partial class SaleCompletionView : UserControl
     {
         if (sale is { } current && index < current.Tickets.Count)
         {
-            card.ShowTicket(current.Order.Selection.Showtime, current.Tickets[index]);
+            card.ShowTicket(current.Order.Selection.Showtime, current.Tickets, index, TicketsPerPage);
             card.Visible = true;
             return;
         }
@@ -184,15 +184,6 @@ public partial class SaleCompletionView : UserControl
     {
         CenterPreview(pnlTicketScroll, flowTickets, 0);
         CenterPreview(pnlReceiptScroll, layoutReceiptPaper, LogicalToDeviceUnits(8));
-    }
-
-    private void PrintTicket(int index)
-    {
-        if (sale is { } current && index < current.Tickets.Count)
-        {
-            IssuedTicket ticket = current.Tickets[index];
-            SalePrintPreview.ShowTickets(this, current, ticket);
-        }
     }
 
     private void PrintAll()

@@ -40,8 +40,8 @@ internal sealed class MovieCatalogView : AdminView
     private readonly NumericUpDown duration = AdminUi.Number(1, 600);
     private readonly ComboBox ageRating = ManagerUi.FilterBox(120, "P", "K", "C13", "C16", "C18");
     private readonly DateTimePicker releaseDate = AdminUi.OptionalDate();
-    private readonly TextBox posterUrl = AdminUi.Text("https://…", 1000);
-    private readonly TextBox trailerUrl = AdminUi.Text("https://youtu.be/…", 1000);
+    private readonly TextBox posterUrl = UrlBox("https://…");
+    private readonly TextBox trailerUrl = UrlBox("https://youtu.be/…");
     private readonly TextBox castText = new() { Multiline = true, Height = 48, MaxLength = 600, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox synopsis = new() { Multiline = true, Height = 80, ScrollBars = ScrollBars.Vertical };
     private readonly Button saveInfo = UiTheme.SuccessButton("LƯU THÔNG TIN PHIM (F2)");
@@ -126,6 +126,16 @@ internal sealed class MovieCatalogView : AdminView
         deleteMovie.Click += async (_, _) => await DeleteAsync();
 
         StartCreate();
+    }
+
+    private static TextBox UrlBox(string placeholder)
+    {
+        var box = AdminUi.Text(placeholder, 1000);
+        box.Multiline = true;
+        box.WordWrap = true;
+        box.Height = 60;
+        box.ScrollBars = ScrollBars.Vertical;
+        return box;
     }
 
     protected override async Task LoadDataAsync()

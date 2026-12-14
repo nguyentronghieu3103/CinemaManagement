@@ -71,9 +71,6 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         await EnsureNoOverlapAsync(room.AuditoriumId, startsAt, busyUntil, null, ct);
 
-        var seats = await showtimes.ActiveSeatsAsync(room.AuditoriumId, ct);
-        if (seats.Count == 0)
-            throw new BusinessRuleException("room_no_seats", "Phòng chưa có ghế đang hoạt động.");
 
         var showtime = new Showtime
         {
@@ -90,6 +87,10 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         try
         {
             await using var transaction = await showtimes.BeginTransactionAsync(ct);
+            await AuditoriumService.LockLayoutAsync(db, room.AuditoriumId, ct);
+            var seats = await showtimes.LayoutSeatsAsync(room.AuditoriumId, ct);
+            if (!seats.Any(seat => seat.IsActive))
+                throw new BusinessRuleException("room_no_seats", "Phòng chưa có ghế đang hoạt động.");
             showtimes.Add(showtime);
             await showtimes.SaveAsync(ct);
             showtimes.AddSeats(seats.Select(seat => new ShowtimeSeat

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ namespace Cinema.BLL.Services;
 /// Danh mục cấp hệ thống của Admin: thông tin gốc &amp; cấp phép phim, nhà phát hành, tạo/sửa/xóa phòng chiếu.
 /// Quản lý chỉ đổi trạng thái chiếu (MovieService) và sơ đồ ghế (AuditoriumService).
 /// </summary>
-public sealed class AdminCatalogService(CinemaDbContext db)
+public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository rooms)
 {
     private static readonly string[] AgeRatings = ["P", "K", "C13", "C16", "C18"];
     private static readonly Regex RoomCodePattern = new("^[A-Z0-9_-]{1,24}$", RegexOptions.Compiled);
@@ -352,7 +353,7 @@ public sealed class AdminCatalogService(CinemaDbContext db)
         Audit(actor, "AuditoriumCreated", "Auditorium", code,
             new { name, input.Rows, input.Columns, Seats = room.Seats.Count });
         await db.SaveChangesAsync(ct);
-        return await RoomRowAsync(room.AuditoriumId, ct);
+        return await rooms.RoomRowAsync(room.AuditoriumId, ct);
     }
 
     public async Task<ManagerAuditoriumRow> UpdateAuditoriumAsync(int actor, int id, AdminAuditoriumUpdateInput input, CancellationToken ct)
@@ -385,7 +386,7 @@ public sealed class AdminCatalogService(CinemaDbContext db)
         room.IsActive = input.IsActive;
         Audit(actor, "AuditoriumUpdated", "Auditorium", room.AuditoriumCode, new { name, input.Supports3D, input.IsActive });
         await db.SaveChangesAsync(ct);
-        return await RoomRowAsync(id, ct);
+        return await rooms.RoomRowAsync(id, ct);
     }
 
     /// <summary>Chỉ xóa được phòng chưa từng có suất chiếu (kèm toàn bộ ghế); phòng đã dùng thì chuyển sang bảo trì.</summary>
@@ -417,20 +418,6 @@ public sealed class AdminCatalogService(CinemaDbContext db)
             .DefaultIfEmpty(0).Max() + 1;
         return $"P{next:00}";
     }
-
-    private Task<ManagerAuditoriumRow> RoomRowAsync(int id, CancellationToken ct) =>
-        db.Auditoriums.AsNoTracking()
-            .Where(room => room.AuditoriumId == id)
-            .Select(room => new ManagerAuditoriumRow(
-                room.AuditoriumId, room.AuditoriumCode, room.AuditoriumName,
-                room.Supports3D ? "3D" : "2D", room.Supports3D, room.RowCount, room.ColumnCount,
-                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId),
-                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "Standard"),
-                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "VIP"),
-                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "Sweetbox"),
-                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && !seat.IsActive),
-                room.IsActive))
-            .SingleAsync(ct);
 
     private Task<int> UpcomingShowtimesAsync(int movieId, DateTime now, CancellationToken ct) =>
         db.Showtimes.CountAsync(s => s.MovieId == movieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);

@@ -320,7 +320,9 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
 
     private static DateTimeOffset UtcOffset(DateTime value) => new(value, TimeSpan.Zero);
 
-    private Task<bool> HasDemoSchemaAsync(CancellationToken ct) =>
+    private Task<bool> HasDemoSchemaAsync(CancellationToken ct) => HasDemoSchemaAsync(db, ct);
+
+    internal static Task<bool> HasDemoSchemaAsync(CinemaDbContext db, CancellationToken ct) =>
         db.Database.SqlQueryRaw<int>(
             "SELECT CASE WHEN OBJECT_ID(N'dbo.PosDemoPayments', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]")
             .AnyAsync(value => value == 1, ct);

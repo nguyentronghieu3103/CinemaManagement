@@ -9,6 +9,7 @@ public partial class OrderListView : UserControl
     private int page = 1;
     private int pageCount = 1;
     private int total;
+    private DateOnly? transactionDate;
 
     public OrderListView()
     {
@@ -31,14 +32,11 @@ public partial class OrderListView : UserControl
         };
 
         txtSearch.PlaceholderText = "Mã hóa đơn, vé, QR hoặc tên/SĐT thành viên";
-        cmbPaymentFilter.Items.Clear();
-        cmbPaymentFilter.Items.AddRange(["Mọi phương thức", "Tiền mặt", "VietQR", "VNPAY"]);
         cmbStatusFilter.Items.Clear();
         cmbStatusFilter.Items.AddRange(["Mọi trạng thái", "Đã thanh toán", "Đã hoàn tiền"]);
         cmbPaymentFilter.SelectedIndex = cmbStatusFilter.SelectedIndex = 0;
-        dtpTransactionDate.ShowCheckBox = true;
-        dtpTransactionDate.Checked = false;
-        lblDateFilter.Text = "Lọc ngày";
+        SetDateFilter(null);
+        lblDateFilter.Click += (_, _) => SetDateFilter(null);
         btnPage2.Hide();
         btnPage7.Hide();
         lblPageGap.Hide();
@@ -54,17 +52,30 @@ public partial class OrderListView : UserControl
         };
         cmbPaymentFilter.SelectedIndexChanged += (_, _) => ChangePage(1);
         cmbStatusFilter.SelectedIndexChanged += (_, _) => ChangePage(1);
-        dtpTransactionDate.ValueChanged += (_, _) => ChangePage(1);
+        dtpTransactionDate.ValueChanged += (_, _) => SetDateFilter(DateOnly.FromDateTime(dtpTransactionDate.Value));
+        dtpTransactionDate.CloseUp += (_, _) => SetDateFilter(DateOnly.FromDateTime(dtpTransactionDate.Value));
         btnPreviousPage.Click += (_, _) => ChangePage(page - 1);
         btnNextPage.Click += (_, _) => ChangePage(page + 1);
+    }
+
+    private void SetDateFilter(DateOnly? date)
+    {
+        bool changed = transactionDate != date;
+        transactionDate = date;
+        dtpTransactionDate.CustomFormat = date.HasValue ? "dd/MM/yyyy" : "'Tất cả ngày'";
+        lblDateFilter.Text = date.HasValue ? "Xóa lọc ngày" : "Lọc ngày";
+        lblDateFilter.Cursor = date.HasValue ? Cursors.Hand : Cursors.Default;
+        lblDateFilter.ForeColor = date.HasValue ? Color.RoyalBlue : ForeColor;
+        if (changed)
+            ChangePage(1);
     }
 
     internal event Action<int>? DetailsRequested;
     internal event Action? SearchRequested;
 
     internal PosOrderQuery Query => new(txtSearch.Text.Trim(),
-        dtpTransactionDate.Checked ? DateOnly.FromDateTime(dtpTransactionDate.Value) : null,
-        cmbPaymentFilter.SelectedIndex switch { 1 => "Cash", 2 => "VietQR", 3 => "VNPAY", _ => null },
+        transactionDate,
+        cmbPaymentFilter.SelectedIndex switch { 1 => "Cash", 2 => "VNPAY", _ => null },
         cmbStatusFilter.SelectedIndex switch { 1 => "Paid", 2 => "Refunded", _ => null }, page);
 
     internal void ShowOrders(PosOrderPage result)

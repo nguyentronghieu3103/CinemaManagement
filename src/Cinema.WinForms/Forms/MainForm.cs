@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Orders;
 using Cinema.WinForms.Features.TicketSales;
 
@@ -12,6 +13,7 @@ public partial class MainForm : Form
     private const string PreviewOperator = "Nguyễn Văn A · POS-01";
     private readonly InternalPosApiClient? posApi;
     private CancellationTokenSource? posLoad;
+    private Guid? replacementKey;
     private SeatSelectionContext? holdAttempt;
     private SeatSelectionContext? concessionSelection;
     private IReadOnlyList<PosConcessionChoice> holdProducts = [];
@@ -27,6 +29,7 @@ public partial class MainForm : Form
         InitializeComponent();
         activeTicketSalesView = showtimeSelectionView;
         menuNavigation.Renderer = new PosNavigationRenderer();
+        SelectNavigationItem(navTicketSales);
         showtimeSelectionView.DateChanged += async (_, _) => await LoadShowtimesAsync();
         showtimeSelectionView.ShowtimeSelected += ShowtimeSelectionView_ShowtimeSelected;
         seatSelectionView.BackRequested += async (_, _) => await ShowShowtimeSelectionAsync();
@@ -45,6 +48,7 @@ public partial class MainForm : Form
     internal MainForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
     {
         this.posApi = posApi;
+        CinemaBranding.RefreshNameOnActivation(this, lblBrand, "Cinema POS", posApi);
         operatorDisplayName = user.DisplayName;
         lblOperator.Text = operatorDisplayName;
         btnLogout.Enabled = true;
@@ -288,7 +292,12 @@ public partial class MainForm : Form
 
     private static PosSeatHoldRequest SeatRequest(SeatSelectionContext selection,
         IReadOnlyList<PosConcessionChoice>? products = null) =>
-        new(selection.Seats.Select(seat => new PosSeatChoice(seat.Id, seat.Price)).ToArray(), products);
+        new(selection.Seats.Select(seat => new PosSeatChoice(seat.Id, seat.Price, seat.Type switch
+        {
+            SeatType.Couple => "Sweetbox",
+            SeatType.Vip => "VIP",
+            _ => "Standard"
+        })).ToArray(), products);
 
     private Task RefreshSeatSelectionAsync(SeatSelectionContext selection, PosSeatHoldProblem problem)
     {
@@ -299,7 +308,9 @@ public partial class MainForm : Form
             message = $"Ghế {codes} vừa không còn trống. Vui lòng chọn lại.";
         }
 
-        return LoadSeatSelectionAsync(selection.Showtime, selection.Seats.Select(seat => seat.Id).ToHashSet(), message);
+        var selectedIds = problem.Code == "seat_layout_changed" ? null :
+            selection.Seats.Select(seat => seat.Id).ToHashSet();
+        return LoadSeatSelectionAsync(selection.Showtime, selectedIds, message);
     }
 
     private async void HoldSeatsAndContinue(SeatSelectionContext selection, IReadOnlyList<PosConcessionChoice> products)
@@ -311,7 +322,7 @@ public partial class MainForm : Form
         concessionSelectionView.ShowHoldNotice("Đang kiểm tra giỏ hàng và giữ ghế…");
         try
         {
-            if (holdAttempt is not null && !holdProducts.SequenceEqual(products) && !await ReleaseSeatHoldAsync())
+            if (holdAttempt is { Hold: null } && !holdProducts.SequenceEqual(products) && !await ReleaseSeatHoldAsync())
             {
                 SeatHoldReleaseFailed();
                 return;
@@ -320,20 +331,28 @@ public partial class MainForm : Form
             holdAttempt ??= selection with { SelectionId = Guid.NewGuid() };
             holdProducts = products;
             var request = SeatRequest(selection, products);
+            var key = holdAttempt.SelectionId;
+            if (holdAttempt.Hold is not null)
+            {
+                request = request with { PreviousDraftKey = key };
+                key = replacementKey ??= Guid.NewGuid();
+            }
             var (hold, problem) = await posApi.HoldSeatsAsync(selection.Showtime.Showtime.Id,
-                holdAttempt.SelectionId, request, CancellationToken.None);
+                key, request, CancellationToken.None);
             if (hold is not null)
             {
-                holdAttempt = holdAttempt with { Hold = hold };
-                var lines = (hold.Concessions ?? []).Select(line => new PaymentOrderLine(line.Name, line.Quantity, line.UnitPrice));
-                ShowPayment(new PaymentOrder(holdAttempt, lines));
+                replacementKey = null;
+                holdAttempt = holdAttempt with { Hold = hold, SelectionId = key };
+                ShowHeldPayment(holdAttempt, hold);
                 return;
             }
 
             string message = problem?.Detail ?? "Chưa giữ được ghế. Vui lòng thử lại.";
             concessionSelectionView.ShowHoldNotice(message);
+            if (request.PreviousDraftKey.HasValue && problem?.Code is "product_unavailable" or "product_price_changed")
+                return;
             if (problem?.Code is "seats_unavailable" or "price_changed" or "price_missing" or "hold_expired" or
-                "showtime_closed" or "draft_unavailable" or "seat_gap")
+                "showtime_closed" or "draft_unavailable" or "seat_gap" or "seat_layout_changed")
             {
                 if (await ReleaseSeatHoldAsync())
                     await RefreshSeatSelectionAsync(selection, problem);
@@ -390,6 +409,13 @@ public partial class MainForm : Form
         SetHoldBusy(true);
         try
         {
+            if (holdAttempt?.Hold is { } hold && hold.ExpiresAtUtc > DateTimeOffset.UtcNow)
+            {
+                paymentView.ClearDraft();
+                ShowTicketSalesView(concessionSelectionView);
+                concessionSelectionView.ShowHoldNotice($"Giữ ghế đến {hold.ExpiresAtUtc.ToLocalTime():HH:mm:ss}");
+                return;
+            }
             if (!await ReleaseSeatHoldAsync())
             {
                 SeatHoldReleaseFailed();
@@ -414,6 +440,10 @@ public partial class MainForm : Form
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         try
         {
+            if (replacementKey is Guid pendingKey &&
+                !await posApi.ReleaseSeatsAsync(selection.Showtime.Showtime.Id, pendingKey, timeout.Token))
+                return false;
+            replacementKey = null;
             bool released = await posApi.ReleaseSeatsAsync(selection.Showtime.Showtime.Id, selection.SelectionId, timeout.Token);
             if (!released && selection.Hold is { } hold)
             {
@@ -495,6 +525,12 @@ public partial class MainForm : Form
         await LoadShowtimesAsync();
     }
 
+    private void ShowHeldPayment(SeatSelectionContext selection, PosSeatHold hold)
+    {
+        var lines = (hold.Concessions ?? []).Select(line => new PaymentOrderLine(line.Name, line.Quantity, line.UnitPrice));
+        ShowPayment(new PaymentOrder(selection, lines));
+    }
+
     private void ShowPayment(PaymentOrder order)
     {
         paymentView.ShowFor(order, posApi, operatorDisplayName);
@@ -530,6 +566,13 @@ public partial class MainForm : Form
             return;
         }
 
+        DisplayTicketSales();
+        if (activeTicketSalesView == showtimeSelectionView)
+            await LoadShowtimesAsync();
+    }
+
+    private void DisplayTicketSales()
+    {
         HideCheckInViews();
         HideOrderViews();
         HideMemberViews();
@@ -538,18 +581,18 @@ public partial class MainForm : Form
         activeTicketSalesView.Show();
         lblOperator.Text = operatorDisplayName ?? string.Empty;
         SelectNavigationItem(navTicketSales);
-        if (activeTicketSalesView == showtimeSelectionView)
-            await LoadShowtimesAsync();
     }
 
     private void SelectNavigationItem(ToolStripButton selectedItem)
     {
-        Color selectedColor = Color.FromArgb(51, 65, 85);
-        navTicketSales.BackColor = selectedItem == navTicketSales ? selectedColor : Color.Empty;
-        navTicketCheck.BackColor = selectedItem == navTicketCheck ? selectedColor : Color.Empty;
-        navMembers.BackColor = selectedItem == navMembers ? selectedColor : Color.Empty;
-        navInvoices.BackColor = selectedItem == navInvoices ? selectedColor : Color.Empty;
-        navShifts.BackColor = selectedItem == navShifts ? selectedColor : Color.Empty;
+        foreach (ToolStripItem item in menuNavigation.Items)
+        {
+            bool isActive = item == selectedItem;
+            item.BackColor = isActive ? UiTheme.SidebarActive : UiTheme.SidebarBg;
+            item.ForeColor = isActive ? UiTheme.CardBg : UiTheme.SidebarText;
+            item.Font = isActive ? UiTheme.H3 : menuNavigation.Font;
+        }
+
         pnlNavStripe.SetBounds(0, selectedItem.Bounds.Top, pnlRail.Width, selectedItem.Bounds.Height);
     }
 
@@ -561,6 +604,21 @@ public partial class MainForm : Form
 
 internal sealed class PosNavigationRenderer : ToolStripSystemRenderer
 {
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        Color background = e.Item.BackColor;
+        if (e.Item.Enabled && background != UiTheme.SidebarActive)
+        {
+            if (e.Item.Pressed)
+                background = UiTheme.SidebarActive;
+            else if (e.Item.Selected)
+                background = UiTheme.SidebarHover;
+        }
+
+        using var brush = new SolidBrush(background);
+        e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+    }
+
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
         // The navigation and its rail share one continuous background.

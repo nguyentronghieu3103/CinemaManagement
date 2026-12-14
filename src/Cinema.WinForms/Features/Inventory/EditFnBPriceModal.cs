@@ -15,7 +15,11 @@ namespace Cinema.WinForms.Features.Inventory
         private readonly CancellationTokenSource lifetime = new();
         private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
 
-        public EditFnBPriceModal(string name = "Món F&B")
+        public EditFnBPriceModal() : this("Món F&B")
+        {
+        }
+
+        public EditFnBPriceModal(string name)
         {
             this.itemName = name;
             InitializeComponent();
