@@ -1,11 +1,21 @@
 using System;
 using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Pricing
 {
+    /// <summary>
+    /// Biểu giá riêng của một suất: giá gốc theo loại ghế + phụ thu suất (suất tối, cuối tuần, 3D...).
+    /// Phụ thu chung của rạp (nếu có) vẫn cộng thêm khi POS tính giá.
+    /// </summary>
     public partial class EditShowtimePriceModal : Form
     {
         private readonly string code;
+        private readonly InternalManagerApiClient? api;
+        private readonly ManagerShowtimeRow? row;
+        private readonly CancellationTokenSource lifetime = new();
 
         public EditShowtimePriceModal(string code)
         {
@@ -14,10 +24,64 @@ namespace Cinema.WinForms.Features.Pricing
             SetupRuntime();
         }
 
+        internal EditShowtimePriceModal(InternalManagerApiClient api, ManagerShowtimeRow row) : this(row.Code)
+        {
+            this.api = api;
+            this.row = row;
+            Text = $"Sửa Giá Suất - {row.Code} · {row.Movie} {row.StartsAt:HH:mm dd/MM} ({row.Format})";
+            decimal surcharge = row.Surcharge;
+            numStd.Value = Clamp(numStd, row.BaseStandard ?? (row.Standard - surcharge) ?? 0);
+            numVip.Value = Clamp(numVip, row.BaseVip ?? (row.Vip - surcharge) ?? 0);
+            numCouple.Value = Clamp(numCouple, row.BaseSweetbox ?? (row.Sweetbox - surcharge) ?? 0);
+            numExtra.Value = Clamp(numExtra, surcharge);
+            bool editable = row.SalesStatus != ManagerShowtimeStatus.Cancelled && row.StartsAt > DateTimeOffset.Now;
+            btnSave.Enabled = editable;
+            if (row.SoldTickets > 0)
+                lblExtra.Text += " (vé đã bán giữ giá cũ)";
+        }
+
         private void SetupRuntime()
         {
             Text = "Sửa Giá Suất - " + code;
-            btnSave.Click += (_, __) => { MessageBox.Show("Đã lưu biểu giá (mock)."); Close(); };
+            foreach (var number in new[] { numStd, numVip, numCouple, numExtra })
+            {
+                number.Increment = 5_000;
+                number.Maximum = 10_000_000;
+            }
+            btnSave.Click += async (_, __) => await SaveAsync();
+            FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
         }
+
+        private async Task SaveAsync()
+        {
+            if (api is null || row is null)
+            {
+                Close();
+                return;
+            }
+
+            if (numStd.Value == 0 || numVip.Value == 0 || numCouple.Value == 0)
+            {
+                if (MessageBox.Show(this, "Có loại ghế đang giá 0 đ. Vẫn lưu?", "Biểu giá", MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+            }
+
+            btnSave.Enabled = false;
+            bool saved = await ManagerUi.RunAsync(this, () => api.UpdateShowtimePricingAsync(row.Id,
+                new ManagerPricingInput(numStd.Value, numVip.Value, numCouple.Value, numExtra.Value, null), lifetime.Token));
+            if (saved)
+            {
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            else
+            {
+                btnSave.Enabled = true;
+            }
+        }
+
+        private static decimal Clamp(NumericUpDown number, decimal value) =>
+            Math.Min(number.Maximum, Math.Max(number.Minimum, value));
     }
 }

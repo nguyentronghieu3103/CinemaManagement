@@ -1,17 +1,33 @@
 using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Inventory
 {
+    /// <summary>
+    /// Phiếu nhập kho bắp nước. Máy chủ ghi trong một transaction: tạo món mới (nếu chọn) rồi cộng số lượng vào tồn kho.
+    /// Món mới được tạo với giá 0 đ và tắt bán POS cho đến khi Quản lý đặt giá.
+    /// </summary>
     public partial class ImportFnBModal : Form
     {
-        private static readonly Dictionary<string, string[]> CatalogBySupplier = new()
+        private sealed record ProductItem(ManagerProductRow Product)
         {
-            ["Suntory PepsiCo"] = new[] { "Pepsi 32oz", "7Up 32oz", "Aquafina 500ml", "Tr\u00E0 Tea+" },
-            ["C\u00F4ng ty N\u00F4ng S\u1EA3n B\u1EAFp V\u00E0ng"] = new[] { "B\u1EAFp Ng\u1ECDt (Size L)", "B\u1EAFp Ph\u00F4 Mai (Size L)", "B\u1EAFp Caramel (Size L)", "B\u1EAFp N\u1EA5m H\u1EA1t" },
-            ["C\u00F4ng ty Bao B\u00EC Cinema"] = new[] { "Ly gi\u1EA5y in logo 32oz", "H\u1ED9p \u0111\u1EF1ng b\u1EAFp Size L", "\u1ED0ng h\u00FAt gi\u1EA5y" }
-        };
+            public override string ToString() =>
+                $"{Product.Code} · {Product.Name} (tồn {Product.Stock:N0})" + (Product.IsActive ? string.Empty : " – ngừng KD");
+        }
+
+        private sealed record CategoryItem(string Code)
+        {
+            public override string ToString() => ManagerProductCategory.Display(Code);
+        }
+
+        private readonly InternalManagerApiClient? api;
+        private readonly IReadOnlyList<ManagerProductRow> products = Array.Empty<ManagerProductRow>();
+        private readonly CancellationTokenSource lifetime = new();
+        private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
 
         public ImportFnBModal()
         {
@@ -19,34 +35,86 @@ namespace Cinema.WinForms.Features.Inventory
             SetupRuntime();
         }
 
+        internal ImportFnBModal(InternalManagerApiClient api, IReadOnlyList<ManagerProductRow> products, string? supplier) : this()
+        {
+            this.api = api;
+            this.products = products;
+            Load += async (_, _) =>
+            {
+                await LoadSuppliersAsync(supplier);
+                LoadCatalog();
+            };
+        }
+
         private void SetupRuntime()
         {
-            cboSupplier.Items.AddRange(new object[] { "Suntory PepsiCo", "C\u00F4ng ty N\u00F4ng S\u1EA3n B\u1EAFp V\u00E0ng", "C\u00F4ng ty Bao B\u00EC Cinema" });
-            cboSupplier.SelectedIndex = 0;
-            cboNewCategory.Items.AddRange(new object[] { "\u0110\u1ED3 u\u1ED1ng", "B\u1EAFp", "Bao b\u00EC", "Combo", "Kh\u00E1c" });
+            // Cho phép gõ tên nhà cung cấp mới.
+            cboSupplier.DropDownStyle = ComboBoxStyle.DropDown;
+            cboSupplier.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            cboSupplier.AutoCompleteSource = AutoCompleteSource.ListItems;
+            cboNewCategory.Items.Clear();
+            foreach (string category in ManagerProductCategory.All)
+                cboNewCategory.Items.Add(new CategoryItem(category));
             cboNewCategory.SelectedIndex = 0;
-            LoadCatalog();
+            numPrice.Increment = 1_000;
 
-            cboSupplier.SelectedIndexChanged += (_, __) => LoadCatalog();
+            cboSupplier.TextChanged += (_, __) => LoadCatalog();
             rbExisting.CheckedChanged += (_, __) => ToggleMode();
             rbNew.CheckedChanged += (_, __) => ToggleMode();
 
-            void UpdateTotal(object? s, EventArgs e) => lblTotal.Text = $"T\u1ED5ng ti\u1EC1n phi\u1EBFu = S\u1ED1 l\u01B0\u1EE3ng x \u0110\u01A1n gi\u00E1 nh\u1EADp: {(numQty.Value * numPrice.Value):N0} \u0111";
+            void UpdateTotal(object? s, EventArgs e) => lblTotal.Text = $"Tổng tiền phiếu = Số lượng x Đơn giá nhập: {(numQty.Value * numPrice.Value):N0} đ";
             numQty.ValueChanged += UpdateTotal;
             numPrice.ValueChanged += UpdateTotal;
             UpdateTotal(null, EventArgs.Empty);
 
-            btnCancel.Click += (_, __) => Close();
-            btnConfirm.Click += (_, __) => { MessageBox.Show("\u0110\u00E3 nh\u1EADp kho (mock)."); Close(); };
+            cboSupplier.Validating += (_, _) => errors.SetError(cboSupplier,
+                string.IsNullOrWhiteSpace(cboSupplier.Text) ? "Nhập nhà cung cấp." :
+                cboSupplier.Text.Trim().Length > 160 ? "Tối đa 160 ký tự." : string.Empty);
+            txtNewName.Validating += (_, _) => errors.SetError(txtNewName,
+                rbNew.Checked && string.IsNullOrWhiteSpace(txtNewName.Text) ? "Nhập tên món mới." : string.Empty);
+            cboItem.Validating += (_, _) => errors.SetError(cboItem,
+                rbExisting.Checked && cboItem.SelectedItem is null ? "Chọn món cần nhập." : string.Empty);
+
+            btnCancel.CausesValidation = false;
+            btnCancel.Click += (_, __) => { DialogResult = DialogResult.Cancel; Close(); };
+            btnConfirm.Click += async (_, __) => await ConfirmAsync();
+            FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); errors.Dispose(); };
+            ToggleMode();
         }
 
+        private async Task LoadSuppliersAsync(string? selected)
+        {
+            if (api is null)
+                return;
+            await ManagerUi.RunAsync(this, async () =>
+            {
+                var suppliers = await api.GetSuppliersAsync(lifetime.Token);
+                cboSupplier.Items.Clear();
+                cboSupplier.Items.AddRange(suppliers.Cast<object>().ToArray());
+                if (selected is not null)
+                    cboSupplier.Text = selected;
+                else if (cboSupplier.Items.Count > 0)
+                    cboSupplier.SelectedIndex = 0;
+            }, "Chưa tải được danh sách nhà cung cấp.");
+        }
+
+        /// <summary>Món từng nhập từ nhà cung cấp đang chọn được xếp lên đầu.</summary>
         private void LoadCatalog()
         {
+            var previous = (cboItem.SelectedItem as ProductItem)?.Product.Id;
+            string supplier = cboSupplier.Text.Trim();
+            cboItem.BeginUpdate();
             cboItem.Items.Clear();
-            var supplier = cboSupplier.SelectedItem?.ToString() ?? "Suntory PepsiCo";
-            if (CatalogBySupplier.TryGetValue(supplier, out var items))
-                cboItem.Items.AddRange(items);
-            if (cboItem.Items.Count > 0) cboItem.SelectedIndex = 0;
+            foreach (var product in products
+                         .OrderByDescending(item => string.Equals(item.LastSupplier, supplier, StringComparison.OrdinalIgnoreCase))
+                         .ThenBy(item => item.Name))
+                cboItem.Items.Add(new ProductItem(product));
+            cboItem.EndUpdate();
+            for (int i = 0; i < cboItem.Items.Count; i++)
+                if (((ProductItem)cboItem.Items[i]!).Product.Id == previous)
+                    cboItem.SelectedIndex = i;
+            if (cboItem.SelectedIndex < 0 && cboItem.Items.Count > 0)
+                cboItem.SelectedIndex = 0;
         }
 
         private void ToggleMode()
@@ -55,6 +123,52 @@ namespace Cinema.WinForms.Features.Inventory
             cboItem.Visible = !isNew;
             txtNewName.Visible = isNew;
             cboNewCategory.Visible = isNew;
+        }
+
+        private async Task ConfirmAsync()
+        {
+            if (api is null)
+            {
+                Close();
+                return;
+            }
+
+            if (!ValidateChildren(ValidationConstraints.Visible))
+                return;
+
+            ManagerImportLine line;
+            if (rbNew.Checked)
+            {
+                if (cboNewCategory.SelectedItem is not CategoryItem category)
+                    return;
+                line = new ManagerImportLine(null, txtNewName.Text.Trim(), category.Code, (int)numQty.Value, numPrice.Value);
+            }
+            else
+            {
+                if (cboItem.SelectedItem is not ProductItem item)
+                    return;
+                line = new ManagerImportLine(item.Product.Id, null, null, (int)numQty.Value, numPrice.Value);
+            }
+
+            btnConfirm.Enabled = false;
+            ManagerImportResult? result = null;
+            bool saved = await ManagerUi.RunAsync(this, async () =>
+            {
+                result = await api.ImportStockAsync(
+                    new ManagerImportInput(cboSupplier.Text.Trim(), null, new[] { line }), lifetime.Token);
+            });
+            if (saved && result is not null)
+            {
+                MessageBox.Show(this, $"Đã lập phiếu {result.Code}: nhập {line.Quantity:N0} × {line.UnitCost:N0} đ. Tồn kho đã được cộng." +
+                                      (rbNew.Checked ? "\nMón mới đang tắt bán POS – hãy đặt giá bán trước khi mở bán." : string.Empty),
+                    "Nhập kho", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            else
+            {
+                btnConfirm.Enabled = true;
+            }
         }
     }
 }

@@ -1,0 +1,41 @@
+using Cinema.BLL.Services;
+using Cinema.Shared.DTOs;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Cinema.Web.ApiControllers;
+
+[Route(ManagerRoutes.Prefix + "/inventory")]
+public sealed class ManagerInventoryController(InventoryService inventory) : ManagerApiControllerBase
+{
+    [HttpGet("products")]
+    public Task<IActionResult> Products([FromQuery] string? supplier, CancellationToken ct) =>
+        RunAsync(_ => inventory.ListAsync(supplier, ct));
+
+    [HttpPost("products")]
+    public Task<IActionResult> Create(ManagerProductInput input, CancellationToken ct) =>
+        RunAsync(_ => inventory.CreateAsync(input, ct));
+
+    [HttpPut("products/{id:int}")]
+    public Task<IActionResult> Update(int id, ManagerProductInput input, CancellationToken ct) =>
+        RunAsync(_ => inventory.UpdateAsync(id, input, ct));
+
+    [HttpPut("products/{id:int}/price")]
+    public Task<IActionResult> UpdatePrice(int id, ManagerProductPriceInput input, CancellationToken ct) =>
+        RunAsync(_ => inventory.UpdatePriceAsync(id, input, ct));
+
+    /// <summary>Ngừng kinh doanh (xóa mềm) vì món đã có trong hóa đơn và sổ kho.</summary>
+    [HttpDelete("products/{id:int}")]
+    public Task<IActionResult> Deactivate(int id, CancellationToken ct) =>
+        RunAsync(_ => inventory.DeactivateAsync(id, ct));
+
+    [HttpGet("suppliers")]
+    public Task<IActionResult> Suppliers(CancellationToken ct) => RunAsync(_ => inventory.SuppliersAsync(ct));
+
+    [HttpGet("receipts")]
+    public Task<IActionResult> Receipts([FromQuery] int take = 200, CancellationToken ct = default) =>
+        RunAsync(_ => inventory.ReceiptsAsync(take, ct));
+
+    [HttpPost("import")]
+    public Task<IActionResult> Import(ManagerImportInput input, CancellationToken ct) =>
+        RunAsync(actor => inventory.ImportAsync(actor, input, ct));
+}
