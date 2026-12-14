@@ -10,10 +10,10 @@ namespace Cinema.Web.ApiControllers;
 [ApiController, Authorize(Policy = InternalAuth.Policy, Roles = "Admin")]
 [Route("api/internal/admin")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AdminConsoleController(AdminConsoleService service) : ControllerBase
+public sealed class AdminConsoleController(AdminConsoleService service, ILogger<AdminConsoleController> logger) : ControllerBase
 {
     private int Actor => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
-    private async Task<IActionResult> Run<T>(Func<Task<T>> action) { if (Actor == 0) return Unauthorized(); try { return Ok(await action()); } catch (BusinessRuleException x) { return Problem(statusCode:x.Status, detail:x.Message, extensions:new Dictionary<string,object?>{{"code",x.Code}}); } catch { return Problem(statusCode:500, detail:"Kh?ng th? x? l? y?u c?u. H?y th? l?i ho?c li?n h? qu?n tr? vi?n.", extensions:new Dictionary<string,object?>{{"code","internal_error"}}); } }
+    private async Task<IActionResult> Run<T>(Func<Task<T>> action) { if (Actor == 0) return Unauthorized(); try { return Ok(await action()); } catch (BusinessRuleException x) { return Problem(statusCode:x.Status, detail:x.Message, extensions:new Dictionary<string,object?>{{"code",x.Code}}); } catch (Exception ex) { logger.LogError(ex, "Admin API {Path} lỗi không mong muốn", Request.Path.Value); return Problem(statusCode:500, detail:"Không thể xử lý yêu cầu. Hãy thử lại hoặc liên hệ quản trị viên.", extensions:new Dictionary<string,object?>{{"code","internal_error"}}); } }
     [HttpGet("accounts")] public Task<IActionResult> Accounts(string? search,string? role,bool? active,int page=1,int size=50,CancellationToken ct=default)=>Run(()=>service.AccountsAsync(search,role,active,page,size,ct));
     [HttpPost("accounts")] public Task<IActionResult> Create(AdminAccountInput input,CancellationToken ct)=>Run(()=>service.CreateAsync(Actor,input,ct));
     [HttpPut("accounts/{id:int}")] public Task<IActionResult> Update(int id,AdminAccountInput input,CancellationToken ct)=>Run(()=>service.UpdateAsync(Actor,id,input,ct));

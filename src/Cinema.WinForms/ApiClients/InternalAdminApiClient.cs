@@ -1,11 +1,178 @@
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.ApiClients;
 
+/// <summary>
+/// Gọi API của role Admin (api/internal/admin). Dùng chung HttpClient (cookie đăng nhập) với InternalPosApiClient.
+/// Lỗi nghiệp vụ (ProblemDetails có "code") được ném thành PosPaymentApiException để ManagerUi.RunAsync hiện đúng thông báo.
+/// </summary>
 internal sealed class InternalAdminApiClient(HttpClient http)
 {
-    internal async Task<AdminAccountPage> GetAccountsAsync(CancellationToken ct) =>
-        await http.GetFromJsonAsync<AdminAccountPage>("api/internal/admin/accounts?page=1&size=100", ct)
-        ?? throw new InvalidOperationException("Không nhận được danh sách tài khoản.");
+    private const string Root = "api/internal/admin";
+
+    // ---- Tài khoản ----
+    internal Task<AdminAccountPage> GetAccountsAsync(string? search, string? role, bool? active, int page, int size,
+        CancellationToken ct)
+    {
+        var query = $"search={Escape(search)}&role={Escape(role)}&page={page}&size={size}";
+        if (active is { } isActive)
+            query += $"&active={(isActive ? "true" : "false")}";
+        return GetAsync<AdminAccountPage>($"{Root}/accounts?{query}", ct);
+    }
+
+    internal Task<AdminAccountRow> CreateAccountAsync(AdminAccountInput input, CancellationToken ct) =>
+        SendAsync<AdminAccountRow, AdminAccountInput>(HttpMethod.Post, $"{Root}/accounts", input, ct);
+
+    internal Task<AdminAccountRow> UpdateAccountAsync(int id, AdminAccountInput input, CancellationToken ct) =>
+        SendAsync<AdminAccountRow, AdminAccountInput>(HttpMethod.Put, $"{Root}/accounts/{id}", input, ct);
+
+    internal Task<AdminAccountRow> SetAccountStatusAsync(int id, bool isActive, CancellationToken ct) =>
+        SendAsync<AdminAccountRow, AdminAccountStatusInput>(HttpMethod.Put, $"{Root}/accounts/{id}/status",
+            new AdminAccountStatusInput(isActive), ct);
+
+    internal Task ResetPasswordAsync(int id, AdminPasswordResetInput input, CancellationToken ct) =>
+        SendNoContentAsync(HttpMethod.Post, $"{Root}/accounts/{id}/reset-password", input, ct);
+
+    // ---- Phân quyền ----
+    internal Task<AdminPermissions> GetPermissionsAsync(string role, CancellationToken ct) =>
+        GetAsync<AdminPermissions>($"{Root}/permissions/{Escape(role)}", ct);
+
+    internal Task ReplacePermissionsAsync(string role, AdminPermissionsInput input, CancellationToken ct) =>
+        SendNoContentAsync(HttpMethod.Put, $"{Root}/permissions/{Escape(role)}", input, ct);
+
+    // ---- Cấu hình rạp & chính sách ----
+    internal Task<AdminCinemaSettings> GetSettingsAsync(CancellationToken ct) =>
+        GetAsync<AdminCinemaSettings>($"{Root}/settings", ct);
+
+    internal Task<AdminCinemaSettings> UpdateSettingsAsync(AdminCinemaSettings input, CancellationToken ct) =>
+        SendAsync<AdminCinemaSettings, AdminCinemaSettings>(HttpMethod.Put, $"{Root}/settings", input, ct);
+
+    // ---- Nhật ký hoạt động ----
+    internal Task<AdminAuditPage> GetAuditAsync(string? action, int page, int size, CancellationToken ct) =>
+        GetAsync<AdminAuditPage>($"{Root}/audit?action={Escape(action)}&page={page}&size={size}", ct);
+
+    // ---- Danh mục phim & cấp phép ----
+    internal Task<AdminMoviePage> GetMoviesAsync(string? search, string? licenseStatus, string? distributor, int page,
+        int size, CancellationToken ct) =>
+        GetAsync<AdminMoviePage>($"{Root}/movies?search={Escape(search)}&licenseStatus={Escape(licenseStatus)}" +
+                                 $"&distributor={Escape(distributor)}&page={page}&size={size}", ct);
+
+    internal Task<AdminMovieDetail> GetMovieAsync(int id, CancellationToken ct) =>
+        GetAsync<AdminMovieDetail>($"{Root}/movies/{id}", ct);
+
+    internal Task<AdminMovieDetail> CreateMovieAsync(AdminMovieInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieInput>(HttpMethod.Post, $"{Root}/movies", input, ct);
+
+    internal Task<AdminMovieDetail> UpdateMovieAsync(int id, AdminMovieInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieInput>(HttpMethod.Put, $"{Root}/movies/{id}", input, ct);
+
+    internal Task<AdminMovieDetail> UpdateLicenseAsync(int id, AdminMovieLicenseInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieLicenseInput>(HttpMethod.Put, $"{Root}/movies/{id}/license", input, ct);
+
+    internal Task DeleteMovieAsync(int id, CancellationToken ct) =>
+        SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/movies/{id}", null, ct);
+
+    // ---- Nhà phát hành ----
+    internal Task<AdminDistributorRow[]> GetDistributorsAsync(CancellationToken ct) =>
+        GetAsync<AdminDistributorRow[]>($"{Root}/distributors", ct);
+
+    internal Task<int> RenameDistributorAsync(AdminDistributorRenameInput input, CancellationToken ct) =>
+        SendAsync<int, AdminDistributorRenameInput>(HttpMethod.Put, $"{Root}/distributors/rename", input, ct);
+
+    // ---- Phòng chiếu ----
+    internal Task<ManagerAuditoriumRow[]> GetAuditoriumsAsync(CancellationToken ct) =>
+        GetAsync<ManagerAuditoriumRow[]>($"{Root}/auditoriums", ct);
+
+    internal Task<ManagerAuditoriumRow> CreateAuditoriumAsync(AdminAuditoriumInput input, CancellationToken ct) =>
+        SendAsync<ManagerAuditoriumRow, AdminAuditoriumInput>(HttpMethod.Post, $"{Root}/auditoriums", input, ct);
+
+    internal Task<ManagerAuditoriumRow> UpdateAuditoriumAsync(int id, AdminAuditoriumUpdateInput input, CancellationToken ct) =>
+        SendAsync<ManagerAuditoriumRow, AdminAuditoriumUpdateInput>(HttpMethod.Put, $"{Root}/auditoriums/{id}", input, ct);
+
+    internal Task DeleteAuditoriumAsync(int id, CancellationToken ct) =>
+        SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/auditoriums/{id}", null, ct);
+
+    // ---- Hệ thống & nhật ký lỗi ----
+    internal Task<AdminSystemStatus> GetSystemStatusAsync(CancellationToken ct) =>
+        GetAsync<AdminSystemStatus>($"{Root}/system/status", ct);
+
+    internal Task<AdminErrorLogPage> GetErrorLogsAsync(DateOnly? date, string? level, string? search, int take,
+        CancellationToken ct)
+    {
+        string day = date is { } d ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
+        return GetAsync<AdminErrorLogPage>(
+            $"{Root}/error-logs?date={day}&level={Escape(level)}&search={Escape(search)}&take={take}", ct);
+    }
+
+    // ---- Bảo trì dữ liệu ----
+    internal Task<AdminIntegrityReport> GetIntegrityAsync(CancellationToken ct) =>
+        GetAsync<AdminIntegrityReport>($"{Root}/maintenance/integrity", ct);
+
+    internal Task<AdminCleanupResult> CleanupAsync(string password, CancellationToken ct) =>
+        SendAsync<AdminCleanupResult, AdminReauthInput>(HttpMethod.Post, $"{Root}/maintenance/cleanup",
+            new AdminReauthInput(password), ct);
+
+    // ---- Sao lưu & phục hồi ----
+    internal Task<AdminBackupOverview> GetBackupsAsync(CancellationToken ct) =>
+        GetAsync<AdminBackupOverview>($"{Root}/backups", ct);
+
+    internal Task<AdminBackupRow> BackupAsync(CancellationToken ct) =>
+        SendAsync<AdminBackupRow, object?>(HttpMethod.Post, $"{Root}/backups", null, ct);
+
+    internal Task RestoreAsync(int backupId, string password, CancellationToken ct) =>
+        SendNoContentAsync(HttpMethod.Post, $"{Root}/backups/{backupId}/restore", new AdminReauthInput(password), ct);
+
+    internal Task DeleteBackupFileAsync(int backupId, CancellationToken ct) =>
+        SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/backups/{backupId}", null, ct);
+
+    // ---- HTTP ----
+    private async Task<T> GetAsync<T>(string path, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(path, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<T>(ct) ?? throw new JsonException("Missing admin API response.");
+    }
+
+    private async Task<TResult> SendAsync<TResult, TInput>(HttpMethod method, string path, TInput input,
+        CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (input is not null)
+            request.Content = JsonContent.Create(input);
+        using var response = await http.SendAsync(request, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<TResult>(ct) ?? throw new JsonException("Missing admin API response.");
+    }
+
+    private async Task SendNoContentAsync<TInput>(HttpMethod method, string path, TInput input, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (input is not null)
+            request.Content = JsonContent.Create(input);
+        using var response = await http.SendAsync(request, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        if (response.Content.Headers.ContentType?.MediaType == "application/problem+json")
+        {
+            var problem = await response.Content.ReadFromJsonAsync<PosSeatHoldProblem>(ct);
+            if (problem?.Code is not null)
+                throw new PosPaymentApiException(problem.Code, problem.Detail ?? "Máy chủ từ chối yêu cầu.");
+        }
+
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+            throw new PosPaymentApiException("forbidden", "Tài khoản không có quyền Admin hoặc phiên đăng nhập đã hết hạn.");
+        response.EnsureSuccessStatusCode();
+    }
+
+    private static string Escape(string? value) => Uri.EscapeDataString(value ?? string.Empty);
 }
