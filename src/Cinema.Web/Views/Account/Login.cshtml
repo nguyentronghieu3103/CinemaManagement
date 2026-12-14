@@ -154,13 +154,14 @@
                         <i class="bi bi-check-circle-fill me-2"></i>Xác thực OTP thành công! Hãy đặt mật khẩu mới cho tài khoản của bạn.
                     </div>
                     <form onsubmit="handleForgotStep3Submit(event)" novalidate>
-                        <div class="mb-3">
+                        <div class="mb-2">
                             <label class="form-label small fw-semibold text-secondary-theme" for="fpNewPass">Mật khẩu mới</label>
                             <div class="input-group">
-                                <input type="password" id="fpNewPass" class="form-control form-control-theme border-end-0" placeholder="Tối thiểu 6 ký tự" required />
+                                <input type="password" id="fpNewPass" class="form-control form-control-theme border-end-0" placeholder="≥ 8 ký tự (HOA, thường, số, ký tự đặc biệt)" required />
                                 <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('fpNewPass', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
                             </div>
                         </div>
+                        <div id="fpPassMeter" class="mb-3 d-none"></div>
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary-theme" for="fpConfirmPass">Nhập lại mật khẩu mới</label>
                             <div class="input-group">
@@ -362,10 +363,11 @@
     }
     async function handleForgotStep3Submit(e) {
         e.preventDefault();
+        const V = window.StorylineValidator;
         const newPassword = document.getElementById("fpNewPass").value;
         const cf = document.getElementById("fpConfirmPass").value;
-        if (newPassword.length < 6) {
-            showFpStepMsg(3, "Mật khẩu mới tối thiểu 6 ký tự.", true);
+        if (!V.isStrongPassword(newPassword)) {
+            showFpStepMsg(3, V.STRONG_PW_MSG, true);
             return;
         }
         if (newPassword !== cf) {
@@ -399,6 +401,7 @@
         }
     }
     document.addEventListener("DOMContentLoaded", function () {
+        window.StorylineValidator?.bindPasswordMeter("fpNewPass", "fpPassMeter");
         const params = new URLSearchParams(window.location.search);
         const err = params.get("oauthError");
         if (!err) return;

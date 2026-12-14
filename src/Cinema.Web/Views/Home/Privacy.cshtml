@@ -1,6 +1,50 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Chính Sách Bảo Mật";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Chính Sách Bảo Mật</li>
+        </ol>
+    </nav>
+
+    <div class="surface-box p-4 p-md-5">
+        <span class="badge bg-galaxy mb-2">STORYLINE CINEMA · BẢO MẬT</span>
+        <h1 class="h3 fw-extrabold text-primary-theme mb-2">Chính Sách Bảo Mật Thông Tin Khách Hàng</h1>
+        <p class="small text-secondary-theme mb-4">Storyline Cinema cam kết bảo vệ tuyệt đối dữ liệu cá nhân, thông tin đăng nhập và lịch sử giao dịch của quý khách hàng.</p>
+
+        <div class="d-flex flex-column gap-4 small text-secondary-theme" style="line-height: 1.7;">
+            <section class="subtle-box p-3 p-md-4">
+                <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>1. Dữ Liệu Chúng Tôi Thu Thập</h5>
+                <ul class="mb-0 d-flex flex-column gap-1">
+                    <li>Thông tin cơ bản khi đăng ký hội viên hoặc đặt vé: Họ tên, Số điện thoại, Địa chỉ Email (và CCCD nếu khách tự nguyện cung cấp để đối chiếu độ tuổi).</li>
+                    <li>Lịch sử đặt vé, suất chiếu, bắp nước và biến động điểm tích lũy phục vụ tra cứu vé điện tử QR và chăm sóc khách hàng.</li>
+                </ul>
+            </section>
+
+            <section class="subtle-box p-3 p-md-4">
+                <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-key-fill me-2 text-brand"></i>2. Bảo Mật Mật Khẩu, OTP &amp; OAuth</h5>
+                <ul class="mb-0 d-flex flex-column gap-1">
+                    <li>Mật khẩu được băm một chiều bằng chuẩn <strong>ASP.NET Core Identity PasswordHasher (PBKDF2)</strong>, không bao giờ lưu dạng văn bản thuần.</li>
+                    <li>Mã OTP xác thực đăng ký và khôi phục mật khẩu có thời hạn 5 phút, chỉ dùng một lần và tự động khóa sau 5 lần nhập sai.</li>
+                    <li>Đăng nhập nhanh qua <strong>Google / Facebook OAuth 2.0</strong> chỉ yêu cầu tên hiển thị và email cơ bản, không truy cập mật khẩu mạng xã hội của bạn.</li>
+                </ul>
+            </section>
+
+            <section class="subtle-box p-3 p-md-4">
+                <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-credit-card-2-front-fill me-2 text-brand"></i>3. Bảo Mật Thanh Toán &amp; Quyền Của Khách Hàng</h5>
+                <ul class="mb-0 d-flex flex-column gap-1">
+                    <li>Storyline Cinema không lưu trữ số thẻ ngân hàng hoặc mã PIN/CVV của khách hàng trên máy chủ rạp.</li>
+                    <li>Bạn có toàn quyền cập nhật thông tin cá nhân, đổi mật khẩu bất cứ lúc nào tại <a href="/Account/Profile?tab=settings" class="text-brand fw-semibold">Cập Nhật Hồ Sơ</a> hoặc yêu cầu hỗ trợ qua hotline <strong>1900 8888</strong> / email <strong>cskh&#64;storylinecinema.vn</strong>.</li>
+                </ul>
+            </section>
+        </div>
+
+        <div class="mt-4 d-flex gap-2 flex-wrap">
+            <a href="/Home/Terms" class="btn-outline-theme btn-sm text-decoration-none">Xem Điều Khoản Sử Dụng</a>
+            <a href="/Home/Support" class="btn-brand btn-sm text-decoration-none">Trung Tâm Hỗ Trợ &amp; FAQ</a>
+        </div>
+    </div>
+</div>

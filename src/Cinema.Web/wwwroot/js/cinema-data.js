@@ -378,7 +378,108 @@ window.StorylineI18n = {
         "Hoàn vé": "Refunds",
         "Mở Google Maps": "Open Google Maps",
         "Xem Lịch Chiếu": "View Showtimes",
-        "Bảng Giá Vé & Bắp Nước": "Ticket & Combo Pricing"
+        "Bảng Giá Vé & Bắp Nước": "Ticket & Combo Pricing",
+        "Dashboard Hội Viên": "Member Dashboard",
+        "Tổng Quan": "Overview",
+        "Vé Của Tôi": "My Tickets",
+        "Đổi Điểm & Lịch Sử": "Rewards & History",
+        "Cập Nhật Hồ Sơ": "Profile Settings",
+        "Đặt Vé Nhanh": "Quick Booking",
+        "Tổng Chi Tiêu": "Total Spent",
+        "Vé Đã Đặt": "Tickets Booked",
+        "Điểm Khả Dụng": "Available Points",
+        "Combo & Yêu Thích": "Combos & Favorites",
+        "Thẻ Thành Viên Điện Tử": "Digital Membership Card",
+        "Đưa mã QR tại quầy POS để tích điểm trực tiếp": "Show this QR code at the POS counter to earn points",
+        "Tiến trình lên hạng Gold": "Progress to Gold Tier",
+        "Tiến trình lên hạng Diamond": "Progress to Diamond Tier",
+        "Đã đạt hạng cao nhất Diamond": "Highest Tier Achieved: Diamond",
+        "Quyền lợi tích điểm hiện tại": "Current earn rate",
+        "Suất Chiếu Sắp Tới": "Upcoming Showtime",
+        "Xem tất cả vé →": "View all tickets →",
+        "Chi Tiêu 6 Tháng Gần Nhất": "Last 6 Months Spending",
+        "Đơn vị: VNĐ": "Unit: VND",
+        "Biến Động Điểm Gần Đây": "Recent Points Activity",
+        "Xem lịch sử →": "View history →",
+        "Vé Đã Đặt Của Tôi": "My Booked Tickets",
+        "Quản lý vé điện tử, xuất hóa đơn PNG và tra cứu hoàn vé": "Manage e-tickets, download PNG invoices & request refunds",
+        "Đặt Thêm Vé": "Book More Tickets",
+        "Khám Phá Phim": "Explore Movies",
+        "Lịch Sử Tích & Đổi Điểm": "Points & Redemption History",
+        "Thời gian": "Date & Time",
+        "Loại": "Type",
+        "Nội dung giao dịch": "Description",
+        "Điểm": "Points",
+        "Tích điểm": "Earned",
+        "Đổi quà": "Redeemed",
+        "Thưởng": "Bonus",
+        "Thông tin được đồng bộ trực tiếp với hệ thống hội viên Storyline Cinema": "Synced directly with Storyline Cinema membership database",
+        "Tài khoản đang hoạt động": "Account Active",
+        "Email nhận vé & OTP": "Email for Tickets & OTP",
+        "Đổi mật khẩu mới (để trống nếu giữ nguyên)": "New Password (leave blank to keep current)",
+        "Nhập lại mật khẩu mới": "Confirm New Password",
+        "Đăng Ký Hội Viên Miễn Phí": "Join Membership Free",
+        "BẢN TIN NGÂN HÀ": "GALAXY NEWSLETTER",
+        "Cập nhật mỗi thứ 5": "Updated every Thursday",
+        "Nhận Lịch Chiếu Sớm & Mã Giảm Giá Độc Quyền": "Get Early Showtimes & Exclusive Promo Codes",
+        "Đặt Vé Ngay": "Book Tickets Now",
+        "Chương Trình Ưu Đãi Đang Áp Dụng": "Active Promotions & Offers",
+        "Quy Định Phân Loại Độ Tuổi": "Age Rating Policy",
+        "Hạng Hội Viên & Chính Sách Hoàn Vé": "Membership Tiers & Refund Policy",
+        "Menu Combo Bắp Nước & Đồ Ăn Nhẹ": "Concession Combos & Snacks Menu",
+        "1. Thông tin": "1. Info",
+        "2. Xác thực OTP": "2. Verify OTP",
+        "1. Email": "1. Email",
+        "2. Mã OTP": "2. OTP Code",
+        "3. Mật khẩu mới": "3. New Password",
+        "Tiếp Tục & Nhận Mã OTP": "Continue & Get OTP",
+        "Tiếp Tục & Gửi Mã OTP": "Continue & Send OTP",
+        "Xác Thực OTP": "Verify OTP",
+        "Lưu Mật Khẩu Mới": "Save New Password",
+        "Quay lại sửa thông tin": "Back to edit info",
+        "Đổi địa chỉ Email": "Change Email",
+        "Gửi lại mã OTP": "Resend OTP",
+        "Chưa nhận được mã?": "Didn't receive code?",
+        "Điều Khoản Sử Dụng": "Terms of Use",
+        "Chính Sách Bảo Mật": "Privacy Policy",
+        "ĐANG CHIẾU HOT": "NOW SHOWING HOT",
+        "Xem Trailer HD": "Watch HD Trailer",
+        "Kéo hoặc bấm poster để đổi phim": "Drag or click poster to switch movie",
+        "5% giá trị đơn vé": "5% of ticket value",
+        "10% giá trị đơn vé": "10% of ticket value",
+        "12% giá trị đơn vé": "12% of ticket value",
+        "Bạn chưa có suất chiếu sắp tới nào.": "You have no upcoming showtimes yet.",
+        "Chọn suất chiếu ngay →": "Choose a showtime now →",
+        "Mọi khung giờ": "All time slots",
+        "Hỗ Trợ & Bản Đồ Rạp": "Support & Cinema Map",
+        "Giải đáp nhanh quy định rạp, hướng dẫn đặt/hoàn vé và bản đồ chỉ đường trực tiếp tới Storyline Cinema.": "Quick answers to cinema policies, booking/refund guides, and direct directions to Storyline Cinema.",
+        "Địa chỉ cụm rạp": "Cinema Address",
+        "Giờ mở cửa": "Opening Hours",
+        "08:00 – 24:00 hằng ngày (kể cả Thứ 7, Chủ Nhật & Ngày Lễ)": "08:00 – 24:00 daily (including Weekends & Public Holidays)",
+        "Bãi giữ xe": "Parking",
+        "Hầm gửi xe máy & ô tô rộng rãi (miễn phí 3 giờ đầu khi có mã vé QR)": "Spacious motorbike & car basement parking (first 3 hours free with QR ticket)",
+        "Hotline CSKH": "Customer Care Hotline",
+        "1. Chính sách hoàn / hủy vé trực tuyến như thế nào?": "1. What is the online ticket refund / cancellation policy?",
+        "2. Đặt vé xong tôi có cần in vé giấy không?": "2. Do I need to print a paper ticket after booking?",
+        "3. Quy định độ tuổi C13, C16, C18 và vé Học sinh – Sinh viên U22?": "3. What are the C13, C16, C18 age ratings and U22 student ticket rules?",
+        "4. Đã mua vé rồi có mua thêm Combo Bắp Nước được không?": "4. Can I add Popcorn & Drink combos after booking my ticket?",
+        "5. Vì sao hệ thống không cho để trống 1 ghế lẻ?": "5. Why does the system prevent leaving a single empty seat gap?",
+        "Gửi Yêu Cầu Hỗ Trợ / Đặt Vé Nhóm": "Send Support Request / Group Booking",
+        "Cần hỗ trợ sự cố vé hoặc thuê phòng chiếu riêng (từ 20 khách)? Gửi lời nhắn, CSKH sẽ phản hồi trong 15 phút.": "Need ticket help or private hall rental (20+ guests)? Send a message and our team will reply within 15 minutes.",
+        "Chủ đề": "Topic",
+        "Hỗ trợ vé / QR": "Ticket / QR Support",
+        "Nội dung chi tiết": "Message Details",
+        "Gửi Yêu Cầu Hỗ Trợ": "Submit Support Request",
+        "An Toàn & Bảo Mật Giao Dịch": "Safe & Secure Transactions",
+        "Xác thực tài khoản qua Email OTP · Vé QR quét nhanh tại rạp.": "Email OTP account verification · Fast-Track QR check-in at the gate.",
+        "Tại Quầy POS": "At Box Office",
+        "Ưu Đãi, Voucher & Đặc Quyền Hội Viên": "Offers, Vouchers & Member Perks",
+        "Ưu Đãi & Khuyến Mãi": "Offers & Promotions",
+        "Xem Bảng Giá Vé": "View Ticket Pricing",
+        "Đặt Vé Áp Mã Ngay": "Book & Apply Code",
+        "Mã Giảm Giá Đang Mở Áp Dụng": "Active Promo Codes",
+        "Sao chép": "Copy",
+        "Xem Ưu Đãi & Voucher": "View Offers & Vouchers"
     },
     _translateText(viText) {
         const trimmed = viText.trim();
@@ -388,7 +489,27 @@ window.StorylineI18n = {
         }
         // Handle common dynamic patterns
         let out = viText;
+        if (/^Hạng\s+(Silver|Gold|Diamond)\s*·/.test(trimmed)) return trimmed.replace("Hạng", "Tier");
+        if (/^\d+\s*\/\s*\d+\s+điểm hạng$/.test(trimmed)) return trimmed.replace("điểm hạng", "tier pts");
+        if (/^Còn\s+\d+\s+điểm hạng nữa để thăng hạng/.test(trimmed)) {
+            return trimmed.replace("Còn", "Need").replace("điểm hạng nữa để thăng hạng", "more tier pts to reach");
+        }
+        if (/^Xem Thẻ Hội Viên & Đổi Điểm/.test(trimmed)) {
+            return trimmed.replace("Xem Thẻ Hội Viên & Đổi Điểm", "View Member Card & Redeem").replace("điểm", "pts");
+        }
         if (/^\d+\s+suất$/.test(trimmed)) return trimmed.replace("suất", "shows");
+        if (/^\d+\s+vé$/.test(trimmed)) return trimmed.replace("vé", "tickets");
+        if (/^\d+\s+combo$/.test(trimmed)) return trimmed.replace("combo", "combos");
+        if (/^\d+\s+đơn đã thanh toán$/.test(trimmed)) return trimmed.replace("đơn đã thanh toán", "paid orders");
+        if (/^\d+\s+suất sắp chiếu$/.test(trimmed)) return trimmed.replace("suất sắp chiếu", "upcoming shows");
+        if (/^\d+\s+phim đã lưu$/.test(trimmed)) return trimmed.replace("phim đã lưu", "saved movies");
+        if (/^Thiếu\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Thiếu", "Need").replace("điểm", "more pts");
+        if (/^Tất cả\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Tất cả", "All");
+        if (/^Hợp lệ\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Hợp lệ", "Valid");
+        if (/^Đã vào rạp\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã vào rạp", "Checked in");
+        if (/^Chờ hoàn\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Chờ hoàn", "Pending refund");
+        if (/^Đã hủy\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã hủy", "Cancelled");
+        if (/^Tham gia:\s*/.test(trimmed)) return trimmed.replace("Tham gia:", "Joined:");
         if (/^Còn\s+\d+\/\d+\s+ghế$/.test(trimmed)) return trimmed.replace("Còn", "Left:").replace("ghế", "seats");
         if (/^Còn\s+\d+\s+ghế$/.test(trimmed)) return trimmed.replace("Còn", "Left:").replace("ghế", "seats");
         if (/^Trang\s+\d+\s*\/\s*\d+$/.test(trimmed)) return trimmed.replace("Trang", "Page");
@@ -398,7 +519,7 @@ window.StorylineI18n = {
                 .replace("phim đang chiếu", "now showing movies")
                 .replace("phim sắp chiếu", "upcoming movies");
         }
-        if (/^\d+\s+điểm$/.test(trimmed)) return trimmed.replace("điểm", "pts");
+        if (/^[+-]?\d+\s+điểm$/.test(trimmed)) return trimmed.replace("điểm", "pts");
         if (/^Đổi\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Đổi", "Redeem").replace("điểm", "pts");
         return out;
     },
@@ -434,7 +555,11 @@ window.StorylineI18n = {
                 "Nhập 6 số OTP nhận được": "Enter the 6-digit OTP",
                 "≥ 6 ký tự": "≥ 6 characters",
                 "Xác nhận": "Confirm",
-                "12 chữ số": "12 digits"
+                "12 chữ số": "12 digits",
+                "Nhập email của bạn...": "Enter your email...",
+                "Tìm theo tên phim, mã vé, ghế...": "Search by movie, ticket code, seat...",
+                "Tối thiểu 6 ký tự": "Minimum 6 characters",
+                "Xác nhận mật khẩu mới": "Confirm new password"
             };
             el.placeholder = lang === "en" ? (map[orig] || orig) : orig;
         });
@@ -458,7 +583,18 @@ window.StorylineI18n = {
         const d = this.dict[lang] || this.dict.vi;
         document.querySelectorAll("[data-i18n]").forEach(el => {
             const key = el.getAttribute("data-i18n");
-            if (d[key]) el.textContent = d[key];
+            if (!d[key]) return;
+            if (el.children.length === 0) {
+                el.textContent = d[key];
+            } else {
+                const textNode = Array.from(el.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim().length > 0);
+                if (textNode) {
+                    const leading = textNode.nodeValue.startsWith(" ") ? " " : "";
+                    textNode.nodeValue = leading + d[key];
+                } else {
+                    el.appendChild(document.createTextNode(" " + d[key]));
+                }
+            }
         });
         document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
             const key = el.getAttribute("data-i18n-placeholder");
@@ -531,8 +667,8 @@ window.StorylineAuth = {
     REVIEWS_KEY: "storyline_movie_reviews",
 
     getUser() { try { const r = localStorage.getItem(this.KEY); return r ? JSON.parse(r) : null; } catch { return null; } },
-    login(user) { localStorage.setItem(this.KEY, JSON.stringify(user)); this.syncNavbar(); },
-    logout() { localStorage.removeItem(this.KEY); this.syncNavbar(); },
+    login(user) { localStorage.setItem(this.KEY, JSON.stringify(user)); this.syncNavbar(); window.dispatchEvent(new CustomEvent("storyline:auth-changed", { detail: user })); },
+    logout() { localStorage.removeItem(this.KEY); this.syncNavbar(); window.dispatchEvent(new CustomEvent("storyline:auth-changed", { detail: null })); },
 
     getFavorites() { try { return JSON.parse(localStorage.getItem(this.FAV_KEY) || "[]"); } catch { return []; } },
     toggleFavorite(movieId, title) {
@@ -626,7 +762,7 @@ window.StorylineAuth = {
             document.getElementById("navUserName").innerText = u.name;
             document.getElementById("navUserPoints").innerText = `${u.points} điểm`;
             document.getElementById("ddUserName").innerText = u.name;
-            document.getElementById("ddUserTier").innerText = `${u.tier} Member · SL-882194`;
+            document.getElementById("ddUserTier").innerText = `${u.tier} Member · ${u.memberCode || "SL-000000"}`;
         }
     }
 };
@@ -640,8 +776,18 @@ window.StorylineMotion = {
         if (!("IntersectionObserver" in window)) { els.forEach(el => el.classList.add("is-visible")); return; }
         const obs = new IntersectionObserver((entries) => {
             entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add("is-visible"); obs.unobserve(en.target); } });
-        }, { threshold: 0.08 });
-        els.forEach(el => obs.observe(el));
+        }, { threshold: 0.01, rootMargin: "80px 0px 80px 0px" });
+        els.forEach(el => {
+            const rect = el.getBoundingClientRect();
+            if (rect.top < window.innerHeight + 80) {
+                el.classList.add("is-visible");
+            } else {
+                obs.observe(el);
+            }
+        });
+        setTimeout(() => {
+            document.querySelectorAll(".reveal-up:not(.is-visible)").forEach(el => el.classList.add("is-visible"));
+        }, 650);
     },
     initPosterTilt() {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -781,6 +927,45 @@ window.StorylineValidator = {
     },
     isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
     isValidName(v) { return String(v || "").trim().length >= 2; },
+    passwordChecks(pw) {
+        const s = String(pw || "");
+        return {
+            len: s.length >= 8,
+            upper: /[A-Z]/.test(s),
+            lower: /[a-z]/.test(s),
+            digit: /\d/.test(s),
+            special: /[^A-Za-z0-9\s]/.test(s)
+        };
+    },
+    isStrongPassword(pw) {
+        const c = this.passwordChecks(pw);
+        return c.len && c.upper && c.lower && c.digit && c.special;
+    },
+    STRONG_PW_MSG: "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.",
+    bindPasswordMeter(inputId, meterId) {
+        const inp = document.getElementById(inputId);
+        const box = document.getElementById(meterId);
+        if (!inp || !box) return;
+        const render = () => {
+            const val = inp.value || "";
+            if (!val) { box.classList.add("d-none"); return; }
+            box.classList.remove("d-none");
+            const c = this.passwordChecks(val);
+            const score = [c.len, c.upper, c.lower, c.digit, c.special].filter(Boolean).length;
+            const pct = Math.round((score / 5) * 100);
+            const barCls = score <= 2 ? "bg-danger" : score <= 4 ? "bg-warning" : "bg-success";
+            const label = score <= 2 ? "Yếu" : score <= 4 ? "Trung bình" : "Mạnh ✓";
+            const pill = (ok, txt) => `<span class="badge ${ok ? 'bg-success bg-opacity-10 text-success' : 'bg-secondary bg-opacity-10 text-muted-theme'}" style="font-size:0.7rem;">${ok ? '✓' : '•'} ${txt}</span>`;
+            box.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.74rem;">
+                    <span class="text-muted-theme">Độ mạnh mật khẩu</span>
+                    <strong class="${score === 5 ? 'text-success' : score <= 2 ? 'text-danger' : 'text-warning'}">${label}</strong>
+                </div>
+                <div class="progress mb-2" style="height:5px;background:var(--bg-subtle);"><div class="progress-bar ${barCls}" style="width:${pct}%"></div></div>
+                <div class="d-flex flex-wrap gap-1">${pill(c.len, '≥ 8 ký tự')}${pill(c.upper, 'Chữ HOA')}${pill(c.lower, 'Chữ thường')}${pill(c.digit, 'Số')}${pill(c.special, 'Ký tự đặc biệt')}</div>`;
+        };
+        inp.addEventListener("input", render);
+    },
     escapeHtml(str) {
         return String(str ?? "")
             .replace(/&/g, "&amp;")

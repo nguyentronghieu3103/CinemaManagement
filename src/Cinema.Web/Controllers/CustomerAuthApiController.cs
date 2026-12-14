@@ -14,6 +14,7 @@ public sealed record CustomerSendRegisterOtpRequest(string Email, string? Phone 
 public sealed record CustomerForgotSendOtpRequest(string? Identity, string? Email = null);
 public sealed record CustomerForgotVerifyOtpRequest(string? Identity, string? Email, string OtpCode);
 public sealed record CustomerResetPasswordRequest(string? Identity, string? Email, string? ResetToken, string? OtpCode, string NewPassword);
+public sealed record CustomerNewsletterRequest(string Email);
 
 [ApiController]
 [Route("api/customer/auth")]
@@ -107,8 +108,8 @@ public sealed class CustomerAuthApiController(
     [HttpPost("forgot-password/reset")]
     public async Task<IActionResult> ResetPassword([FromBody] CustomerResetPasswordRequest req, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(req.NewPassword) || req.NewPassword.Length < 6)
-            return BadRequest(new { message = "Mật khẩu mới phải có tối thiểu 6 ký tự." });
+        if (!CustomerAuthService.IsStrongPassword(req.NewPassword))
+            return BadRequest(new { message = CustomerAuthService.StrongPasswordErrorMessage });
 
         string identity = !string.IsNullOrWhiteSpace(req.Identity) ? req.Identity : (req.Email ?? string.Empty);
         if (string.IsNullOrWhiteSpace(identity) || !identity.Contains('@'))
@@ -185,6 +186,38 @@ public sealed class CustomerAuthApiController(
         }
 
         return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ gửi Email OTP chưa được cấu hình." });
+    }
+
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("newsletter")]
+    public async Task<IActionResult> SubscribeNewsletter([FromBody] CustomerNewsletterRequest req, CancellationToken ct)
+    {
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email) || !email.Contains('@') || !email.Contains('.'))
+            return BadRequest(new { message = "Vui lòng nhập địa chỉ email hợp lệ." });
+
+        if (emailSender.IsConfigured)
+        {
+            try
+            {
+                await emailSender.SendNewsletterWelcomeAsync(email, ct);
+                return Ok(new
+                {
+                    sent = true,
+                    message = $"Đã gửi email chào mừng kèm 3 mã ưu đãi (NEWMEM50, U22GALAXY, COUPLE110) tới {email}!"
+                });
+            }
+            catch
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email lúc này. Vui lòng thử lại sau." });
+            }
+        }
+
+        return Ok(new
+        {
+            sent = false,
+            message = $"Đã ghi nhận email {email}! Mã ưu đãi chào mừng của bạn: NEWMEM50, U22GALAXY, COUPLE110."
+        });
     }
 
     [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
