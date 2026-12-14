@@ -93,9 +93,9 @@ public sealed class CustomerEmailOtpSender(IConfiguration configuration, IHostEn
                     Cảm ơn bạn đã đăng ký Bản Tin Ngân Hà. Dưới đây là <strong>3 mã ưu đãi thật</strong> bạn có thể áp dụng ngay tại Bước 3 Thanh toán trên website Storyline Cinema:
                 </p>
                 <div style="padding:14px 16px;border-radius:12px;background:#f5f3ff;border:1px dashed #8b5cf6;margin-bottom:16px;font-size:14px;line-height:1.8;">
-                    <div>• <strong>NEWMEM50</strong> — Giảm <strong>20.000đ</strong> cho đơn đặt vé trực tuyến</div>
-                    <div>• <strong>U22GALAXY</strong> — Giảm <strong>15.000đ</strong> ưu đãi Học sinh – Sinh viên</div>
-                    <div>• <strong>COUPLE110</strong> — Giảm <strong>30.000đ</strong> khi đặt từ 2 ghế hoặc kèm Combo</div>
+                    <div>• <strong>NEWMEM50</strong> — Giảm <strong>30.000đ</strong> cho đơn đặt vé trực tuyến</div>
+                    <div>• <strong>COUPLE110</strong> — Giảm <strong>25.000đ</strong> khi đặt từ 2 ghế hoặc kèm Combo</div>
+                    <div>• <strong>U22GALAXY</strong> — Giảm <strong>20.000đ</strong> ưu đãi Học sinh – Sinh viên</div>
                 </div>
                 <p style="margin:0;font-size:12px;color:#6b7280;">
                     Storyline Cinema · 123 Điện Biên Phủ, Bình Thạnh, TP.HCM · Hotline 1900 8888
