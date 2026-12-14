@@ -332,15 +332,26 @@
     </button>
 
     <div class="cinema-bot-panel d-none" id="cinemaBotPanel">
+        <div class="cinema-bot-resize" id="cinemaBotResizeHandle" title="Kéo để thay đổi kích thước khung chat">
+            <i class="bi bi-arrows-angle-expand"></i>
+        </div>
         <div class="cinema-bot-head">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 ps-2">
                 <i class="bi bi-stars fs-5 text-info"></i>
                 <div>
                     <div class="fw-bold small">Trợ Lý Storyline Cinema</div>
                     <div style="font-size: 0.7rem; opacity: 0.8;">Gợi ý phim · Giá vé · Chính sách rạp</div>
                 </div>
             </div>
-            <button type="button" class="btn-close btn-close-white btn-sm" onclick="toggleCinemaBot()" aria-label="Đóng"></button>
+            <div class="d-flex align-items-center gap-1">
+                <button type="button" class="cinema-bot-head-btn" id="btnBotSpacing" onclick="toggleBotSpacing()" title="Đổi khoảng cách chữ (Gọn / Thoáng)">
+                    <i class="bi bi-text-paragraph"></i>
+                </button>
+                <button type="button" class="cinema-bot-head-btn" id="btnBotExpand" onclick="toggleBotExpand()" title="Phóng to / Thu nhỏ khung chat">
+                    <i class="bi bi-arrows-angle-expand" id="btnBotExpandIcon"></i>
+                </button>
+                <button type="button" class="btn-close btn-close-white btn-sm ms-1" onclick="toggleCinemaBot()" aria-label="Đóng"></button>
+            </div>
         </div>
 
         <div class="cinema-bot-body" id="cinemaBotBody">
@@ -369,6 +380,68 @@
             const hidden = p.classList.toggle("d-none");
             ic.className = hidden ? "bi bi-chat-dots-fill" : "bi bi-x-lg";
         }
+
+        function toggleBotExpand() {
+            const p = document.getElementById("cinemaBotPanel");
+            const ic = document.getElementById("btnBotExpandIcon");
+            p.style.width = "";
+            p.style.height = "";
+            const expanded = p.classList.toggle("bot-expanded");
+            ic.className = expanded ? "bi bi-arrows-angle-contract" : "bi bi-arrows-angle-expand";
+        }
+
+        function toggleBotSpacing() {
+            const p = document.getElementById("cinemaBotPanel");
+            const spacious = p.classList.toggle("bot-spacious");
+            localStorage.setItem("storyline_bot_spacious", spacious ? "1" : "0");
+            const body = document.getElementById("cinemaBotBody");
+            body.scrollTop = body.scrollHeight;
+        }
+
+        (function initBotResize() {
+            const panel = document.getElementById("cinemaBotPanel");
+            const handle = document.getElementById("cinemaBotResizeHandle");
+            if (!panel || !handle) return;
+            if (localStorage.getItem("storyline_bot_spacious") === "1") {
+                panel.classList.add("bot-spacious");
+            }
+            const savedW = parseInt(localStorage.getItem("storyline_bot_w") || "0", 10);
+            const savedH = parseInt(localStorage.getItem("storyline_bot_h") || "0", 10);
+            if (savedW >= 320) panel.style.width = `${savedW}px`;
+            if (savedH >= 360) panel.style.height = `${savedH}px`;
+
+            let dragging = false, startX = 0, startY = 0, startW = 0, startH = 0;
+            handle.addEventListener("pointerdown", e => {
+                dragging = true;
+                panel.classList.remove("bot-expanded");
+                const ic = document.getElementById("btnBotExpandIcon");
+                if (ic) ic.className = "bi bi-arrows-angle-expand";
+                startX = e.clientX;
+                startY = e.clientY;
+                const rect = panel.getBoundingClientRect();
+                startW = rect.width;
+                startH = rect.height;
+                handle.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+            handle.addEventListener("pointermove", e => {
+                if (!dragging) return;
+                const maxW = Math.min(720, window.innerWidth - 32);
+                const maxH = window.innerHeight - 110;
+                const newW = Math.max(320, Math.min(maxW, Math.round(startW + (startX - e.clientX))));
+                const newH = Math.max(360, Math.min(maxH, Math.round(startH + (startY - e.clientY))));
+                panel.style.width = `${newW}px`;
+                panel.style.height = `${newH}px`;
+            });
+            handle.addEventListener("pointerup", e => {
+                if (!dragging) return;
+                dragging = false;
+                try { handle.releasePointerCapture(e.pointerId); } catch {}
+                const rect = panel.getBoundingClientRect();
+                localStorage.setItem("storyline_bot_w", String(Math.round(rect.width)));
+                localStorage.setItem("storyline_bot_h", String(Math.round(rect.height)));
+            });
+        })();
 
         async function askCinemaBot(question) {
             const esc = window.StorylineValidator.escapeHtml;

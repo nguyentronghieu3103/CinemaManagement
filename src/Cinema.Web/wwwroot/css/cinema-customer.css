@@ -512,8 +512,12 @@ body {
   right: 22px;
   bottom: 86px;
   z-index: 1045;
-  width: 350px;
+  width: 380px;
+  height: 480px;
+  min-width: 320px;
+  min-height: 360px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 110px);
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 20px;
@@ -522,6 +526,28 @@ body {
   display: flex;
   flex-direction: column;
 }
+.cinema-bot-panel.bot-expanded {
+  width: min(560px, calc(100vw - 32px)) !important;
+  height: min(680px, calc(100vh - 110px)) !important;
+}
+.cinema-bot-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 5px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.7rem;
+}
+.cinema-bot-resize:hover {
+  color: #ffffff;
+}
 .cinema-bot-head {
   background: linear-gradient(135deg, #160c38 0%, #6d28d9 60%, #db2777 100%);
   color: #ffffff;
@@ -529,21 +555,49 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
+}
+.cinema-bot-head-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.cinema-bot-head-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 .cinema-bot-body {
-  padding: 14px;
-  max-height: 310px;
+  padding: 16px;
+  flex: 1 1 auto;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  font-size: 0.84rem;
+  gap: 12px;
+  font-size: 0.86rem;
+}
+.cinema-bot-panel.bot-spacious .cinema-bot-body {
+  padding: 20px;
+  gap: 18px;
+  font-size: 0.92rem;
 }
 .bot-msg {
-  padding: 9px 12px;
-  border-radius: 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
   max-width: 88%;
-  line-height: 1.45;
+  line-height: 1.55;
+  word-break: break-word;
+}
+.cinema-bot-panel.bot-spacious .bot-msg {
+  padding: 13px 16px;
+  line-height: 1.7;
 }
 .bot-msg.ai {
   background: var(--bg-subtle);
