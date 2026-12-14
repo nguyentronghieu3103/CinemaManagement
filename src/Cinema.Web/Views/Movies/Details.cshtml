@@ -121,15 +121,29 @@
         bootstrap.Modal.getOrCreateInstance(el).show();
     }
 
-    function syncFavBtn() {
+    let serverFavorites = [];
+
+    async function syncFavBtn() {
         if (!movie) return;
-        const isFav = window.StorylineAuth.getFavorites().includes(String(movie.id));
+        const u = window.StorylineAuth.getUser();
+        if (u) {
+            try {
+                const res = await fetch("/api/customer/community/favorites");
+                if (res.ok) {
+                    const data = await res.json();
+                    serverFavorites = (data.favorites || []).map(String);
+                }
+            } catch {}
+        } else {
+            serverFavorites = [];
+        }
+        const isFav = serverFavorites.includes(String(movie.id));
         const btn = document.getElementById("btnFavMovie");
         btn.classList.toggle("active", isFav);
         btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
     }
 
-    function onToggleFav() {
+    async function onToggleFav() {
         if (!movie) return;
         const u = window.StorylineAuth.getUser();
         if (!u) {
@@ -137,8 +151,27 @@
             setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
             return;
         }
-        window.StorylineAuth.toggleFavorite(String(movie.id), movie.title);
-        syncFavBtn();
+        try {
+            const res = await fetch(`/api/customer/community/favorites/${movie.id}`, { method: "POST" });
+            if (res.status === 401) {
+                window.StorylineToast.show("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!", "error");
+                setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                return;
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể cập nhật phim yêu thích.", "error");
+                return;
+            }
+            serverFavorites = (data.favorites || []).map(String);
+            const isFav = Boolean(data.saved);
+            const btn = document.getElementById("btnFavMovie");
+            btn.classList.toggle("active", isFav);
+            btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
+            window.StorylineToast.show(isFav ? `Đã lưu "${movie.title}" vào danh sách yêu thích!` : `Đã bỏ lưu "${movie.title}".`, isFav ? "success" : "info");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
     }
 
     function pickStars(n) {
@@ -146,22 +179,43 @@
         document.querySelectorAll("#starPicker .star-pick-btn").forEach((b, i) => b.classList.toggle("active", i < n));
     }
 
-    function renderReviews() {
+    async function renderReviews() {
         if (!movie) return;
         const esc = window.StorylineValidator.escapeHtml;
-        const list = window.StorylineAuth.getReviews(String(movie.id));
-        document.getElementById("reviewsListBox").innerHTML = list.map(r => `
-            <div class="subtle-box p-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <strong class="small text-primary-theme">${esc(r.author)}</strong>
-                    <span class="small text-warning">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} <span class="text-muted-theme ms-1">${esc(r.date)}</span></span>
+        const box = document.getElementById("reviewsListBox");
+        const curUser = window.StorylineAuth.getUser();
+        let list = [];
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}`);
+            if (res.ok) {
+                const data = await res.json();
+                list = data.reviews || [];
+            }
+        } catch {}
+
+        if (!list.length) {
+            box.innerHTML = `<div class="subtle-box p-3 text-center small text-muted-theme">Chưa có đánh giá nào cho bộ phim này. Hãy là người đầu tiên chia sẻ cảm nhận!</div>`;
+            return;
+        }
+
+        box.innerHTML = list.map(r => {
+            const canDelete = curUser && Number(curUser.userAccountId) === Number(r.userAccountId);
+            return `
+                <div class="subtle-box p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                        <strong class="small text-primary-theme">${esc(r.author)}</strong>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small text-warning">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="text-muted-theme ms-1">${esc(r.createdAt)}</span></span>
+                            ${canDelete ? `<button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" title="Xóa đánh giá" onclick="deleteMovieReview('${esc(r.id)}')"><i class="bi bi-trash3"></i></button>` : ''}
+                        </div>
+                    </div>
+                    <div class="small text-secondary-theme">${esc(r.content)}</div>
                 </div>
-                <div class="small text-secondary-theme">${esc(r.text)}</div>
-            </div>
-        `).join("");
+            `;
+        }).join("");
     }
 
-    function submitMovieReview() {
+    async function submitMovieReview() {
         if (!movie) return;
         const u = window.StorylineAuth.getUser();
         if (!u) {
@@ -172,15 +226,39 @@
         const txt = document.getElementById("txtReviewContent").value.trim();
         if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
         if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
-        window.StorylineAuth.addReview(String(movie.id), {
-            author: u.name,
-            stars: pickedStars,
-            date: "Vừa xong",
-            text: txt
-        });
-        document.getElementById("txtReviewContent").value = "";
-        renderReviews();
-        window.StorylineToast.show("Cảm ơn bạn đã gửi đánh giá!", "success");
+
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rating: pickedStars, content: txt })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                window.StorylineToast.show("Vui lòng đăng nhập lại để gửi đánh giá.", "error");
+                return;
+            }
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể gửi đánh giá.", "error");
+                return;
+            }
+            document.getElementById("txtReviewContent").value = "";
+            await renderReviews();
+            window.StorylineToast.show("Cảm ơn bạn đã gửi đánh giá!", "success");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
+    }
+
+    async function deleteMovieReview(reviewId) {
+        if (!movie) return;
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}/${encodeURIComponent(reviewId)}`, { method: "DELETE" });
+            if (res.ok) {
+                await renderReviews();
+                window.StorylineToast.show("Đã xóa đánh giá của bạn.", "info");
+            }
+        } catch {}
     }
 
     function renderDetails() {

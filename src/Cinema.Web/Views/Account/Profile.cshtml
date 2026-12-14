@@ -651,7 +651,14 @@
         const u = profileData.user;
         const stats = profileData.stats || { totalOrders: 0, totalTickets: 0, upcomingTickets: 0, totalSpent: 0, totalCombos: 0, monthlySpending: [] };
         const tickets = profileData.tickets || [];
-        const favIds = window.StorylineAuth.getFavorites();
+        let favIds = [];
+        try {
+            const favRes = await fetch("/api/customer/community/favorites");
+            if (favRes.ok) {
+                const favData = await favRes.json();
+                favIds = (favData.favorites || []).map(String);
+            }
+        } catch {}
         window.StorylineAuth.login(u);
 
         // Sidebar & Header Card
@@ -803,9 +810,12 @@
         }
     }
 
-    function removeFavMovie(id) {
-        window.StorylineAuth.toggleFavorite(String(id), "phim");
-        loadProfile();
+    async function removeFavMovie(id) {
+        try {
+            await fetch(`/api/customer/community/favorites/${encodeURIComponent(id)}`, { method: "POST" });
+            window.StorylineToast.show("Đã bỏ lưu phim khỏi danh sách yêu thích.", "info");
+        } catch {}
+        await loadProfile();
     }
 
     async function saveProfileSettings(e) {
