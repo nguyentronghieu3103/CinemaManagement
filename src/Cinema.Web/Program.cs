@@ -57,7 +57,6 @@ namespace Cinema.Web
             builder.Services.AddScoped<InventoryService>();
             builder.Services.AddScoped<MembershipService>();
             builder.Services.AddScoped<AdminConsoleService>();
-            builder.Services.AddHostedService<ManagerPermissionBootstrap>();
             builder.Services.AddSingleton(builder.Configuration.GetSection("Loyalty").Get<LoyaltyRewardOptions>()
                 ?? new LoyaltyRewardOptions());
             builder.Services.AddSingleton<VnpaySandbox>();

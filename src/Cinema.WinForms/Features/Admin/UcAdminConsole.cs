@@ -1,138 +1,97 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Cinema.WinForms.Controls;
+using Cinema.WinForms.ApiClients;
 
 namespace Cinema.WinForms.Features.Admin;
 
-/// <summary>Frontend contract for administration features. It does not access data or APIs.</summary>
+/// <summary>Admin desktop shell matching the supplied wireframes.</summary>
 public sealed class UcAdminConsole : UserControl
 {
-    private const string PendingApi = "Giao diện đã sẵn sàng, nhưng chưa có API quản trị nên dữ liệu chưa được thay đổi.";
+    private readonly InternalAdminApiClient? api;
+    private readonly Panel host = new() { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(14, 10, 14, 10) };
+    private readonly Dictionary<string, Button> nav = [];
 
-    public UcAdminConsole()
+    public UcAdminConsole() : this(null) { }
+
+    internal UcAdminConsole(InternalAdminApiClient? adminApi)
     {
-        BackColor = UiTheme.MainBg;
-        Dock = DockStyle.Fill;
-        var header = new Panel { Dock = DockStyle.Top, Height = 86 };
-        header.Controls.Add(new Label { Text = "Quản trị hệ thống", Font = UiTheme.H1, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new Point(28, 15) });
-        header.Controls.Add(new Label { Text = "Tài khoản, phân quyền, cấu hình, nhật ký và cơ sở dữ liệu", Font = UiTheme.Body, ForeColor = UiTheme.TextMuted, AutoSize = true, Location = new Point(29, 51) });
-        var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(18, 8) };
-        UiTheme.StyleTab(tabs);
-        tabs.TabPages.Add(Accounts());
-        tabs.TabPages.Add(Permissions());
-        tabs.TabPages.Add(Settings());
-        tabs.TabPages.Add(Monitoring());
-        tabs.TabPages.Add(Database());
-        Controls.Add(tabs);
-        Controls.Add(header);
+        api = adminApi;
+        BackColor = Color.White; Dock = DockStyle.Fill;
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.White };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 184)); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var sidebar = BuildSidebar();
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+        right.RowStyles.Add(new RowStyle(SizeType.Absolute, 30)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); right.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
+        right.Controls.Add(new Label { Text = "Hoàng Gia Huy · ADMIN     ◉ 16:29:15     ◉ Giao diện     ↪ Đăng xuất", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(0, 0, 12, 0), Font = new Font("Segoe UI", 7.5F), ForeColor = Color.FromArgb(70, 80, 95) }, 0, 0);
+        right.Controls.Add(host, 0, 1);
+        right.Controls.Add(new Label { Text = "Máy chủ SRV-01 · Phiên bản 1.0 | Dữ liệu minh họa", Dock = DockStyle.Fill, Padding = new Padding(10, 6, 0, 0), Font = new Font("Segoe UI", 7F), ForeColor = Color.Gray }, 0, 2);
+        root.Controls.Add(sidebar, 0, 0); root.Controls.Add(right, 1, 0); Controls.Add(root);
+        ShowPage("Quản lý tài khoản");
     }
 
-    private TabPage Accounts()
+    private Control BuildSidebar()
     {
-        var tab = Page("Tài khoản"); var card = Card();
-        var search = new TextBox { PlaceholderText = "Tìm theo tên, tài khoản hoặc email", Width = 260, Location = new Point(22, 25) };
-        var role = Combo(new[] { "Tất cả vai trò", "Admin", "Quản lý", "Nhân viên" }, 293, 24, 155);
-        var state = Combo(new[] { "Tất cả trạng thái", "Đang hoạt động", "Đã khóa" }, 458, 24, 160);
-        var find = UiTheme.SecondaryButton("Tìm kiếm"); find.SetBounds(628, 20, 105, 36); find.Click += (_, _) => Pending();
-        var add = UiTheme.PrimaryButton("+ Thêm tài khoản"); add.SetBounds(748, 20, 162, 36); add.Click += (_, _) => Pending();
-        var grid = Grid(new[] { "Tên đăng nhập", "Họ tên", "Vai trò", "Email", "Trạng thái" }, 76, 260);
-        var edit = UiTheme.SecondaryButton("Sửa"); edit.SetBounds(22, 354, 90, 36); edit.Click += (_, _) => Pending();
-        var block = UiTheme.DangerOutlineButton("Khóa / mở khóa"); block.SetBounds(122, 354, 132, 36); block.Click += (_, _) => ConfirmSensitive("Khóa / mở khóa tài khoản");
-        var reset = UiTheme.SecondaryButton("Đặt lại mật khẩu"); reset.SetBounds(264, 354, 145, 36); reset.Click += (_, _) => ConfirmSensitive("Đặt lại mật khẩu");
-        card.Controls.AddRange([search, role, state, find, add, grid, edit, block, reset]); tab.Controls.Add(card); return tab;
-    }
-
-    private TabPage Permissions()
-    {
-        var tab = Page("Phân quyền"); var card = Card();
-        card.Controls.Add(new Label { Text = "Vai trò và quyền truy cập", Font = UiTheme.H2, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new Point(22, 20) });
-        var roles = Combo(new[] { "Admin", "Quản lý", "Nhân viên" }, 22, 56, 190);
-        var save = UiTheme.PrimaryButton("Lưu phân quyền"); save.SetBounds(744, 54, 166, 36); save.Click += (_, _) => Pending();
-        var grid = UiTheme.Grid(); grid.SetBounds(22, 108, 888, 254);
-        foreach (var c in new[] { "Chức năng", "Xem", "Thêm", "Sửa", "Xóa" }) grid.Columns.Add(c, c);
-        foreach (var item in new[] { "Quản lý tài khoản", "Cấu hình rạp", "Nhật ký hoạt động", "Sao lưu & phục hồi" }) grid.Rows.Add(item, "☐", "☐", "☐", "☐");
-        card.Controls.AddRange([roles, save, grid]); tab.Controls.Add(card); return tab;
-    }
-
-    private TabPage Settings()
-    {
-        var tab = Page("Cấu hình"); var tabs = new TabControl { Dock = DockStyle.Fill }; UiTheme.StyleTab(tabs);
-        tabs.TabPages.Add(FormPage("Rạp", new[] { "Tên rạp", "Địa chỉ", "Hotline in trên vé", "Giờ mở cửa", "Giờ đóng cửa" }));
-        tabs.TabPages.Add(FormPage("Chính sách", new[] { "Thời hạn hoàn vé", "Phí hoàn vé", "Hạn hoàn tiền", "Thời gian giữ ghế", "Mở check-in sớm", "Ngừng bán vé" }));
-        tabs.TabPages.Add(FormPage("Hệ thống & API", new[] { "Connection string", "API Chatbot AI", "Dịch vụ gửi mail vé", "API thời tiết" }));
-        tab.Controls.Add(tabs); return tab;
-    }
-
-    private TabPage Monitoring()
-    {
-        var tab = Page("Giám sát"); var tabs = new TabControl { Dock = DockStyle.Fill }; UiTheme.StyleTab(tabs);
-        tabs.TabPages.Add(LogPage("Nhật ký lỗi", new[] { "Thời gian", "Mức độ", "Nguồn", "Nội dung lỗi" }));
-        tabs.TabPages.Add(LogPage("Nhật ký hoạt động", new[] { "Thời gian", "Người dùng", "Hành động", "Đối tượng", "Chi tiết" }));
-        tab.Controls.Add(tabs); return tab;
-    }
-
-    private TabPage Database()
-    {
-        var tab = Page("Cơ sở dữ liệu"); var card = Card();
-        card.Controls.Add(new Label { Text = "Sao lưu & phục hồi", Font = UiTheme.H2, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new Point(22, 20) });
-        var backup = UiTheme.PrimaryButton("Tạo bản sao lưu (.bak)"); backup.SetBounds(22, 55, 190, 36); backup.Click += (_, _) => Pending();
-        var script = UiTheme.SecondaryButton("Xuất script SQL"); script.SetBounds(222, 55, 145, 36); script.Click += (_, _) => Pending();
-        var restore = UiTheme.DangerOutlineButton("Phục hồi CSDL"); restore.SetBounds(377, 55, 135, 36); restore.Click += (_, _) => ConfirmSensitive("Phục hồi cơ sở dữ liệu");
-        var grid = Grid(new[] { "Tệp sao lưu", "Thời gian", "Dung lượng", "Định dạng" }, 112, 150);
-        card.Controls.Add(new Label { Text = "Bảo trì dữ liệu", Font = UiTheme.H2, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new Point(22, 292) });
-        var integrity = UiTheme.SecondaryButton("Kiểm tra toàn vẹn dữ liệu"); integrity.SetBounds(22, 326, 205, 36); integrity.Click += (_, _) => Pending();
-        var cleanup = UiTheme.DangerOutlineButton("Dọn dẹp dữ liệu rác"); cleanup.SetBounds(237, 326, 185, 36); cleanup.Click += (_, _) => ConfirmSensitive("Dọn dẹp dữ liệu rác");
-        card.Controls.AddRange([backup, script, restore, grid, integrity, cleanup]); tab.Controls.Add(card); return tab;
-    }
-
-    private TabPage FormPage(string name, IEnumerable<string> fields)
-    {
-        var tab = Page(name); var card = Card(); var y = 26;
-        foreach (var field in fields)
+        var side = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(10, 12, 10, 10) };
+        var logo = new PictureBox { Location = new Point(12, 7), Size = new Size(38, 38), SizeMode = PictureBoxSizeMode.Zoom };
+        var logoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "storyline_logo_128.png");
+        if (File.Exists(logoPath)) { using var source = Image.FromFile(logoPath); logo.Image = new Bitmap(source); }
+        side.Controls.Add(logo);
+        side.Controls.Add(new Label { Text = "CINEMA", Font = new Font("Segoe UI", 10, FontStyle.Bold), AutoSize = true, Location = new Point(57, 17), ForeColor = Color.FromArgb(25, 37, 52) });
+        side.Controls.Add(new Panel { BackColor = Color.FromArgb(222, 227, 235), Location = new Point(10, 51), Size = new Size(164, 1) });
+        var names = new[] { "Quản lý tài khoản", "Phân quyền", "Danh mục phim", "Nhà phát hành", "Phòng chiếu", "Cấu hình rạp", "Chính sách rạp", "Hệ thống & API", "Nhật ký lỗi", "Nhật ký hoạt động", "Sao lưu & phục hồi", "Bảo trì dữ liệu" };
+        var y = 61;
+        foreach (var name in names)
         {
-            card.Controls.Add(UiTheme.FieldLabel(field, 24, y + 5));
-            card.Controls.Add(new TextBox { Location = new Point(260, y), Width = 460, PlaceholderText = "Chưa kết nối dữ liệu" }); y += 45;
+            var b = new Button { Text = "  " + name, Tag = name, Location = new Point(4, y), Size = new Size(170, 32), TextAlign = ContentAlignment.MiddleLeft, FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Color.FromArgb(70, 82, 97), Font = new Font("Segoe UI", 8F), Cursor = Cursors.Hand };
+            b.FlatAppearance.BorderSize = 0; b.Click += (_, _) => ShowPage((string)b.Tag); side.Controls.Add(b); nav[name] = b; y += 34;
         }
-        var save = UiTheme.PrimaryButton("Lưu cấu hình"); save.SetBounds(24, y + 6, 138, 36); save.Click += (_, _) => Pending();
-        var test = UiTheme.SecondaryButton("Kiểm tra kết nối"); test.SetBounds(172, y + 6, 150, 36); test.Click += (_, _) => Pending();
-        card.Controls.AddRange([save, test]); tab.Controls.Add(card); return tab;
+        return side;
     }
 
-    private TabPage LogPage(string name, IEnumerable<string> columns)
+    private void ShowPage(string name)
     {
-        var tab = Page(name); var card = Card();
-        var date = new DateTimePicker { Location = new Point(22, 22), Width = 160, Format = DateTimePickerFormat.Short };
-        var level = Combo(new[] { "Tất cả mức độ", "Information", "Warning", "Error" }, 192, 22, 160);
-        var filter = UiTheme.SecondaryButton("Lọc"); filter.SetBounds(362, 20, 86, 36); filter.Click += (_, _) => Pending();
-        var details = UiTheme.SecondaryButton("Xem chi tiết"); details.SetBounds(754, 20, 156, 36); details.Click += (_, _) => Pending();
-        var grid = Grid(columns.ToArray(), 76, 285);
-        card.Controls.AddRange([date, level, filter, details, grid]); tab.Controls.Add(card); return tab;
+        foreach (var item in nav) { var on = item.Key == name; item.Value.BackColor = on ? Color.FromArgb(226, 239, 255) : Color.White; item.Value.ForeColor = on ? Color.FromArgb(37, 99, 235) : Color.FromArgb(70, 82, 97); item.Value.FlatAppearance.BorderSize = on ? 1 : 0; item.Value.FlatAppearance.BorderColor = Color.FromArgb(120, 170, 255); }
+        host.Controls.Clear();
+        var page = name switch
+        {
+            "Quản lý tài khoản" => Accounts(), "Cấu hình rạp" => FormPage("CẤU HÌNH RẠP", ["Tên rạp|Cinema Sài Gòn", "Hotline in trên vé|1900 1234", "Địa chỉ|123 Lê Lợi, Quận 1, TP.HCM", "Mở cửa|08:00 AM", "Đóng cửa|11:30 PM"], "MẪU VÉ IN"),
+            "Chính sách rạp" => FormPage("CHÍNH SÁCH RẠP", ["Được hoàn trước giờ chiếu (giờ)|2", "Phí hoàn vé (%)|10", "Hạn hoàn tiền (ngày)|3", "Giữ ghế khi thanh toán (phút)|10", "Check-in sớm (phút)|30", "Ngừng bán sau giờ chiếu (phút)|15"], "CHÍNH SÁCH HIỂN THỊ CHO KHÁCH"),
+            "Hệ thống & API" => FormPage("HỆ THỐNG & API NGOÀI", ["CSDL (ConnectionString)|••••••••••••••••", "API Chatbot AI|••••••••••••", "API gửi mail vé|••••••••••••", "API thời tiết|••••••••••••"], "TRẠNG THÁI KẾT NỐI"),
+            "Nhật ký lỗi" => Logs(false), "Nhật ký hoạt động" => Logs(true), "Phân quyền" => Permissions(), "Phòng chiếu" => Rooms(), "Sao lưu & phục hồi" => Backup(), "Bảo trì dữ liệu" => Maintenance(), _ => Placeholder(name)
+        };
+        host.Controls.Add(page);
     }
 
-    private static TabPage Page(string text) => new() { Text = text, BackColor = UiTheme.MainBg, Padding = new Padding(12) };
-    private static Panel Card()
+    private static Control Accounts()
     {
-        var card = UiTheme.Card(936, 430); card.Dock = DockStyle.Top; return card;
+        var page = Page("QUẢN LÝ TÀI KHOẢN"); var layout = TwoColumn(); page.Controls.Add(layout);
+        var left = layout.GetControlFromPosition(0, 0)!; var filter = Bar(); filter.Controls.AddRange([Input("Tìm tên, email...", 8, 7, 150), Combo("Mọi vai trò", 164, 7, 112), Combo("Mọi trạng thái", 282, 7, 115), Blue("+ Thêm tài khoản", 404, 7, 120)]); left.Controls.Add(Table(["Tên đăng nhập", "Họ tên", "Vai trò", "Trạng thái"], [["nv01","Nguyễn Văn An","Nhân viên","Hoạt động"],["nv02","Trần Thị Bình","Nhân viên","Hoạt động"],["ql01","Lê Minh Châu","Quản lý","Hoạt động"],["nv03","Phạm Quốc Dũng","Nhân viên","Đã khóa"],["ad01","Hoàng Gia Huy","Admin","Hoạt động"]])); left.Controls.Add(filter);
+        Detail(layout.GetControlFromPosition(1,0)!, "CHI TIẾT TÀI KHOẢN", ["Tên đăng nhập|nv01","Họ tên|Nguyễn Văn An","Email|an@rap.vn","Vai trò|Nhân viên"]); return page;
     }
-    private static ComboBox Combo(string[] items, int x, int y, int width)
+
+    private static Control FormPage(string title, string[] fields, string sideTitle)
     {
-        var combo = new ComboBox { Location = new Point(x, y), Width = width, DropDownStyle = ComboBoxStyle.DropDownList };
-        combo.Items.AddRange(items); combo.SelectedIndex = 0; return combo;
+        var page = Page(title); var layout = TwoColumn(); page.Controls.Add(layout); var left = layout.GetControlFromPosition(0, 0)!;
+        var form = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8), BackColor = Color.White };
+        foreach (var f in fields) { var x=f.Split('|'); form.Controls.Add(new Label { Text=x[0], AutoSize=true, Font=new Font("Segoe UI",8), ForeColor=Color.DimGray }); form.Controls.Add(new TextBox { Text=x[1], Width=400 }); }
+        form.Controls.Add(Blue("LƯU THAY ĐỔI (F2)", 0, 0, 210)); left.Controls.Add(form);
+        var note = sideTitle == "TRẠNG THÁI KẾT NỐI" ? "● CSDL                         Tốt\n● API Chatbot AI             Tốt\n● API gửi mail vé             Tốt\n● API thời tiết                 Lỗi" : sideTitle == "MẪU VÉ IN" ? "Cinema Sài Gòn\n123 Lê Lợi, Quận 1, TP.HCM\nHotline: 1900 1234\nCảm ơn quý khách!" : "Vé được hoàn trước giờ chiếu 2 giờ.\nPhí hoàn vé 10%.\nTiền hoàn về trong 3 ngày.";
+        var right=layout.GetControlFromPosition(1,0)!; right.Controls.Add(new Label { Text=sideTitle+"\n\n"+note, Dock=DockStyle.Top, Height=160, Padding=new Padding(9), Font=new Font("Segoe UI",8), BorderStyle=BorderStyle.FixedSingle }); return page;
     }
-    private static DataGridView Grid(string[] columns, int y, int height)
-    {
-        var grid = UiTheme.Grid(); grid.SetBounds(22, y, 888, height); foreach (var column in columns) grid.Columns.Add(column, column);
-        grid.Rows.Add(columns.Select(_ => (object)"Chưa có dữ liệu — chờ API quản trị").ToArray()); return grid;
-    }
-    private static void Pending() => MessageBox.Show(PendingApi, "Giao diện quản trị", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    private static void ConfirmSensitive(string operation)
-    {
-        using var dialog = new Form { Text = "Xác nhận thao tác", StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(410, 185), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
-        dialog.Controls.Add(new Label { Text = $"{operation} là thao tác nhạy cảm.\nNhập lại mật khẩu để xác nhận.", AutoSize = true, Location = new Point(22, 22), Font = UiTheme.Body });
-        dialog.Controls.Add(new TextBox { UseSystemPasswordChar = true, Location = new Point(22, 78), Width = 365, PlaceholderText = "Mật khẩu hiện tại" });
-        var cancel = UiTheme.SecondaryButton("Hủy"); cancel.SetBounds(205, 125, 85, 34); cancel.DialogResult = DialogResult.Cancel;
-        var confirm = UiTheme.DangerOutlineButton("Xác nhận"); confirm.SetBounds(300, 125, 87, 34); confirm.DialogResult = DialogResult.OK;
-        dialog.Controls.AddRange([cancel, confirm]); dialog.AcceptButton = confirm; dialog.CancelButton = cancel;
-        if (dialog.ShowDialog() == DialogResult.OK) Pending();
-    }
+
+    private static Control Logs(bool audit) { var page=Page(audit?"NHẬT KÝ HOẠT ĐỘNG (AUDIT LOG)":"NHẬT KÝ LỖI (SERILOG)"); var layout=TwoColumn(); page.Controls.Add(layout); var left=layout.GetControlFromPosition(0,0)!; var heads=audit?new[]{"Giờ","Người dùng","Hành động","Đối tượng"}:new[]{"Giờ","Mức độ","Thông báo"}; left.Controls.Add(Table(heads,audit?[["10:02","ql01","Xóa phim","Hành Trình Cuối"],["09:40","ql01","Sửa giá vé","Ghế VIP"]]:[["09:14:02","Error","NullReferenceException tại BookingService.Confirm"],["08:41:37","Warning","Thanh toán QR hết hạn chờ"]])); Detail(layout.GetControlFromPosition(1,0)!,audit?"CHI TIẾT THAO TÁC":"CHI TIẾT LỖI",audit?["Người thực hiện|ql01","Hành động|Xóa phim","Đối tượng|Hành Trình Cuối"]:["Nguồn|/api/booking/confirm","Mức độ|Error","Thông báo|NullReferenceException"]); return page; }
+    private static Control Permissions() { var p=Page("PHÂN QUYỀN"); var l=TwoColumn(); p.Controls.Add(l); var left=l.GetControlFromPosition(0,0)!; left.Controls.Add(Table(["Chức năng","Xem","Thêm","Sửa","Xóa"], [["Quản lý tài khoản","✓","✓","✓","✓"],["Cấu hình rạp","✓","","✓",""],["Nhật ký hoạt động","✓","","",""],["Sao lưu & phục hồi","✓","✓","","✓"]])); Detail(l.GetControlFromPosition(1,0)!,"VAI TRÒ",["Vai trò|Quản lý","Phạm vi|Nội bộ"]); return p; }
+    private static Control Rooms() { var p=Page("QUẢN LÝ PHÒNG CHIẾU"); var l=TwoColumn(); p.Controls.Add(l); var left=l.GetControlFromPosition(0,0)!; var bar=Bar(); bar.Controls.AddRange([Input("Tìm phòng chiếu...",8,7,150),Combo("Mọi loại màn hình",164,7,135),Blue("+ Thêm phòng",307,7,105)]); left.Controls.Add(RoomSeatMap()); left.Controls.Add(Table(["Phòng","Màn hình","Hàng","Cột","Số ghế","Trạng thái"], [["Phòng 01","2D","10","12","120","Hoạt động"],["Phòng 02","2D","11","12","132","Hoạt động"],["Phòng 03","2D","10","12","120","Hoạt động"],["Phòng 04","3D","10","12","120","Bảo trì"]])); left.Controls.Add(bar); Detail(l.GetControlFromPosition(1,0)!,"THÔNG TIN PHÒNG CHIẾU",["Tên phòng|Phòng 01","Loại màn hình|2D","Số hàng|10","Số cột|12","Trạng thái|Hoạt động"]); return p; }
+    private static Control RoomSeatMap() { var box=new Panel{Dock=DockStyle.Top,Height=270,Padding=new Padding(8),BorderStyle=BorderStyle.FixedSingle}; box.Controls.Add(new Label{Text="SƠ ĐỒ GHẾ – PHÒNG 01",Dock=DockStyle.Top,Height=26,Font=new Font("Segoe UI",8,FontStyle.Bold)}); var screen=new Label{Text="MÀN HÌNH CHIẾU",TextAlign=ContentAlignment.MiddleCenter,BackColor=Color.FromArgb(220,235,255),ForeColor=Color.FromArgb(37,99,235),Dock=DockStyle.Top,Height=26}; box.Controls.Add(screen); var seats=new TableLayoutPanel{Location=new Point(95,62),ColumnCount=12,RowCount=10,Size=new Size(250,170)}; for(var i=0;i<12;i++)seats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100/12f)); for(var r=0;r<10;r++){seats.RowStyles.Add(new RowStyle(SizeType.Percent,10)); for(var c=0;c<12;c++){var seat=new Label{Text=r<3?"":"V",TextAlign=ContentAlignment.MiddleCenter,Margin=new Padding(2),Dock=DockStyle.Fill,BackColor=r<3?Color.White:Color.FromArgb(233,226,255),BorderStyle=BorderStyle.FixedSingle,Font=new Font("Segoe UI",6)};seats.Controls.Add(seat,c,r);}} box.Controls.Add(seats); box.Controls.Add(new Label{Text="Tổng 120 ghế · Thường 36 · VIP 60 · Đôi 24",Dock=DockStyle.Bottom,Height=24,BackColor=Color.FromArgb(244,246,248),Padding=new Padding(6),Font=new Font("Segoe UI",8,FontStyle.Bold)}); return box; }
+    private static Control Backup() { var p=Page("SAO LƯU & PHỤC HỒI"); var l=TwoColumn(); p.Controls.Add(l); var left=l.GetControlFromPosition(0,0)!; var bar=Bar(); bar.Controls.AddRange([Blue("TẠO BẢN SAO LƯU (.BAK)",8,7,180),Blue("XUẤT SCRIPT SQL",198,7,145)]); left.Controls.Add(Table(["Tệp sao lưu","Thời gian","Dung lượng","Định dạng"], [["Cinema_2026_11_18.bak","18/11/2026 16:10","42 MB",".bak"],["Cinema_2026_11_17.sql","17/11/2026 23:00","18 MB",".sql"]])); left.Controls.Add(bar); Detail(l.GetControlFromPosition(1,0)!,"PHỤC HỒI CSDL",["Tệp được chọn|Chưa chọn","Xác nhận|Nhập mật khẩu"]); return p; }
+    private static Control Maintenance() { var p=Page("BẢO TRÌ DỮ LIỆU"); var l=TwoColumn(); p.Controls.Add(l); var list=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(8)}; list.Controls.Add(new Label{Text="Kiểm tra và tối ưu dữ liệu hệ thống",Font=new Font("Segoe UI",9,FontStyle.Bold),AutoSize=true}); list.Controls.Add(Blue("KIỂM TRA TOÀN VẸN DỮ LIỆU",0,0,240)); list.Controls.Add(Blue("DỌN DẸP DỮ LIỆU RÁC",0,0,220)); list.Controls.Add(Blue("TỐI ƯU CƠ SỞ DỮ LIỆU",0,0,220)); l.GetControlFromPosition(0,0)!.Controls.Add(list); Detail(l.GetControlFromPosition(1,0)!,"TRẠNG THÁI BẢO TRÌ",["Lần gần nhất|Chưa có","Kết quả|Sẵn sàng"]); return p; }
+    private static Control Placeholder(string text) { var p=Page(text.ToUpper()); p.Controls.Add(new Label{Text="Màn hình đang được hoàn thiện.",Dock=DockStyle.Top,Font=new Font("Segoe UI",9),ForeColor=Color.Gray}); return p; }
+    private static Panel Page(string title) { var p=new Panel{Dock=DockStyle.Fill,BackColor=Color.White}; p.Controls.Add(new Label{Text=title,Dock=DockStyle.Top,Height=32,Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=Color.FromArgb(30,43,58)}); return p; }
+    private static TableLayoutPanel TwoColumn() { var t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Padding=new Padding(0,34,0,0)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,70));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));t.Controls.Add(new Panel{Dock=DockStyle.Fill,Padding=new Padding(0,0,10,0)},0,0);t.Controls.Add(new Panel{Dock=DockStyle.Fill,Padding=new Padding(0,0,0,0)},1,0);return t; }
+    private static Panel Bar()=>new(){Dock=DockStyle.Top,Height=42,BackColor=Color.FromArgb(244,247,250)};
+    private static TextBox Input(string s,int x,int y,int w)=>new(){Text=s,Location=new Point(x,y),Width=w,Font=new Font("Segoe UI",8)};
+    private static ComboBox Combo(string s,int x,int y,int w)=>new(){Text=s,Location=new Point(x,y),Width=w,DropDownStyle=ComboBoxStyle.DropDownList,Font=new Font("Segoe UI",8)};
+    private static Button Blue(string s,int x,int y,int w)=>new(){Text=s,Location=new Point(x,y),Size=new Size(w,26),BackColor=Color.FromArgb(37,99,235),ForeColor=Color.White,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",8,FontStyle.Bold)};
+    private static DataGridView Table(string[] h,string[][] rows){var g=new DataGridView{Dock=DockStyle.Top,Height=170,RowHeadersVisible=false,AllowUserToAddRows=false,ReadOnly=true,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,EnableHeadersVisualStyles=false,BackgroundColor=Color.White};g.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(242,245,248);foreach(var x in h)g.Columns.Add(x,x);foreach(var r in rows)g.Rows.Add(r);return g;}
+    private static void Detail(Control c,string title,string[] f){var p=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(8),BorderStyle=BorderStyle.FixedSingle};p.Controls.Add(new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI",8,FontStyle.Bold)});foreach(var x in f){var z=x.Split('|');p.Controls.Add(new Label{Text=z[0],AutoSize=true,Font=new Font("Segoe UI",7),ForeColor=Color.Gray});p.Controls.Add(new TextBox{Text=z[1],Width=210});}p.Controls.Add(Blue("LƯU THAY ĐỔI (F2)",0,0,210));c.Controls.Add(p);}
 }
