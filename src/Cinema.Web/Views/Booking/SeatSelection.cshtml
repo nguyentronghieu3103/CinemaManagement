@@ -325,6 +325,7 @@
     let pickedSeats = [];
     let activeSeat = null;
     let holdSeconds = 600;
+    let holdExpiresAtMs = null;
     let holdTimerId = null;
     let hall3d = null;
     let lightsHudTimer = null;
@@ -389,9 +390,9 @@
             badge.innerText = "Đã xác nhận";
             return;
         }
-        if (!pickedSeats.length) {
+        if (curStep === 1 || !holdExpiresAtMs) {
             badge.className = "badge bg-secondary fs-6 tabular-nums px-3 py-2";
-            badge.innerText = "--:--";
+            badge.innerText = pickedSeats.length ? "10:00 · Chưa giữ" : "--:--";
             return;
         }
         const m = String(Math.floor(holdSeconds / 60)).padStart(2, "0");
@@ -401,36 +402,38 @@
     }
 
     function syncHoldTimer() {
-        if (curStep === 4) {
+        if (curStep === 4 || curStep === 1 || !holdExpiresAtMs) {
             if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
+            if (curStep === 1) { holdExpiresAtMs = null; holdSeconds = 600; }
             renderHoldBadge();
             return;
         }
-        if (!pickedSeats.length) {
-            if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
-            holdSeconds = 300;
-            renderHoldBadge();
-            return;
-        }
-        renderHoldBadge();
-        if (!holdTimerId) {
-            holdTimerId = setInterval(() => {
-                if (holdSeconds <= 1) {
-                    clearInterval(holdTimerId);
-                    holdTimerId = null;
-                    holdSeconds = 300;
-                    pickedSeats = [];
-                    activeSeat = null;
-                    syncAllUI();
-                    bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
-                    goStep(1);
-                    renderHoldBadge();
-                    window.StorylineToast.show("Hết thời gian giữ ghế (05:00). Vui lòng chọn lại ghế!", "error");
-                    return;
-                }
-                holdSeconds--;
+
+        const tick = async () => {
+            const remaining = Math.max(0, Math.ceil((holdExpiresAtMs - Date.now()) / 1000));
+            holdSeconds = remaining;
+            if (remaining <= 0) {
+                clearInterval(holdTimerId);
+                holdTimerId = null;
+                holdExpiresAtMs = null;
+                holdSeconds = 600;
+                await releaseActiveHoldIfAny();
+                pickedSeats = [];
+                activeSeat = null;
+                syncAllUI();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
+                goStep(1);
+                await loadRealBookingInit(false);
                 renderHoldBadge();
-            }, 1000);
+                window.StorylineToast.show("Hết thời gian giữ ghế (10:00). Ghế đã được mở lại, vui lòng chọn lại!", "error");
+                return;
+            }
+            renderHoldBadge();
+        };
+
+        tick();
+        if (!holdTimerId) {
+            holdTimerId = setInterval(tick, 1000);
         }
     }
 
@@ -888,6 +891,7 @@
     let isSubmittingOrder = false;
 
     async function releaseActiveHoldIfAny() {
+        holdExpiresAtMs = null;
         if (!isRealBooking || !activeOrderId) return;
         const oid = activeOrderId;
         activeOrderId = null;
@@ -1057,6 +1061,8 @@
                     window.StorylineToast.show(`Quy định rạp: Không để trống 1 ghế lẻ (${orphan}). Vui lòng chọn liền kề!`, "error");
                     return;
                 }
+                holdSeconds = 600;
+                holdExpiresAtMs = Date.now() + 600 * 1000;
             } else {
                 const seatIds = pickedSeats.map(code => dbSeatsByCode[code]?.seatId).filter(Boolean);
                 if (!seatIds.length) {
@@ -1085,8 +1091,10 @@
                     activeOrderId = data.orderId;
                     newCode = data.orderCode;
                     holdSeconds = data.holdSeconds || 600;
+                    holdExpiresAtMs = data.holdUntilUtc ? Date.parse(data.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
                     document.getElementById("qrRef").innerText = data.orderCode;
-                    window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong 10 phút!`, "success");
+                    const minsLabel = Math.max(1, Math.round(holdSeconds / 60));
+                    window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong ${minsLabel} phút!`, "success");
                 } catch {
                     window.StorylineToast.show("Lỗi kết nối máy chủ khi giữ ghế.", "error");
                     return;
