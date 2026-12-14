@@ -898,6 +898,45 @@ window.StorylineValidator = {
     },
     isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
     isValidName(v) { return String(v || "").trim().length >= 2; },
+    passwordChecks(pw) {
+        const s = String(pw || "");
+        return {
+            len: s.length >= 8,
+            upper: /[A-Z]/.test(s),
+            lower: /[a-z]/.test(s),
+            digit: /\d/.test(s),
+            special: /[^A-Za-z0-9\s]/.test(s)
+        };
+    },
+    isStrongPassword(pw) {
+        const c = this.passwordChecks(pw);
+        return c.len && c.upper && c.lower && c.digit && c.special;
+    },
+    STRONG_PW_MSG: "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.",
+    bindPasswordMeter(inputId, meterId) {
+        const inp = document.getElementById(inputId);
+        const box = document.getElementById(meterId);
+        if (!inp || !box) return;
+        const render = () => {
+            const val = inp.value || "";
+            if (!val) { box.classList.add("d-none"); return; }
+            box.classList.remove("d-none");
+            const c = this.passwordChecks(val);
+            const score = [c.len, c.upper, c.lower, c.digit, c.special].filter(Boolean).length;
+            const pct = Math.round((score / 5) * 100);
+            const barCls = score <= 2 ? "bg-danger" : score <= 4 ? "bg-warning" : "bg-success";
+            const label = score <= 2 ? "Yếu" : score <= 4 ? "Trung bình" : "Mạnh ✓";
+            const pill = (ok, txt) => `<span class="badge ${ok ? 'bg-success bg-opacity-10 text-success' : 'bg-secondary bg-opacity-10 text-muted-theme'}" style="font-size:0.7rem;">${ok ? '✓' : '•'} ${txt}</span>`;
+            box.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:0.74rem;">
+                    <span class="text-muted-theme">Độ mạnh mật khẩu</span>
+                    <strong class="${score === 5 ? 'text-success' : score <= 2 ? 'text-danger' : 'text-warning'}">${label}</strong>
+                </div>
+                <div class="progress mb-2" style="height:5px;background:var(--bg-subtle);"><div class="progress-bar ${barCls}" style="width:${pct}%"></div></div>
+                <div class="d-flex flex-wrap gap-1">${pill(c.len, '≥ 8 ký tự')}${pill(c.upper, 'Chữ HOA')}${pill(c.lower, 'Chữ thường')}${pill(c.digit, 'Số')}${pill(c.special, 'Ký tự đặc biệt')}</div>`;
+        };
+        inp.addEventListener("input", render);
+    },
     escapeHtml(str) {
         return String(str ?? "")
             .replace(/&/g, "&amp;")

@@ -102,6 +102,12 @@ public sealed class CustomerAuthService(
 {
     private static readonly Regex VnPhoneRegex = new(@"^0(3|5|7|8|9)\d{8}$", RegexOptions.Compiled);
     private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
+    private static readonly Regex StrongPasswordRegex = new(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$", RegexOptions.Compiled);
+
+    public const string StrongPasswordErrorMessage = "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.";
+
+    public static bool IsStrongPassword(string? password) =>
+        !string.IsNullOrEmpty(password) && StrongPasswordRegex.IsMatch(password);
     private static readonly Dictionary<string, (int Cost, string Title)> RewardCatalog = new(StringComparer.OrdinalIgnoreCase)
     {
         ["FREE_2D_TICKET"] = (100, "Vé 2D Miễn Phí"),
@@ -161,7 +167,7 @@ public sealed class CustomerAuthService(
         if (name.Length < 2) return "Họ và tên cần ít nhất 2 ký tự.";
         if (!VnPhoneRegex.IsMatch(phone)) return "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).";
         if (!EmailRegex.IsMatch(email)) return "Địa chỉ email không đúng định dạng.";
-        if (password.Length < 6) return "Mật khẩu tối thiểu 6 ký tự.";
+        if (!IsStrongPassword(password)) return StrongPasswordErrorMessage;
         if (!req.TermsAccepted) return "Vui lòng đồng ý điều khoản thành viên.";
         return null;
     }
@@ -200,8 +206,8 @@ public sealed class CustomerAuthService(
         string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
         if (!EmailRegex.IsMatch(normalized))
             return new(false, "Địa chỉ email không hợp lệ.");
-        if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6)
-            return new(false, "Mật khẩu mới phải có tối thiểu 6 ký tự.");
+        if (!IsStrongPassword(newPassword))
+            return new(false, StrongPasswordErrorMessage);
 
         var account = await db.UserAccounts
             .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
@@ -230,8 +236,8 @@ public sealed class CustomerAuthService(
             return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
         if (!EmailRegex.IsMatch(email))
             return new(false, "Địa chỉ email không đúng định dạng.");
-        if (password.Length < 6)
-            return new(false, "Mật khẩu tối thiểu 6 ký tự.");
+        if (!IsStrongPassword(password))
+            return new(false, StrongPasswordErrorMessage);
         if (!req.TermsAccepted)
             return new(false, "Vui lòng đồng ý điều khoản thành viên.");
 
@@ -622,8 +628,8 @@ public sealed class CustomerAuthService(
             return new(false, "Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).");
         if (!EmailRegex.IsMatch(email))
             return new(false, "Email không đúng định dạng.");
-        if (!string.IsNullOrEmpty(newPass) && newPass.Length < 6)
-            return new(false, "Mật khẩu mới phải có tối thiểu 6 ký tự.");
+        if (!string.IsNullOrEmpty(newPass) && !IsStrongPassword(newPass))
+            return new(false, StrongPasswordErrorMessage);
 
         var account = await db.UserAccounts
             .Include(u => u.Member)

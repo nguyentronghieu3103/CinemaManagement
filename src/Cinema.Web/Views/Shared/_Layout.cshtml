@@ -68,7 +68,7 @@
                             <a id="navLinkPricing" class="nav-link nav-item-link @(currentController == "Home" && currentAction == "Pricing" ? "active" : "")" href="/Home/Pricing" data-i18n="nav_pricing">Giá Vé</a>
                         </li>
                         <li class="nav-item">
-                            <a id="navLinkPromo" class="nav-link nav-item-link" href="/Home/Pricing#uu-dai">Ưu Đãi</a>
+                            <a id="navLinkPromo" class="nav-link nav-item-link @(currentController == "Home" && currentAction == "Promotions" ? "active" : "")" href="/Home/Promotions">Ưu Đãi</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link nav-item-link @(currentController == "Tickets" ? "active" : "")" href="/Tickets/Lookup" data-i18n="nav_lookup">Tra Cứu Vé</a>
@@ -155,9 +155,9 @@
                             <h5 class="fw-extrabold text-white mb-0">Nhận Lịch Chiếu Sớm &amp; Mã Giảm Giá Độc Quyền</h5>
                         </div>
                         <div class="col-lg-6">
-                            <form class="d-flex gap-2" onsubmit="event.preventDefault(); const inp=document.getElementById('ftNewsEmail'); if(inp.value.trim()){ window.StorylineToast.show('Đã đăng ký nhận bản tin ưu đãi cho ' + inp.value.trim(), 'success'); inp.value=''; }">
+                            <form class="d-flex gap-2" onsubmit="handleNewsletterSubmit(event)" novalidate>
                                 <input type="email" id="ftNewsEmail" class="form-control rounded-pill px-3 border-0" placeholder="Nhập email của bạn..." required />
-                                <button type="submit" class="btn-brand rounded-pill px-4 flex-shrink-0">Đăng Ký</button>
+                                <button type="submit" id="btnFtNewsSubmit" class="btn-brand rounded-pill px-4 flex-shrink-0">Đăng Ký</button>
                             </form>
                         </div>
                     </div>
@@ -197,7 +197,7 @@
                             <li><a href="/Showtimes" data-i18n="ft_sch">Lịch Chiếu Theo Ngày</a></li>
                             <li><a href="/Home/Pricing" data-i18n="ft_price">Bảng Giá Vé &amp; Bắp Nước</a></li>
                             <li><a href="/Home/News">Góc Điện Ảnh &amp; Sự Kiện</a></li>
-                            <li><a href="/Home/Pricing#uu-dai">Chương Trình Ưu Đãi</a></li>
+                            <li><a href="/Home/Promotions">Chương Trình Ưu Đãi</a></li>
                         </ul>
                     </div>
 
@@ -216,13 +216,12 @@
                         <div class="fw-bold text-primary-theme small text-uppercase mb-3">Thanh Toán &amp; Bảo Mật</div>
                         <div class="d-flex flex-wrap gap-2 mb-3">
                             <span class="footer-pay-pill"><i class="bi bi-qr-code me-1 text-brand"></i>VietQR</span>
-                            <span class="footer-pay-pill"><i class="bi bi-wallet2 me-1 text-brand"></i>MoMo</span>
                             <span class="footer-pay-pill"><i class="bi bi-credit-card me-1 text-brand"></i>VNPay</span>
-                            <span class="footer-pay-pill"><i class="bi bi-credit-card-2-front me-1 text-brand"></i>Visa / Master</span>
+                            <span class="footer-pay-pill"><i class="bi bi-shop me-1 text-brand"></i>Tại Quầy POS</span>
                         </div>
                         <div class="subtle-box p-2 px-3 small text-secondary-theme">
-                            <div class="fw-semibold text-primary-theme mb-1"><i class="bi bi-shield-check me-1 text-success"></i>Công Ty TNHH Storyline Cinema</div>
-                            <div style="font-size: 0.74rem;">GCN ĐKDN: 0318889999 · Sở KH&amp;ĐT TP.HCM cấp.</div>
+                            <div class="fw-semibold text-primary-theme mb-1"><i class="bi bi-shield-lock-fill me-1 text-success"></i>HTTPS · OTP Email · OAuth 2.0</div>
+                            <div style="font-size: 0.74rem;">Mật khẩu băm PBKDF2 · Quét vé QR đồng bộ POS.</div>
                         </div>
                     </div>
                 </div>
@@ -264,16 +263,35 @@
                 })
                 .catch(() => {});
 
-            // Sync active state between "Giá Vé" (/Home/Pricing) and "Ưu Đãi" (/Home/Pricing#uu-dai)
-            function syncPricingPromoNav() {
-                const isPricingPage = window.location.pathname.toLowerCase().startsWith("/home/pricing");
-                if (!isPricingPage) return;
-                const isPromo = window.location.hash.toLowerCase() === "#uu-dai";
-                document.getElementById("navLinkPricing")?.classList.toggle("active", !isPromo);
-                document.getElementById("navLinkPromo")?.classList.toggle("active", isPromo);
-            }
-            syncPricingPromoNav();
-            window.addEventListener("hashchange", syncPricingPromoNav);
+            window.handleNewsletterSubmit = async function (e) {
+                e.preventDefault();
+                const inp = document.getElementById("ftNewsEmail");
+                const btn = document.getElementById("btnFtNewsSubmit");
+                const email = (inp?.value || "").trim();
+                if (!window.StorylineValidator.isValidEmail(email)) {
+                    window.StorylineToast.show("Vui lòng nhập địa chỉ email hợp lệ.", "error");
+                    return;
+                }
+                if (btn) { btn.disabled = true; btn.innerText = "Đang gửi..."; }
+                try {
+                    const res = await fetch("/api/customer/auth/newsletter", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        window.StorylineToast.show(data.message || "Không thể đăng ký bản tin lúc này.", "error");
+                        return;
+                    }
+                    window.StorylineToast.show(data.message || "Đăng ký nhận bản tin thành công!", "success");
+                    inp.value = "";
+                } catch {
+                    window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+                } finally {
+                    if (btn) { btn.disabled = false; btn.innerText = "Đăng Ký"; }
+                }
+            };
 
             document.getElementById("btnLogoutUser")?.addEventListener("click", async function () {
                 try { await fetch("/api/customer/auth/logout", { method: "POST" }); } catch {}
