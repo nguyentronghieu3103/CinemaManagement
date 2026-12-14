@@ -1,0 +1,48 @@
+namespace Cinema.Shared.DTOs;
+
+/// <summary>Trạng thái cấp phép phim ở cấp hệ thống (cột Movies.LicenseStatus).</summary>
+public static class AdminLicenseStatus
+{
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Suspended = "Suspended";
+    public const string Withdrawn = "Withdrawn";
+
+    public static readonly IReadOnlyList<string> All = new[] { Pending, Approved, Suspended, Withdrawn };
+}
+
+// ---- Danh mục phim & cấp phép ----
+public sealed record AdminMovieRow(int Id, string Title, string Genre, short DurationMinutes, string AgeRating,
+    string? DistributorName, DateOnly? LicenseStart, DateOnly? LicenseEnd, string LicenseStatus, string ReleaseStatus,
+    int Showtimes, int UpcomingShowtimes);
+
+public sealed record AdminMoviePage(IReadOnlyList<AdminMovieRow> Items, int Total, int Page, int Size);
+
+public sealed record AdminMovieDetail(int Id, string Title, string Genre, string? Synopsis, string? CastText,
+    short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate,
+    string? DistributorName, string? ContractNumber, DateOnly? LicenseStart, DateOnly? LicenseEnd,
+    string LicenseStatus, string ReleaseStatus, string? ApprovedBy, DateTimeOffset? ApprovedAt,
+    int Showtimes, int UpcomingShowtimes);
+
+/// <summary>Thông tin gốc của phim (Admin nhập). Trạng thái chiếu do Quản lý điều chỉnh.</summary>
+public sealed record AdminMovieInput(string Title, string Genre, string? Synopsis, string? CastText,
+    short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate);
+
+/// <summary>Bản quyền & cấp phép: nhà phát hành, số hợp đồng, thời hạn và trạng thái cho phép chiếu.</summary>
+public sealed record AdminMovieLicenseInput(string? DistributorName, string? ContractNumber, DateOnly? LicenseStart,
+    DateOnly? LicenseEnd, string LicenseStatus);
+
+// ---- Nhà phát hành (gom theo Movies.DistributorName) ----
+public sealed record AdminDistributorRow(string Name, int Movies, int ApprovedMovies, DateOnly? LatestLicenseEnd);
+
+public sealed record AdminDistributorRenameInput(string OldName, string NewName);
+
+// ---- Phòng chiếu ----
+/// <summary>
+/// Tạo phòng mới và sinh ghế tự động: hàng A.., cột 01..; các hàng từ VipFromRow đến VipToRow là VIP (0 = không có),
+/// SweetboxRows hàng cuối là ghế đôi (mỗi ghế chiếm 2 cột).
+/// </summary>
+public sealed record AdminAuditoriumInput(string Code, string Name, bool Supports3D, short Rows, short Columns,
+    short VipFromRow, short VipToRow, short SweetboxRows);
+
+public sealed record AdminAuditoriumUpdateInput(string Name, bool Supports3D, bool IsActive);

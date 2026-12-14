@@ -57,6 +57,15 @@ namespace Cinema.Web
             builder.Services.AddScoped<InventoryService>();
             builder.Services.AddScoped<MembershipService>();
             builder.Services.AddScoped<AdminConsoleService>();
+            builder.Services.AddHostedService<ManagerPermissionBootstrap>();
+            builder.Services.AddScoped<AdminCatalogService>();
+            builder.Services.AddScoped<AdminSystemService>();
+            builder.Services.AddScoped<AdminSystemStatusService>();
+            // Nhật ký lỗi cho màn hình Admin: mọi log Warning trở lên (kể cả ngoại lệ toàn cục) vào App_Data/logs.
+            var adminErrorLog = new AdminErrorLogStore(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "logs"));
+            builder.Services.AddSingleton(adminErrorLog);
+            builder.Services.AddHttpContextAccessor();
+            builder.Logging.AddProvider(new AdminErrorLogProvider(adminErrorLog, new HttpContextAccessor()));
             builder.Services.AddSingleton(builder.Configuration.GetSection("Loyalty").Get<LoyaltyRewardOptions>()
                 ?? new LoyaltyRewardOptions());
             builder.Services.AddSingleton<VnpaySandbox>();
