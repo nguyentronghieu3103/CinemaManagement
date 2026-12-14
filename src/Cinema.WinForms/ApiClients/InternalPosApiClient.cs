@@ -14,6 +14,7 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     /// <summary>Client API Quản lý dùng chung phiên đăng nhập (cookie) của client POS.</summary>
     internal InternalManagerApiClient CreateManagerClient() => new(http);
+    internal InternalAdminApiClient CreateAdminClient() => new(http);
 
     internal async Task<PosMemberPage> GetMembersAsync(string search, string? tier, bool? active, int page, int size,
         CancellationToken ct) =>
