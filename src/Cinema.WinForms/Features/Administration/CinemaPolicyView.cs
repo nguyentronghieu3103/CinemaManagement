@@ -1,0 +1,116 @@
+using System.Drawing;
+using System.Globalization;
+using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
+
+namespace Cinema.WinForms.Features.Administration;
+
+/// <summary>Chính sách rạp: hoàn trả vé và quy định giờ giấc (giữ ghế, ngừng bán, soát vé).</summary>
+internal sealed class CinemaPolicyView : AdminView
+{
+    private readonly InternalAdminApiClient api;
+    private readonly NumericUpDown refundCutoff = AdminUi.Number(0, 10080);
+    private readonly NumericUpDown refundFee = AdminUi.Number(0, 10_000_000, 1000);
+    private readonly NumericUpDown seatHold = AdminUi.Number(1, 120);
+    private readonly NumericUpDown salesCutoff = AdminUi.Number(0, 600);
+    private readonly NumericUpDown gateOpens = AdminUi.Number(0, 600);
+    private readonly NumericUpDown gateCloses = AdminUi.Number(0, 600);
+    private readonly Label summary = new()
+    {
+        Dock = DockStyle.Top, Height = 150, Padding = new Padding(10), Font = new Font("Consolas", 9F),
+        BackColor = UiTheme.MainBg, ForeColor = UiTheme.TextMain
+    };
+    private readonly Button save = AdminUi.SaveButton();
+
+    internal CinemaPolicyView(InternalAdminApiClient api) : base("Chính sách rạp")
+    {
+        this.api = api;
+        SaveShortcut = save;
+
+        var refund = AdminUi.Card("Hoàn trả vé", DockStyle.Top, 150);
+        var refundFields = AdminUi.FieldGrid();
+        AdminUi.AddRow(refundFields, "Được hoàn trước giờ chiếu", refundCutoff, "phút");
+        AdminUi.AddRow(refundFields, "Phí hoàn vé cố định", refundFee, "đồng / vé");
+        refund.Controls.Add(refundFields);
+
+        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 240);
+        var timingFields = AdminUi.FieldGrid();
+        AdminUi.AddRow(timingFields, "Giữ ghế khi thanh toán", seatHold, "phút");
+        AdminUi.AddRow(timingFields, "Ngừng bán sau giờ chiếu", salesCutoff, "phút");
+        AdminUi.AddRow(timingFields, "Mở soát vé (check-in) sớm", gateOpens, "phút trước giờ chiếu");
+        AdminUi.AddRow(timingFields, "Đóng soát vé", gateCloses, "phút sau giờ chiếu");
+        timing.Controls.Add(timingFields);
+
+        var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
+        left.Controls.Add(timing);
+        left.Controls.Add(AdminUi.Gap(DockStyle.Top));
+        left.Controls.Add(refund);
+
+        var right = AdminUi.Card("Chính sách hiển thị cho khách", DockStyle.Right, 340);
+        right.Controls.Add(summary);
+        right.Controls.Add(save);
+
+        Body.Controls.Add(left);
+        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(right);
+
+        foreach (var box in new[] { refundCutoff, refundFee, seatHold, salesCutoff, gateOpens, gateCloses })
+            box.ValueChanged += (_, _) => UpdateSummary();
+        save.Click += async (_, _) => await SaveAsync();
+    }
+
+    protected override async Task LoadDataAsync()
+    {
+        AdminCinemaSettings? settings = null;
+        if (await RunAsync(async () => settings = await api.GetSettingsAsync(CancellationToken.None)) && settings is not null)
+            Fill(settings);
+    }
+
+    private void Fill(AdminCinemaSettings s)
+    {
+        refundCutoff.Value = Clamp(refundCutoff, s.RefundCutoffMinutes);
+        refundFee.Value = Clamp(refundFee, s.FixedRefundFee);
+        seatHold.Value = Clamp(seatHold, s.SeatHoldMinutes);
+        salesCutoff.Value = Clamp(salesCutoff, s.SalesCutoffMinutes);
+        gateOpens.Value = Clamp(gateOpens, s.GateOpensBeforeMinutes);
+        gateCloses.Value = Clamp(gateCloses, s.GateClosesAfterStartMinutes);
+        UpdateSummary();
+    }
+
+    private void UpdateSummary()
+    {
+        string fee = refundFee.Value == 0 ? "miễn phí" : $"phí {refundFee.Value.ToString("#,##0", CultureInfo.GetCultureInfo("vi-VN"))} đ/vé";
+        summary.Text =
+            $"Vé được hoàn trước giờ chiếu {refundCutoff.Value} phút, {fee}.\n" +
+            $"Giữ ghế {seatHold.Value} phút khi thanh toán.\n" +
+            $"Ngừng bán {salesCutoff.Value} phút sau giờ chiếu.\n" +
+            $"Check-in sớm tối đa {gateOpens.Value} phút,\nđóng soát vé {gateCloses.Value} phút sau giờ chiếu.";
+    }
+
+    private async Task SaveAsync()
+    {
+        AdminCinemaSettings? saved = null;
+        bool ok = await RunAsync(async () =>
+        {
+            // Lấy bản mới nhất để không ghi đè thông tin rạp vừa được sửa ở màn hình Cấu hình rạp.
+            var latest = await api.GetSettingsAsync(CancellationToken.None);
+            saved = await api.UpdateSettingsAsync(latest with
+            {
+                RefundCutoffMinutes = (short)refundCutoff.Value,
+                FixedRefundFee = refundFee.Value,
+                SeatHoldMinutes = (short)seatHold.Value,
+                SalesCutoffMinutes = (short)salesCutoff.Value,
+                GateOpensBeforeMinutes = (short)gateOpens.Value,
+                GateClosesAfterStartMinutes = (short)gateCloses.Value
+            }, CancellationToken.None);
+        });
+        if (!ok || saved is null)
+            return;
+        Fill(saved);
+        AdminUi.Info(FindForm(), "Đã lưu chính sách rạp.");
+    }
+
+    private static decimal Clamp(NumericUpDown box, decimal value) => Math.Min(box.Maximum, Math.Max(box.Minimum, value));
+}

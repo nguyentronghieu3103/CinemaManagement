@@ -1,0 +1,389 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
+using Cinema.Shared;
+using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.BLL.Services;
+
+/// <summary>
+/// Danh mục cấp hệ thống của Admin: thông tin gốc &amp; cấp phép phim, nhà phát hành, tạo/sửa/xóa phòng chiếu.
+/// Quản lý chỉ đổi trạng thái chiếu (MovieService) và sơ đồ ghế (AuditoriumService).
+/// </summary>
+public sealed class AdminCatalogService(CinemaDbContext db)
+{
+    private static readonly string[] AgeRatings = ["P", "K", "C13", "C16", "C18"];
+    private static readonly Regex RoomCodePattern = new("^[A-Z0-9_-]{1,24}$", RegexOptions.Compiled);
+
+    // =====================================================================
+    // Phim
+    // =====================================================================
+
+    public async Task<AdminMoviePage> MoviesAsync(string? search, string? licenseStatus, string? distributor,
+        int page, int size, CancellationToken ct)
+    {
+        page = Math.Clamp(page, 1, 100_000);
+        size = Math.Clamp(size, 1, 100);
+        if (!string.IsNullOrWhiteSpace(licenseStatus) && !AdminLicenseStatus.All.Contains(licenseStatus))
+            throw BusinessRuleException.Invalid("invalid_license_status", "Trạng thái cấp phép không hợp lệ.");
+
+        DateTime now = DateTime.UtcNow;
+        var query = db.Movies.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string text = search.Trim();
+            query = query.Where(m => m.Title.Contains(text) || m.Genre.Contains(text));
+        }
+        if (!string.IsNullOrWhiteSpace(licenseStatus))
+            query = query.Where(m => m.LicenseStatus == licenseStatus);
+        if (!string.IsNullOrWhiteSpace(distributor))
+        {
+            string name = distributor.Trim();
+            query = query.Where(m => m.DistributorName == name);
+        }
+
+        int total = await query.CountAsync(ct);
+        var rows = await query
+            .OrderBy(m => m.Title).ThenBy(m => m.MovieId)
+            .Skip((page - 1) * size).Take(size)
+            .Select(m => new AdminMovieRow(m.MovieId, m.Title, m.Genre, m.DurationMinutes, m.AgeRating,
+                m.DistributorName, m.LicenseStartDate, m.LicenseEndDate, m.LicenseStatus, m.ReleaseStatus,
+                db.Showtimes.Count(s => s.MovieId == m.MovieId),
+                db.Showtimes.Count(s => s.MovieId == m.MovieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled")))
+            .ToListAsync(ct);
+        return new AdminMoviePage(rows, total, page, size);
+    }
+
+    public async Task<AdminMovieDetail> MovieAsync(int id, CancellationToken ct)
+    {
+        DateTime now = DateTime.UtcNow;
+        var movie = await db.Movies.AsNoTracking().Include(m => m.ApprovedByUser)
+                        .SingleOrDefaultAsync(m => m.MovieId == id, ct)
+                    ?? throw MovieNotFound();
+        int showtimes = await db.Showtimes.CountAsync(s => s.MovieId == id, ct);
+        int upcoming = await UpcomingShowtimesAsync(id, now, ct);
+        return Detail(movie, showtimes, upcoming);
+    }
+
+    public async Task<AdminMovieDetail> CreateMovieAsync(int actor, AdminMovieInput input, CancellationToken ct)
+    {
+        ValidateMovie(input);
+        var movie = new Movie
+        {
+            LicenseStatus = AdminLicenseStatus.Pending,
+            ReleaseStatus = ManagerMovieStatus.ComingSoon
+        };
+        Apply(movie, input);
+        db.Movies.Add(movie);
+        await db.SaveChangesAsync(ct);
+        Audit(actor, "MovieCreated", "Movie", movie.MovieId.ToString(), new { movie.Title });
+        await db.SaveChangesAsync(ct);
+        return await MovieAsync(movie.MovieId, ct);
+    }
+
+    public async Task<AdminMovieDetail> UpdateMovieAsync(int actor, int id, AdminMovieInput input, CancellationToken ct)
+    {
+        ValidateMovie(input);
+        var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
+        if (movie.DurationMinutes != input.DurationMinutes)
+        {
+            int upcoming = await UpcomingShowtimesAsync(id, DateTime.UtcNow, ct);
+            if (upcoming > 0)
+                throw new BusinessRuleException("movie_has_showtimes",
+                    $"Phim còn {upcoming} suất sắp chiếu đã xếp theo thời lượng cũ. Hãy hủy các suất đó trước khi đổi thời lượng.");
+        }
+        Apply(movie, input);
+        Audit(actor, "MovieUpdated", "Movie", id.ToString(), new { movie.Title });
+        await db.SaveChangesAsync(ct);
+        return await MovieAsync(id, ct);
+    }
+
+    /// <summary>Cấp phép / tạm khóa / ngừng phát hành và cập nhật thông tin bản quyền.</summary>
+    public async Task<AdminMovieDetail> UpdateLicenseAsync(int actor, int id, AdminMovieLicenseInput input, CancellationToken ct)
+    {
+        if (input is null || !AdminLicenseStatus.All.Contains(input.LicenseStatus))
+            throw BusinessRuleException.Invalid("invalid_license_status", "Trạng thái cấp phép không hợp lệ.");
+        if (input.LicenseEnd is not null && input.LicenseStart is null)
+            throw BusinessRuleException.Invalid("invalid_license_dates", "Có ngày hết hạn thì phải có ngày bắt đầu bản quyền.");
+        if (input.LicenseStart is { } from && input.LicenseEnd is { } to && to < from)
+            throw BusinessRuleException.Invalid("invalid_license_dates", "Ngày hết hạn phải sau ngày bắt đầu.");
+        if (input.LicenseStatus == AdminLicenseStatus.Approved && (input.LicenseStart is null || input.LicenseEnd is null))
+            throw BusinessRuleException.Invalid("license_dates_required", "Cấp phép chiếu cần có ngày bắt đầu và ngày hết hạn bản quyền.");
+        if (Length(input.DistributorName) > 160 || Length(input.ContractNumber) > 80)
+            throw BusinessRuleException.Invalid("invalid_license", "Tên nhà phát hành tối đa 160 ký tự, số hợp đồng tối đa 80 ký tự.");
+
+        DateTime now = DateTime.UtcNow;
+        var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
+        if (input.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn or AdminLicenseStatus.Pending)
+        {
+            int upcoming = await UpcomingShowtimesAsync(id, now, ct);
+            if (upcoming > 0)
+                throw new BusinessRuleException("movie_has_showtimes",
+                    $"Phim còn {upcoming} suất sắp chiếu. Hãy để Quản lý hủy các suất đó trước khi thu hồi cấp phép.");
+        }
+        if (input.LicenseStatus == AdminLicenseStatus.Approved && input.LicenseEnd is { } end &&
+            end < DateOnly.FromDateTime(now.Add(CinemaLocalTime.Offset)))
+            throw BusinessRuleException.Invalid("license_expired", "Ngày hết hạn bản quyền đã qua, không thể cấp phép chiếu.");
+
+        string oldStatus = movie.LicenseStatus;
+        movie.DistributorName = Blank(input.DistributorName);
+        movie.ContractNumber = Blank(input.ContractNumber);
+        movie.LicenseStartDate = input.LicenseStart;
+        movie.LicenseEndDate = input.LicenseEnd;
+        movie.LicenseStatus = input.LicenseStatus;
+        if (input.LicenseStatus == AdminLicenseStatus.Approved && oldStatus != AdminLicenseStatus.Approved)
+        {
+            movie.ApprovedByUserId = actor;
+            movie.ApprovedAtUtc = TruncateSeconds(now);
+        }
+        else if (input.LicenseStatus == AdminLicenseStatus.Pending)
+        {
+            // CK_Movies_Status: người duyệt và thời điểm duyệt cùng có hoặc cùng trống.
+            movie.ApprovedByUserId = null;
+            movie.ApprovedAtUtc = null;
+        }
+        if (input.LicenseStatus == AdminLicenseStatus.Withdrawn)
+            movie.ReleaseStatus = ManagerMovieStatus.Stopped;
+
+        Audit(actor, "MovieLicenseUpdated", "Movie", id.ToString(),
+            new { movie.Title, From = oldStatus, To = input.LicenseStatus, input.LicenseStart, input.LicenseEnd });
+        await db.SaveChangesAsync(ct);
+        return await MovieAsync(id, ct);
+    }
+
+    /// <summary>Chỉ xóa hẳn được phim chưa từng có suất chiếu; phim đã có suất thì phải ngừng phát hành.</summary>
+    public async Task DeleteMovieAsync(int actor, int id, CancellationToken ct)
+    {
+        var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
+        int showtimes = await db.Showtimes.CountAsync(s => s.MovieId == id, ct);
+        if (showtimes > 0)
+            throw new BusinessRuleException("movie_in_use",
+                $"Phim đã có {showtimes} suất chiếu (kể cả suất đã qua) nên không xóa được để giữ lịch sử vé. Hãy chuyển sang Tạm khóa hoặc Ngừng phát hành.");
+        db.Movies.Remove(movie);
+        Audit(actor, "MovieDeleted", "Movie", id.ToString(), new { movie.Title });
+        await db.SaveChangesAsync(ct);
+    }
+
+    // =====================================================================
+    // Nhà phát hành (chưa có bảng riêng: gom theo Movies.DistributorName)
+    // =====================================================================
+
+    public Task<List<AdminDistributorRow>> DistributorsAsync(CancellationToken ct) =>
+        db.Movies.AsNoTracking()
+            .Where(m => m.DistributorName != null && m.DistributorName != "")
+            .GroupBy(m => m.DistributorName)
+            .OrderBy(g => g.Key)
+            .Select(g => new AdminDistributorRow(g.Key, g.Count(),
+                g.Count(m => m.LicenseStatus == AdminLicenseStatus.Approved), g.Max(m => m.LicenseEndDate)))
+            .ToListAsync(ct);
+
+    /// <summary>Đổi tên (hoặc gộp) nhà phát hành trên mọi phim đang dùng tên cũ.</summary>
+    public async Task<int> RenameDistributorAsync(int actor, AdminDistributorRenameInput input, CancellationToken ct)
+    {
+        string oldName = input?.OldName?.Trim() ?? "";
+        string newName = input?.NewName?.Trim() ?? "";
+        if (oldName.Length == 0 || newName.Length == 0 || newName.Length > 160)
+            throw BusinessRuleException.Invalid("invalid_distributor", "Tên nhà phát hành không được trống và tối đa 160 ký tự.");
+        if (oldName == newName)
+            return 0;
+
+        int changed = await db.Movies.Where(m => m.DistributorName == oldName)
+            .ExecuteUpdateAsync(update => update.SetProperty(m => m.DistributorName, newName), ct);
+        if (changed == 0)
+            throw BusinessRuleException.NotFound("distributor_not_found", "Không tìm thấy nhà phát hành.");
+        Audit(actor, "DistributorRenamed", "Distributor", newName, new { From = oldName, To = newName, Movies = changed });
+        await db.SaveChangesAsync(ct);
+        return changed;
+    }
+
+    // =====================================================================
+    // Phòng chiếu
+    // =====================================================================
+
+    public async Task<ManagerAuditoriumRow> CreateAuditoriumAsync(int actor, AdminAuditoriumInput input, CancellationToken ct)
+    {
+        if (input is null)
+            throw BusinessRuleException.Invalid("invalid_room", "Thiếu thông tin phòng chiếu.");
+        string code = (input.Code ?? "").Trim().ToUpperInvariant();
+        string name = (input.Name ?? "").Trim();
+        if (!RoomCodePattern.IsMatch(code))
+            throw BusinessRuleException.Invalid("invalid_room_code", "Mã phòng chỉ gồm chữ in hoa, số, '-' hoặc '_' (tối đa 24 ký tự).");
+        if (name.Length is 0 or > 100)
+            throw BusinessRuleException.Invalid("invalid_room_name", "Tên phòng không được trống và tối đa 100 ký tự.");
+        if (input.Rows is < 1 or > 26 || input.Columns is < 1 or > 40)
+            throw BusinessRuleException.Invalid("invalid_room_size", "Phòng có 1–26 hàng (A–Z) và 1–40 cột.");
+        if (input.SweetboxRows < 0 || input.SweetboxRows >= input.Rows)
+            throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Số hàng ghế đôi phải nhỏ hơn tổng số hàng.");
+        if (input.SweetboxRows > 0 && input.Columns < 2)
+            throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Ghế đôi cần ít nhất 2 cột.");
+        bool hasVip = input.VipFromRow > 0 || input.VipToRow > 0;
+        int firstSweetboxRow = input.Rows - input.SweetboxRows + 1;
+        if (hasVip && (input.VipFromRow < 1 || input.VipToRow < input.VipFromRow || input.VipToRow >= firstSweetboxRow))
+            throw BusinessRuleException.Invalid("invalid_vip_rows", "Khoảng hàng VIP không hợp lệ hoặc chồng lên hàng ghế đôi.");
+        if (await db.Auditoriums.AnyAsync(a => a.AuditoriumCode == code, ct))
+            throw new BusinessRuleException("room_code_exists", $"Mã phòng {code} đã tồn tại.");
+
+        var room = new Auditorium
+        {
+            AuditoriumCode = code,
+            AuditoriumName = name,
+            Supports3D = input.Supports3D,
+            RowCount = input.Rows,
+            ColumnCount = input.Columns,
+            IsActive = true
+        };
+        for (short row = 1; row <= input.Rows; row++)
+        {
+            string seatType = row >= firstSweetboxRow ? "Sweetbox"
+                : hasVip && row >= input.VipFromRow && row <= input.VipToRow ? "VIP"
+                : "Standard";
+            // Ghế đôi chiếm 2 cột: đặt ở cột lẻ, bỏ cột cuối nếu không đủ chỗ.
+            for (short column = 1; column <= input.Columns; column += (short)(seatType == "Sweetbox" ? 2 : 1))
+            {
+                if (seatType == "Sweetbox" && column + 1 > input.Columns)
+                    break;
+                room.Seats.Add(new Seat
+                {
+                    SeatCode = $"{(char)('A' + row - 1)}{column:00}",
+                    RowNumber = row,
+                    ColumnNumber = column,
+                    SeatType = seatType,
+                    IsActive = true
+                });
+            }
+        }
+
+        db.Auditoriums.Add(room);
+        await db.SaveChangesAsync(ct);
+        Audit(actor, "AuditoriumCreated", "Auditorium", code,
+            new { name, input.Rows, input.Columns, Seats = room.Seats.Count });
+        await db.SaveChangesAsync(ct);
+        return await RoomRowAsync(room.AuditoriumId, ct);
+    }
+
+    public async Task<ManagerAuditoriumRow> UpdateAuditoriumAsync(int actor, int id, AdminAuditoriumUpdateInput input, CancellationToken ct)
+    {
+        string name = (input?.Name ?? "").Trim();
+        if (name.Length is 0 or > 100)
+            throw BusinessRuleException.Invalid("invalid_room_name", "Tên phòng không được trống và tối đa 100 ký tự.");
+        var room = await db.Auditoriums.SingleOrDefaultAsync(a => a.AuditoriumId == id, ct) ?? throw RoomNotFound();
+        DateTime now = DateTime.UtcNow;
+
+        if (room.Supports3D && !input!.Supports3D)
+        {
+            int upcoming3D = await db.Showtimes.CountAsync(s => s.AuditoriumId == id && s.FormatCode == "3D" &&
+                                                                s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);
+            if (upcoming3D > 0)
+                throw new BusinessRuleException("room_has_3d_showtimes",
+                    $"Phòng còn {upcoming3D} suất 3D sắp chiếu nên chưa thể bỏ hỗ trợ 3D.");
+        }
+        if (room.IsActive && !input!.IsActive)
+        {
+            int upcoming = await db.Showtimes.CountAsync(s => s.AuditoriumId == id &&
+                                                             s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);
+            if (upcoming > 0)
+                throw new BusinessRuleException("room_has_showtimes",
+                    $"Phòng còn {upcoming} suất sắp chiếu. Hãy hủy hoặc dời các suất đó trước khi chuyển sang bảo trì.");
+        }
+
+        room.AuditoriumName = name;
+        room.Supports3D = input!.Supports3D;
+        room.IsActive = input.IsActive;
+        Audit(actor, "AuditoriumUpdated", "Auditorium", room.AuditoriumCode, new { name, input.Supports3D, input.IsActive });
+        await db.SaveChangesAsync(ct);
+        return await RoomRowAsync(id, ct);
+    }
+
+    /// <summary>Chỉ xóa được phòng chưa từng có suất chiếu (kèm toàn bộ ghế); phòng đã dùng thì chuyển sang bảo trì.</summary>
+    public async Task DeleteAuditoriumAsync(int actor, int id, CancellationToken ct)
+    {
+        var room = await db.Auditoriums.SingleOrDefaultAsync(a => a.AuditoriumId == id, ct) ?? throw RoomNotFound();
+        int showtimes = await db.Showtimes.CountAsync(s => s.AuditoriumId == id, ct);
+        if (showtimes > 0)
+            throw new BusinessRuleException("room_in_use",
+                $"Phòng đã có {showtimes} suất chiếu (kể cả suất đã qua) nên không xóa được để giữ lịch sử vé. Hãy chuyển phòng sang Bảo trì.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Seats.Where(s => s.AuditoriumId == id).ExecuteDeleteAsync(ct);
+        db.Auditoriums.Remove(room);
+        Audit(actor, "AuditoriumDeleted", "Auditorium", room.AuditoriumCode, new { room.AuditoriumName });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    // =====================================================================
+    // Tiện ích
+    // =====================================================================
+
+    private Task<ManagerAuditoriumRow> RoomRowAsync(int id, CancellationToken ct) =>
+        db.Auditoriums.AsNoTracking()
+            .Where(room => room.AuditoriumId == id)
+            .Select(room => new ManagerAuditoriumRow(
+                room.AuditoriumId, room.AuditoriumCode, room.AuditoriumName,
+                room.Supports3D ? "3D" : "2D", room.Supports3D, room.RowCount, room.ColumnCount,
+                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId),
+                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "Standard"),
+                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "VIP"),
+                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "Sweetbox"),
+                db.Seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && !seat.IsActive),
+                room.IsActive))
+            .SingleAsync(ct);
+
+    private Task<int> UpcomingShowtimesAsync(int movieId, DateTime now, CancellationToken ct) =>
+        db.Showtimes.CountAsync(s => s.MovieId == movieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);
+
+    private static void ValidateMovie(AdminMovieInput? input)
+    {
+        if (input is null || string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Genre))
+            throw BusinessRuleException.Invalid("invalid_movie", "Cần nhập tên phim và thể loại.");
+        if (input.Title.Trim().Length > 200 || input.Genre.Trim().Length > 80 || Length(input.CastText) > 600 ||
+            Length(input.PosterUrl) > 1000 || Length(input.TrailerUrl) > 1000)
+            throw BusinessRuleException.Invalid("invalid_movie",
+                "Tên phim tối đa 200 ký tự, thể loại 80, diễn viên 600, đường dẫn poster/trailer 1000.");
+        if (input.DurationMinutes is < 1 or > 600)
+            throw BusinessRuleException.Invalid("invalid_duration", "Thời lượng phải từ 1 đến 600 phút.");
+        if (!AgeRatings.Contains(input.AgeRating))
+            throw BusinessRuleException.Invalid("invalid_age_rating", "Phân loại độ tuổi chỉ gồm P, K, C13, C16, C18.");
+        foreach (string? url in new[] { input.PosterUrl, input.TrailerUrl })
+            if (!string.IsNullOrWhiteSpace(url) &&
+                !(Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+                throw BusinessRuleException.Invalid("invalid_url", "Đường dẫn poster/trailer phải bắt đầu bằng http:// hoặc https://.");
+    }
+
+    private static void Apply(Movie movie, AdminMovieInput input)
+    {
+        movie.Title = input.Title.Trim();
+        movie.Genre = input.Genre.Trim();
+        movie.Synopsis = Blank(input.Synopsis);
+        movie.CastText = Blank(input.CastText);
+        movie.DurationMinutes = input.DurationMinutes;
+        movie.AgeRating = input.AgeRating;
+        movie.PosterUrl = Blank(input.PosterUrl);
+        movie.TrailerUrl = Blank(input.TrailerUrl);
+        movie.ReleaseDate = input.ReleaseDate;
+    }
+
+    private static AdminMovieDetail Detail(Movie m, int showtimes, int upcoming) => new(
+        m.MovieId, m.Title, m.Genre, m.Synopsis, m.CastText, m.DurationMinutes, m.AgeRating, m.PosterUrl, m.TrailerUrl,
+        m.ReleaseDate, m.DistributorName, m.ContractNumber, m.LicenseStartDate, m.LicenseEndDate, m.LicenseStatus,
+        m.ReleaseStatus, m.ApprovedByUser?.DisplayName,
+        m.ApprovedAtUtc is { } approved ? new DateTimeOffset(DateTime.SpecifyKind(approved, DateTimeKind.Utc)) : null,
+        showtimes, upcoming);
+
+    private void Audit(int actor, string action, string type, string key, object details) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, ActionCode = action, EntityType = type, EntityKey = key,
+            DetailsJson = JsonSerializer.Serialize(details), OccurredAtUtc = DateTime.UtcNow
+        });
+
+    private static DateTime TruncateSeconds(DateTime value) =>
+        new(value.Ticks - value.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static int Length(string? value) => value?.Trim().Length ?? 0;
+    private static BusinessRuleException MovieNotFound() => BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim.");
+    private static BusinessRuleException RoomNotFound() => BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
+}

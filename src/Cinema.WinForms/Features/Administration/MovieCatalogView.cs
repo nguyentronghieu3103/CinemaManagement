@@ -1,0 +1,332 @@
+using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
+
+namespace Cinema.WinForms.Features.Administration;
+
+/// <summary>
+/// Danh mục phim cấp hệ thống: thêm/sửa thông tin gốc, cấp phép bản quyền (nhà phát hành, hợp đồng, thời hạn,
+/// Cho phép chiếu / Tạm khóa / Ngừng phát hành) và xóa phim chưa có suất chiếu. Trạng thái chiếu do Quản lý điều chỉnh.
+/// </summary>
+internal sealed class MovieCatalogView : AdminView
+{
+    private const int PageSize = 50;
+
+    internal static readonly (string Code, string Label)[] LicenseStatuses =
+    [
+        (AdminLicenseStatus.Pending, "Chờ duyệt"),
+        (AdminLicenseStatus.Approved, "Cho phép chiếu"),
+        (AdminLicenseStatus.Suspended, "Tạm khóa"),
+        (AdminLicenseStatus.Withdrawn, "Ngừng phát hành")
+    ];
+
+    private readonly InternalAdminApiClient api;
+
+    // Danh sách
+    private readonly TextBox search = AdminUi.Text("Tìm tên phim, thể loại…", 100);
+    private readonly ComboBox licenseFilter = ManagerUi.FilterBox(160, ["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
+    private readonly DataGridView grid = AdminUi.Grid(("title", "Tên phim", 150), ("genre", "Thể loại", 75),
+        ("minutes", "Phút", 40), ("age", "Tuổi", 40), ("distributor", "Nhà phát hành", 100), ("license", "Bản quyền", 115),
+        ("licenseStatus", "Cấp phép", 85), ("release", "Trạng thái chiếu", 75), ("showtimes", "Suất (sắp/tổng)", 65));
+    private readonly Label pageLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 8, 0) };
+    private readonly Button prev = AdminUi.Sized(UiTheme.SecondaryButton("‹"), 40);
+    private readonly Button next = AdminUi.Sized(UiTheme.SecondaryButton("›"), 40);
+
+    // Chi tiết
+    private readonly Label detailTitle = new() { Font = UiTheme.H3, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new System.Drawing.Point(18, 18) };
+    private readonly TextBox title = AdminUi.Text(maxLength: 200);
+    private readonly TextBox genre = AdminUi.Text("Hành động, Hoạt hình…", 80);
+    private readonly NumericUpDown duration = AdminUi.Number(1, 600);
+    private readonly ComboBox ageRating = ManagerUi.FilterBox(120, "P", "K", "C13", "C16", "C18");
+    private readonly DateTimePicker releaseDate = AdminUi.OptionalDate();
+    private readonly TextBox posterUrl = AdminUi.Text("https://…", 1000);
+    private readonly TextBox trailerUrl = AdminUi.Text("https://youtu.be/…", 1000);
+    private readonly TextBox castText = new() { Multiline = true, Height = 48, MaxLength = 600, ScrollBars = ScrollBars.Vertical };
+    private readonly TextBox synopsis = new() { Multiline = true, Height = 80, ScrollBars = ScrollBars.Vertical };
+    private readonly Button saveInfo = UiTheme.SuccessButton("LƯU THÔNG TIN PHIM (F2)");
+
+    private readonly Label licenseSection = AdminUi.Section("Cấp phép bản quyền");
+    private readonly ComboBox distributor = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 160 };
+    private readonly TextBox contractNumber = AdminUi.Text("Số hợp đồng phát hành", 80);
+    private readonly DateTimePicker licenseStart = AdminUi.OptionalDate();
+    private readonly DateTimePicker licenseEnd = AdminUi.OptionalDate();
+    private readonly ComboBox licenseStatus = ManagerUi.FilterBox(200, LicenseStatuses.Select(s => s.Label).ToArray());
+    private readonly Label licenseInfo = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, MaximumSize = new System.Drawing.Size(330, 0) };
+    private readonly Button saveLicense = UiTheme.PrimaryButton("Lưu cấp phép");
+    private readonly Button deleteMovie = UiTheme.DangerOutlineButton("Xóa phim khỏi danh mục");
+    private readonly List<Control> licenseControls = [];
+
+    private AdminMovieDetail? current;
+    private int page = 1;
+    private int totalPages = 1;
+    private int detailRequest;
+
+    internal MovieCatalogView(InternalAdminApiClient api) : base("Quản lý danh mục phim")
+    {
+        this.api = api;
+        SaveShortcut = saveInfo;
+
+        // ---- Danh sách ----
+        var list = AdminUi.Card();
+        var toolbar = AdminUi.Toolbar();
+        search.Width = 220;
+        search.Margin = licenseFilter.Margin = new Padding(0, 4, 8, 0);
+        var filter = AdminUi.Sized(UiTheme.SecondaryButton("Lọc"), 70);
+        var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm phim"), 120);
+        toolbar.Controls.AddRange([search, licenseFilter, filter, add]);
+        var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
+        pager.Controls.AddRange([next, pageLabel, prev]);
+        list.Controls.Add(grid);
+        list.Controls.Add(pager);
+        list.Controls.Add(toolbar);
+
+        // ---- Chi tiết + cấp phép ----
+        var detail = AdminUi.Card(dock: DockStyle.Right, size: 400);
+        detail.Padding = new Padding(18, 50, 8, 12);
+        detail.Controls.Add(detailTitle);
+        var stack = AdminUi.ScrollStack(detail);
+        AdminUi.AddField(stack, "Tên phim", title);
+        AdminUi.AddField(stack, "Thể loại", genre);
+        AdminUi.AddField(stack, "Thời lượng (phút)", duration);
+        AdminUi.AddField(stack, "Phân loại độ tuổi", ageRating);
+        AdminUi.AddField(stack, "Ngày khởi chiếu (bỏ tick nếu chưa có)", releaseDate);
+        AdminUi.AddField(stack, "Poster (URL)", posterUrl);
+        AdminUi.AddField(stack, "Trailer (URL)", trailerUrl);
+        AdminUi.AddField(stack, "Diễn viên", castText);
+        AdminUi.AddField(stack, "Tóm tắt nội dung", synopsis);
+        AdminUi.AddButton(stack, saveInfo, 12);
+
+        int before = stack.Controls.Count;
+        stack.Controls.Add(licenseSection);
+        AdminUi.AddField(stack, "Nhà phát hành", distributor);
+        AdminUi.AddField(stack, "Số hợp đồng", contractNumber);
+        AdminUi.AddField(stack, "Bản quyền từ ngày", licenseStart);
+        AdminUi.AddField(stack, "Đến ngày", licenseEnd);
+        AdminUi.AddField(stack, "Trạng thái cấp phép", licenseStatus);
+        licenseInfo.Margin = new Padding(0, 8, 0, 0);
+        stack.Controls.Add(licenseInfo);
+        AdminUi.AddButton(stack, saveLicense);
+        AdminUi.AddButton(stack, deleteMovie, 18);
+        licenseControls.AddRange(stack.Controls.Cast<Control>().Skip(before));
+
+        Body.Controls.Add(list);
+        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(detail);
+
+        // ---- Sự kiện ----
+        filter.Click += async (_, _) => { page = 1; await ReloadAsync(); };
+        search.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            page = 1;
+            await ReloadAsync();
+        };
+        prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
+        next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
+        add.Click += (_, _) => StartCreate();
+        grid.CellClick += async (_, e) => { if (e.RowIndex >= 0) await ShowSelectedAsync(); };
+        grid.KeyUp += async (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) await ShowSelectedAsync(); };
+        saveInfo.Click += async (_, _) => await SaveInfoAsync();
+        saveLicense.Click += async (_, _) => await SaveLicenseAsync();
+        deleteMovie.Click += async (_, _) => await DeleteAsync();
+
+        StartCreate();
+    }
+
+    protected override async Task LoadDataAsync()
+    {
+        await LoadDistributorsAsync();
+        await ReloadAsync(selectFirst: true);
+    }
+
+    private async Task LoadDistributorsAsync()
+    {
+        AdminDistributorRow[]? rows = null;
+        if (await RunAsync(async () => rows = await api.GetDistributorsAsync(CancellationToken.None)) && rows is not null)
+        {
+            string text = distributor.Text;
+            distributor.Items.Clear();
+            distributor.Items.AddRange(rows.Select(r => (object)r.Name).ToArray());
+            distributor.Text = text;
+        }
+    }
+
+    private async Task ReloadAsync(int? selectId = null, bool selectFirst = false)
+    {
+        string? status = licenseFilter.SelectedIndex > 0 ? LicenseStatuses[licenseFilter.SelectedIndex - 1].Code : null;
+        AdminMoviePage? result = null;
+        if (!await RunAsync(async () => result = await api.GetMoviesAsync(search.Text.Trim(), status, null, page, PageSize, CancellationToken.None)) || result is null)
+            return;
+
+        totalPages = Math.Max(1, (int)Math.Ceiling(result.Total / (double)PageSize));
+        pageLabel.Text = $"Trang {page}/{totalPages} · {result.Total} phim";
+        prev.Enabled = page > 1;
+        next.Enabled = page < totalPages;
+
+        grid.Rows.Clear();
+        foreach (var m in result.Items)
+        {
+            int index = grid.Rows.Add(m.Title, m.Genre, m.DurationMinutes, m.AgeRating, m.DistributorName ?? "—",
+                Period(m.LicenseStart, m.LicenseEnd), LicenseLabel(m.LicenseStatus), ReleaseLabel(m.ReleaseStatus),
+                $"{m.UpcomingShowtimes}/{m.Showtimes}");
+            grid.Rows[index].Tag = m;
+            grid.Rows[index].Cells["licenseStatus"].Style.ForeColor = LicenseColor(m.LicenseStatus);
+        }
+
+        grid.ClearSelection();
+        var target = selectId is { } id
+            ? grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ((AdminMovieRow)r.Tag!).Id == id)
+            : selectFirst && grid.Rows.Count > 0 ? grid.Rows[0] : null;
+        if (target is not null)
+        {
+            grid.CurrentCell = target.Cells[0];
+            target.Selected = true;
+            await ShowSelectedAsync();
+        }
+    }
+
+    private async Task ShowSelectedAsync()
+    {
+        if (grid.SelectedRows.Count == 0 || grid.SelectedRows[0].Tag is not AdminMovieRow row)
+            return;
+        if (current?.Id == row.Id)
+            return;
+        int request = ++detailRequest;
+        AdminMovieDetail? movie = null;
+        if (!await RunAsync(async () => movie = await api.GetMovieAsync(row.Id, CancellationToken.None)) || movie is null)
+            return;
+        if (request == detailRequest)
+            Fill(movie);
+    }
+
+    private void Fill(AdminMovieDetail m)
+    {
+        current = m;
+        detailTitle.Text = "CHI TIẾT PHIM & CẤP PHÉP";
+        title.Text = m.Title;
+        genre.Text = m.Genre;
+        duration.Value = Math.Clamp(m.DurationMinutes, (int)duration.Minimum, (int)duration.Maximum);
+        ageRating.SelectedItem = m.AgeRating;
+        AdminUi.SetDate(releaseDate, m.ReleaseDate);
+        posterUrl.Text = m.PosterUrl ?? "";
+        trailerUrl.Text = m.TrailerUrl ?? "";
+        castText.Text = m.CastText ?? "";
+        synopsis.Text = m.Synopsis ?? "";
+
+        distributor.Text = m.DistributorName ?? "";
+        contractNumber.Text = m.ContractNumber ?? "";
+        AdminUi.SetDate(licenseStart, m.LicenseStart);
+        AdminUi.SetDate(licenseEnd, m.LicenseEnd);
+        licenseStatus.SelectedIndex = Math.Max(0, Array.FindIndex(LicenseStatuses, s => s.Code == m.LicenseStatus));
+        string approved = m.ApprovedBy is null ? "Chưa có người duyệt."
+            : $"Duyệt bởi {m.ApprovedBy}{(m.ApprovedAt is { } at ? " lúc " + AdminUi.LocalTime(at) : "")}.";
+        licenseInfo.Text = $"{approved}\nTrạng thái chiếu: {ReleaseLabel(m.ReleaseStatus)} · {m.UpcomingShowtimes} suất sắp chiếu / {m.Showtimes} suất.";
+        deleteMovie.Enabled = m.Showtimes == 0;
+        foreach (var control in licenseControls)
+            control.Visible = true;
+        saveInfo.Text = "LƯU THÔNG TIN PHIM (F2)";
+    }
+
+    private void StartCreate()
+    {
+        current = null;
+        detailRequest++;
+        grid.ClearSelection();
+        detailTitle.Text = "THÊM PHIM MỚI";
+        foreach (var box in new TextBox[] { title, genre, posterUrl, trailerUrl, castText, synopsis, contractNumber })
+            box.Clear();
+        duration.Value = 100;
+        ageRating.SelectedIndex = 0;
+        AdminUi.SetDate(releaseDate, null);
+        distributor.Text = "";
+        // Phim mới luôn ở trạng thái Chờ duyệt; cấp phép sau khi đã lưu phim.
+        foreach (var control in licenseControls)
+            control.Visible = false;
+        saveInfo.Text = "THÊM PHIM (F2)";
+        title.Focus();
+    }
+
+    private AdminMovieInput? ReadInfo()
+    {
+        if (string.IsNullOrWhiteSpace(title.Text) || string.IsNullOrWhiteSpace(genre.Text))
+        {
+            AdminUi.Info(FindForm(), "Cần nhập tên phim và thể loại.");
+            return null;
+        }
+        return new AdminMovieInput(title.Text.Trim(), genre.Text.Trim(), Blank(synopsis.Text), Blank(castText.Text),
+            (short)duration.Value, ageRating.Text, Blank(posterUrl.Text), Blank(trailerUrl.Text), AdminUi.DateValue(releaseDate));
+    }
+
+    private async Task SaveInfoAsync()
+    {
+        if (ReadInfo() is not { } input)
+            return;
+        AdminMovieDetail? saved = null;
+        var editing = current;
+        if (!await RunAsync(async () => saved = editing is null
+                ? await api.CreateMovieAsync(input, CancellationToken.None)
+                : await api.UpdateMovieAsync(editing.Id, input, CancellationToken.None)) || saved is null)
+            return;
+        AdminUi.Info(FindForm(), editing is null
+            ? $"Đã thêm phim \"{saved.Title}\" (Chờ duyệt). Hãy nhập thông tin bản quyền và cấp phép để Quản lý xếp suất."
+            : $"Đã lưu thông tin phim \"{saved.Title}\".");
+        Fill(saved);
+        await ReloadAsync(saved.Id);
+    }
+
+    private async Task SaveLicenseAsync()
+    {
+        if (current is not { } movie)
+            return;
+        string status = LicenseStatuses[Math.Max(0, licenseStatus.SelectedIndex)].Code;
+        if (status is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn && status != movie.LicenseStatus &&
+            !AdminUi.Confirm(FindForm(), $"Chuyển phim \"{movie.Title}\" sang {LicenseLabel(status)}? Quản lý sẽ không xếp được suất mới cho phim này."))
+            return;
+        var input = new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text),
+            AdminUi.DateValue(licenseStart), AdminUi.DateValue(licenseEnd), status);
+        AdminMovieDetail? saved = null;
+        if (!await RunAsync(async () => saved = await api.UpdateLicenseAsync(movie.Id, input, CancellationToken.None)) || saved is null)
+            return;
+        AdminUi.Info(FindForm(), $"Đã lưu cấp phép: {LicenseLabel(saved.LicenseStatus)}.");
+        Fill(saved);
+        await LoadDistributorsAsync();
+        await ReloadAsync(saved.Id);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (current is not { } movie)
+            return;
+        if (!AdminUi.Confirm(FindForm(), $"Xóa hẳn phim \"{movie.Title}\" khỏi danh mục? Thao tác không hoàn tác được."))
+            return;
+        if (!await RunAsync(() => api.DeleteMovieAsync(movie.Id, CancellationToken.None)))
+            return;
+        StartCreate();
+        await ReloadAsync();
+    }
+
+    internal static string LicenseLabel(string code) =>
+        LicenseStatuses.FirstOrDefault(s => s.Code == code).Label ?? code;
+
+    internal static System.Drawing.Color LicenseColor(string code) => code switch
+    {
+        AdminLicenseStatus.Approved => UiTheme.Success,
+        AdminLicenseStatus.Pending => UiTheme.Amber,
+        _ => UiTheme.Danger
+    };
+
+    internal static string ReleaseLabel(string code) => code switch
+    {
+        "ComingSoon" => "Sắp chiếu",
+        "NowShowing" => "Đang chiếu",
+        "Stopped" => "Ngừng chiếu",
+        _ => code
+    };
+
+    internal static string Period(DateOnly? from, DateOnly? to) =>
+        from is null && to is null ? "—" : $"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}";
+
+    private static string? Blank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
