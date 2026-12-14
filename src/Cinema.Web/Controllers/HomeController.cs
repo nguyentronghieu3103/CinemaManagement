@@ -11,6 +11,7 @@ namespace Cinema.Web.Controllers
         public IActionResult Support() => View();
         public IActionResult News() => View();
         public IActionResult Privacy() => View();
+        public IActionResult Terms() => View();
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()

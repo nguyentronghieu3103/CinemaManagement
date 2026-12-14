@@ -637,6 +637,9 @@ body {
 }
 
 .cinema-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
   background: linear-gradient(90deg, rgba(11, 6, 32, 0.96) 0%, rgba(22, 12, 56, 0.96) 52%, rgba(16, 8, 42, 0.96) 100%);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -644,6 +647,26 @@ body {
   padding: 12px 0;
   box-shadow: 0 10px 30px rgba(7, 4, 24, 0.32);
 }
+.cinema-navbar .dropdown-menu {
+  z-index: 1035;
+}
+.cinema-navbar .nav-link,
+.cinema-navbar .btn-brand {
+  white-space: nowrap;
+}
+.modal-content.surface-box {
+  background: var(--bg-surface) !important;
+  opacity: 1 !important;
+}
+.age-pill {
+  background: #6d28d9;
+  color: #ffffff !important;
+}
+.age-pill.age-p { background: #16a34a; color: #ffffff !important; }
+.age-pill.age-k { background: #0284c7; color: #ffffff !important; }
+.age-pill.age-c13, .age-pill.age-t13 { background: #d97706; color: #ffffff !important; }
+.age-pill.age-c16, .age-pill.age-t16 { background: #dc2626; color: #ffffff !important; }
+.age-pill.age-c18, .age-pill.age-t18 { background: #18181b; color: #ffffff !important; }
 .cinema-navbar .navbar-toggler { color: #ffffff !important; }
 .cinema-navbar .brand-name { color: #ffffff; }
 .cinema-navbar .brand-sub { color: #c084fc; -webkit-text-fill-color: #c084fc; background: none; }

@@ -114,12 +114,12 @@
             <div class="surface-box p-4 h-100">
                 <h5 class="fw-bold text-primary-theme mb-3">Hạng Hội Viên &amp; Chính Sách Hoàn Vé</h5>
                 <ul class="small text-secondary-theme d-flex flex-column gap-2 mb-3">
-                    <li><strong class="text-primary-theme">Silver (0 – 99 điểm):</strong> Tích lũy 5% giá trị đơn vé, nhận ngay 50 điểm khi đăng ký.</li>
-                    <li><strong class="text-primary-theme">Gold (100 – 299 điểm):</strong> Tích lũy 10% giá trị đơn vé, ưu tiên chọn ghế VIP.</li>
-                    <li><strong class="text-primary-theme">Diamond (300+ điểm):</strong> Tích lũy 12%, tặng 2 vé 2D miễn phí dịp sinh nhật.</li>
+                    <li><strong class="text-primary-theme">Silver (0 – 299 điểm):</strong> Tích lũy 5% giá trị đơn vé, nhận ngay 50 điểm khi đăng ký.</li>
+                    <li><strong class="text-primary-theme">Gold (300 – 499 điểm):</strong> Tích lũy 10% giá trị đơn vé, ưu tiên chọn ghế VIP.</li>
+                    <li><strong class="text-primary-theme">Diamond (500+ điểm):</strong> Tích lũy 12%, tặng 2 vé 2D miễn phí dịp sinh nhật.</li>
                     <li><strong class="text-primary-theme">Hoàn / Hủy vé:</strong> Hỗ trợ gửi yêu cầu hoàn vé trước giờ chiếu tối thiểu 60 phút (phí xử lý cố định 10.000đ/đơn).</li>
                 </ul>
-                <a href="/Account/Register" class="btn-brand py-2 px-4">Đăng Ký Hội Viên Miễn Phí</a>
+                <a href="/Account/Register" id="pricingMemberCta" class="btn-brand py-2 px-4 text-decoration-none">Đăng Ký Hội Viên Miễn Phí</a>
             </div>
         </div>
     </div>
@@ -129,6 +129,22 @@
 <script>
     document.addEventListener("DOMContentLoaded", async function () {
         const esc = window.StorylineValidator.escapeHtml;
+
+        function syncPricingMemberCta() {
+            const cta = document.getElementById("pricingMemberCta");
+            if (!cta) return;
+            const user = window.StorylineAuth.getUser();
+            if (user) {
+                cta.href = "/Account/Profile?tab=rewards";
+                cta.innerHTML = `<i class="bi bi-stars me-1"></i>Xem Thẻ Hội Viên &amp; Đổi Điểm (${user.points || 0} điểm)`;
+            } else {
+                cta.href = "/Account/Register";
+                cta.textContent = "Đăng Ký Hội Viên Miễn Phí";
+            }
+        }
+        syncPricingMemberCta();
+        window.addEventListener("storyline:auth-changed", syncPricingMemberCta);
+
         const grid = document.getElementById("pricingCombosGrid");
         if (!grid) return;
 
