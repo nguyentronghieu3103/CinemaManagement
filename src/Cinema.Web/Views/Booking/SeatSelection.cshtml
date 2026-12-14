@@ -1,18 +1,19 @@
 @{
     ViewData["Title"] = "Đặt Vé & Chọn Ghế";
-    var movieId = ViewBag.MovieId as string ?? "dm4";
+    var showtimeId = (int)(ViewBag.ShowtimeId ?? 0);
+    var movieId = ViewBag.MovieId as string ?? "1";
     var showtime = ViewBag.Showtime as string ?? "19:30";
     var room = ViewBag.Room as string ?? "Phòng 01";
-    var date = ViewBag.Date as string ?? "04/12";
+    var date = ViewBag.Date as string ?? "";
 }
 
-<div class="container-xl py-4">
+<div class="container-xl py-4 pb-5 mb-4">
     <!-- Stepper + Countdown -->
-    <div class="surface-box p-3 mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-        <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="surface-box p-3 mb-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2">
             <span class="step-chip active" id="st1" data-i18n="bk_step1">1. Chọn Ghế</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
-            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước (6 Combo)</span>
+            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
             <span class="step-chip" id="st3" data-i18n="bk_step3">3. Thanh Toán</span>
             <i class="bi bi-chevron-right small text-muted-theme"></i>
@@ -67,7 +68,7 @@
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-std" style="width:18px;height:18px;cursor:default;"></span><span id="legStd">Thường 85k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-vip" style="width:18px;height:18px;cursor:default;"></span><span id="legVip">VIP 105k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-pair" style="width:28px;height:18px;cursor:default;"></span><span id="legPair">Sweetbox 220k</span></span>
-                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1" id="legAccWrap"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-picked" style="width:18px;height:18px;cursor:default;"></span>Đang chọn</span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-held" style="width:18px;height:18px;cursor:default;"></span>Đang giữ</span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-taken" style="width:18px;height:18px;cursor:default;">×</span>Đã bán</span>
@@ -158,13 +159,8 @@
                     <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
                     <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
                     <div class="text-center p-3 bg-white rounded-3 mb-3">
-                        <svg width="140" height="140" viewBox="0 0 130 130">
-                            <rect width="130" height="130" fill="#fff"/>
-                            <rect x="8" y="8" width="34" height="34" fill="#14112e"/><rect x="14" y="14" width="22" height="22" fill="#fff"/><rect x="20" y="20" width="10" height="10" fill="#14112e"/>
-                            <rect x="88" y="8" width="34" height="34" fill="#14112e"/><rect x="94" y="14" width="22" height="22" fill="#fff"/><rect x="100" y="20" width="10" height="10" fill="#14112e"/>
-                            <rect x="8" y="88" width="34" height="34" fill="#14112e"/><rect x="14" y="94" width="22" height="22" fill="#fff"/><rect x="20" y="100" width="10" height="10" fill="#14112e"/>
-                            <rect x="54" y="54" width="22" height="22" fill="#7c3aed"/><rect x="88" y="88" width="34" height="34" fill="#14112e"/>
-                        </svg>
+                        <img id="doneQrImg" src="" alt="QR Check-in Vé Điện Tử" width="150" height="150" class="rounded-2" />
+                        <div class="small text-muted mt-1">Quét mã QR thật tại cổng soát vé POS</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <button type="button" class="btn-outline-theme flex-fill" onclick="downloadBookedTicketPng()">
@@ -185,7 +181,7 @@
                     <div>
                         <span class="badge bg-galaxy mb-1" id="sumAge">C13</span>
                         <div class="fw-bold text-primary-theme" id="sumTitle"></div>
-                        <div class="small text-secondary-theme">@room · @showtime (@date/2026)</div>
+                        <div class="small text-secondary-theme" id="sumMeta">@room · @showtime @(string.IsNullOrEmpty(date) ? "" : $"({date})")</div>
                     </div>
                 </div>
 
@@ -311,24 +307,31 @@
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 <script src="~/js/cinema-3d-hall.js" asp-append-version="true"></script>
 <script>
-    const bkMovie = window.StorylineData.getMovie("@movieId");
-    const bkDate = "@date/2026", bkTime = "@showtime", bkRoom = "@room";
-    const SOLD_SEATS = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
-    const HELD_SEATS = ["F09", "F10"];
-    const ACCESS_SEATS = ["A13", "A14"];
-    const FPV_ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const SHOWTIME_ID = @showtimeId;
+    let isRealBooking = SHOWTIME_ID > 0;
+    let bkMovie = window.StorylineData.getMovie("@movieId");
+    let bkDate = "@date", bkTime = "@showtime", bkRoom = "@room";
+    let SOLD_SEATS = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
+    let HELD_SEATS = ["F09", "F10"];
+    let ACCESS_SEATS = ["A13", "A14"];
+    let FPV_ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    let dbSeatsByCode = {};
+    let dbSeatRows = [];
+    let dbCombos = [];
+    let activeOrderId = null;
+    let selectedPayMethod = "VietQR";
 
     let curStep = 1;
     let pickedSeats = [];
     let activeSeat = null;
-    let holdSeconds = 300;
+    let holdSeconds = 600;
     let holdTimerId = null;
     let hall3d = null;
     let lightsHudTimer = null;
 
     const comboQty = {};
     window.StorylineData.combos.forEach(c => comboQty[c.id] = 0);
-    const newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
+    let newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
 
     const MINI_SCENES = {
         front:  { img: "/images/fpv/fpv-front.jpg",  screen: { left: 18.2, top: 17.5, width: 63.6, height: 60.5 } },
@@ -352,6 +355,7 @@
     }
 
     function seatPrice(code) {
+        if (isRealBooking && dbSeatsByCode[code]) return dbSeatsByCode[code].price;
         const p = getFormatTier();
         if (code.startsWith("H")) return p.pair;
         const c = parseInt(code.substring(1), 10);
@@ -359,6 +363,13 @@
     }
 
     function seatLabel(code) {
+        if (isRealBooking && dbSeatsByCode[code]) {
+            const s = dbSeatsByCode[code];
+            if (s.status === "Sold" || s.status === "Blocked") return `${code} · Đã bán / Không khả dụng`;
+            if (s.status === "Held") return `${code} · Đang được giữ`;
+            const typeText = s.seatType === "VIP" ? "Ghế VIP" : s.seatType === "Sweetbox" ? "Sweetbox Đôi" : "Ghế Thường";
+            return `${code} · ${typeText} (${bkMovie.format}) · ${s.price.toLocaleString("vi-VN")}đ`;
+        }
         const p = getFormatTier();
         if (SOLD_SEATS.includes(code)) return `${code} · Đã bán`;
         if (HELD_SEATS.includes(code)) return `${code} · Đang được giữ`;
@@ -437,6 +448,36 @@
             seatGridBound = true;
         }
         g.innerHTML = "";
+        if (isRealBooking && dbSeatRows.length) {
+            dbSeatRows.forEach(rowGroup => {
+                const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+                const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = rowGroup.label;
+                rowEl.appendChild(lbl);
+                const mid = Math.floor(rowGroup.seats.length / 2);
+                rowGroup.seats.forEach((s, idx) => {
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", s.code);
+                    if (s.status === "Sold" || s.status === "Blocked") {
+                        b.className = "seat-btn seat-taken"; b.innerText = "×";
+                    } else if (s.status === "Held") {
+                        b.className = "seat-btn seat-held"; b.innerText = "•";
+                    } else {
+                        const baseCls = s.seatType === "Sweetbox" ? "seat-btn seat-pair"
+                            : s.seatType === "VIP" ? "seat-btn seat-vip" : "seat-btn seat-std";
+                        b.className = baseCls + (pickedSeats.includes(s.code) ? " seat-picked" : "");
+                        b.innerText = s.code;
+                    }
+                    b.title = seatLabel(s.code);
+                    rowEl.appendChild(b);
+                    if (idx === mid - 1 && rowGroup.seats.length >= 6) {
+                        const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp);
+                    }
+                });
+                g.appendChild(rowEl);
+            });
+            return;
+        }
         FPV_ROWS.forEach(r => {
             const rowEl = document.createElement("div"); rowEl.className = "seat-row";
             const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = r;
@@ -746,37 +787,48 @@
     }
 
     /* ==================== COMBOS, TOTALS & STEPPER ==================== */
+    function getActiveCombos() {
+        return (isRealBooking && dbCombos.length) ? dbCombos : window.StorylineData.combos;
+    }
+
     function renderCombos() {
-        document.getElementById("combosGrid").innerHTML = window.StorylineData.combos.map(c => `
+        const esc = window.StorylineValidator.escapeHtml;
+        const list = getActiveCombos();
+        document.getElementById("combosGrid").innerHTML = list.map(c => {
+            const key = String(c.productId ?? c.id);
+            const qty = comboQty[key] || 0;
+            return `
             <div class="col-md-4 col-sm-6">
                 <div class="combo-photo-card">
-                    <img src="${c.img}" alt="${c.name}" class="combo-photo-img" loading="lazy" />
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="combo-photo-img" loading="lazy" />
                     <div class="p-3 d-flex flex-column flex-grow-1">
                         <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
-                            <span class="fw-bold text-primary-theme small">${c.name}</span>
-                            ${c.badge ? `<span class="badge bg-galaxy" style="font-size: 0.62rem;">${c.badge}</span>` : ''}
+                            <span class="fw-bold text-primary-theme small">${esc(c.name)}</span>
+                            ${c.badge ? `<span class="badge bg-galaxy" style="font-size: 0.62rem;">${esc(c.badge)}</span>` : ''}
                         </div>
-                        <div class="small text-secondary-theme mb-2" style="font-size: 0.76rem;">${c.desc}</div>
+                        <div class="small text-secondary-theme mb-2" style="font-size: 0.76rem;">${esc(c.desc)}</div>
                         <div class="fw-bold text-brand tabular-nums mb-3">${c.price.toLocaleString("vi-VN")}đ</div>
                         <div class="d-flex align-items-center gap-2 mt-auto">
-                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${c.id}', -1)">−</button>
-                            <span class="fw-bold px-2 tabular-nums" id="qty_${c.id}">0</span>
-                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${c.id}', 1)">+</button>
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${key}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums" id="qty_${key}">${qty}</span>
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${key}', 1)">+</button>
                         </div>
                     </div>
                 </div>
-            </div>
-        `).join("");
+            </div>`;
+        }).join("");
     }
 
     function adjCombo(id, d) {
-        const next = Math.max(0, Math.min(10, (comboQty[id] || 0) + d));
-        if (d > 0 && (comboQty[id] || 0) >= 10) {
+        const key = String(id);
+        const next = Math.max(0, Math.min(10, (comboQty[key] || 0) + d));
+        if (d > 0 && (comboQty[key] || 0) >= 10) {
             window.StorylineToast.show("Mỗi loại combo chỉ chọn tối đa 10 phần/đơn.", "info");
             return;
         }
-        comboQty[id] = next;
-        document.getElementById(`qty_${id}`).innerText = comboQty[id];
+        comboQty[key] = next;
+        const el = document.getElementById(`qty_${key}`);
+        if (el) el.innerText = comboQty[key];
         recalcTotals();
     }
 
@@ -790,6 +842,7 @@
     function setPayMethod(name, btn) {
         document.querySelectorAll("#payMethodGroup .filter-pill").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
+        selectedPayMethod = name.toUpperCase().includes("VNPAY") ? "VNPAY" : "VietQR";
         document.getElementById("qrMethodTitle").innerText = "QUÉT MÃ " + name.toUpperCase();
     }
 
@@ -813,7 +866,7 @@
 
     function recalcTotals() {
         let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
-        let cb = 0; window.StorylineData.combos.forEach(c => cb += (comboQty[c.id] || 0) * c.price);
+        let cb = 0; getActiveCombos().forEach(c => cb += (comboQty[String(c.productId ?? c.id)] || 0) * c.price);
         const vDisc = appliedVoucher ? appliedVoucher.discount : 0;
         const disc = document.getElementById("chkPoints")?.checked ? 40000 : 0;
         const fin = Math.max(0, t + cb - vDisc - disc);
@@ -834,9 +887,19 @@
 
     let isSubmittingOrder = false;
 
+    async function releaseActiveHoldIfAny() {
+        if (!isRealBooking || !activeOrderId) return;
+        const oid = activeOrderId;
+        activeOrderId = null;
+        try { await fetch(`/api/customer/booking/release/${oid}`, { method: "POST" }); } catch {}
+    }
+
     function goStep(s) {
         // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
         if (curStep === 4 && s < 4) return;
+        if (curStep > 1 && s === 1 && isRealBooking && activeOrderId) {
+            releaseActiveHoldIfAny().then(() => loadRealBookingInit(true));
+        }
         curStep = s;
         for (let i = 1; i <= 4; i++) {
             document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
@@ -886,8 +949,53 @@
         return null;
     }
 
-    // Smart Auto-Pick Best Contiguous Seats (prioritizes VIP center rows F, E, G -> D, C -> B, A)
+    // Smart Auto-Pick Best Contiguous Seats (works dynamically on BOTH real SQL Server rooms and demo rooms)
     function autoPickBestSeats(count) {
+        if (isRealBooking && dbSeatRows.length) {
+            // Prioritize VIP rows first, then Standard rows (skip Sweetbox for single-seat clusters)
+            const candidateRows = [...dbSeatRows]
+                .filter(rg => rg.seats.some(s => s.seatType !== "Sweetbox"))
+                .sort((a, b) => {
+                    const aVip = a.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    const bVip = b.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    return aVip - bVip || b.label.localeCompare(a.label);
+                });
+
+            let bestBlock = null;
+            let bestScore = Infinity;
+            candidateRows.forEach((rg, rIdx) => {
+                const seats = rg.seats;
+                const mid = Math.floor(seats.length / 2);
+                const segments = seats.length >= 6 ? [seats.slice(0, mid), seats.slice(mid)] : [seats];
+                const rowCenterCol = (seats.length + 1) / 2;
+                for (const seg of segments) {
+                    for (let i = 0; i <= seg.length - count; i++) {
+                        const slice = seg.slice(i, i + count);
+                        if (slice.some(s => s.status !== "Available" || s.seatType === "Sweetbox")) continue;
+                        const leftGap = i;
+                        const rightGap = seg.length - (i + count);
+                        if (leftGap === 1 || rightGap === 1) continue;
+                        const avgCol = slice.reduce((acc, s) => acc + (s.column || 0), 0) / slice.length;
+                        const score = rIdx * 10 + Math.abs(avgCol - rowCenterCol);
+                        if (score < bestScore) {
+                            bestScore = score;
+                            bestBlock = slice.map(s => s.code);
+                        }
+                    }
+                }
+            });
+
+            if (!bestBlock) {
+                window.StorylineToast.show(`Không tìm thấy cụm ${count} ghế liền kề trống trong phòng này.`, "error");
+                return;
+            }
+            pickedSeats = [...bestBlock];
+            activeSeat = bestBlock[Math.floor(bestBlock.length / 2)];
+            syncAllUI();
+            window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
+            return;
+        }
+
         const blocked = new Set([...SOLD_SEATS, ...HELD_SEATS]);
         const priorityRows = ["F", "E", "G", "D", "C", "B", "A"];
         let bestBlock = null;
@@ -935,18 +1043,59 @@
         window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
     }
 
-    function nextStep() {
+    async function nextStep() {
+        const btnNext = document.getElementById("btnNext");
+
         if (curStep === 1) {
             if (!pickedSeats.length) {
                 window.StorylineToast.show("Vui lòng chọn ít nhất 1 ghế trước khi tiếp tục.", "error");
                 return;
             }
-            const orphan = findOrphanSeat();
-            if (orphan) {
-                window.StorylineToast.show(`Quy định rạp: Không để trống 1 ghế lẻ (${orphan}). Vui lòng chọn liền kề!`, "error");
-                return;
+            if (!isRealBooking) {
+                const orphan = findOrphanSeat();
+                if (orphan) {
+                    window.StorylineToast.show(`Quy định rạp: Không để trống 1 ghế lẻ (${orphan}). Vui lòng chọn liền kề!`, "error");
+                    return;
+                }
+            } else {
+                const seatIds = pickedSeats.map(code => dbSeatsByCode[code]?.seatId).filter(Boolean);
+                if (!seatIds.length) {
+                    window.StorylineToast.show("Vui lòng chọn lại ghế hợp lệ.", "error");
+                    return;
+                }
+                btnNext.disabled = true;
+                btnNext.innerText = "Đang giữ ghế...";
+                try {
+                    const res = await fetch("/api/customer/booking/hold", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ showtimeId: SHOWTIME_ID, seatIds, previousOrderId: activeOrderId })
+                    });
+                    if (res.status === 401) {
+                        window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để giữ ghế & đặt vé!", "info");
+                        setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                        return;
+                    }
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        window.StorylineToast.show(data.message || "Không thể giữ ghế.", "error");
+                        await loadRealBookingInit(true);
+                        return;
+                    }
+                    activeOrderId = data.orderId;
+                    newCode = data.orderCode;
+                    holdSeconds = data.holdSeconds || 600;
+                    document.getElementById("qrRef").innerText = data.orderCode;
+                    window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong 10 phút!`, "success");
+                } catch {
+                    window.StorylineToast.show("Lỗi kết nối máy chủ khi giữ ghế.", "error");
+                    return;
+                } finally {
+                    btnNext.disabled = false;
+                }
             }
         }
+
         if (curStep === 3) {
             if (isSubmittingOrder) return;
             const phoneInput = document.getElementById("guestPhone");
@@ -957,37 +1106,171 @@
                 return;
             }
             isSubmittingOrder = true;
-            const btnNext = document.getElementById("btnNext");
             btnNext.disabled = true;
+            btnNext.innerText = "Đang xuất vé...";
 
-            const total = recalcTotals();
-            // Update member points realistically (deduct 40 if used + award 10% loyalty points)
-            const u = window.StorylineAuth.getUser();
-            if (u) {
-                const usedPts = document.getElementById("chkPoints")?.checked ? 40 : 0;
-                const earnedPts = Math.max(5, Math.round(total / 10000));
-                window.StorylineAuth.updateUserProfile({ points: Math.max(0, (u.points || 0) - usedPts + earnedPts) });
+            if (isRealBooking) {
+                try {
+                    const combosPayload = dbCombos
+                        .map(c => ({ productId: c.productId, quantity: comboQty[String(c.productId)] || 0 }))
+                        .filter(x => x.quantity > 0);
+                    const res = await fetch("/api/customer/booking/confirm", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            orderId: activeOrderId,
+                            paymentMethod: selectedPayMethod,
+                            usePoints: !!document.getElementById("chkPoints")?.checked,
+                            combos: combosPayload,
+                            voucherCode: appliedVoucher ? appliedVoucher.code : null
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        isSubmittingOrder = false;
+                        btnNext.disabled = false;
+                        btnNext.innerText = "Xác Nhận Thanh Toán";
+                        window.StorylineToast.show(data.message || "Thanh toán thất bại.", "error");
+                        return;
+                    }
+                    lastBookedTicket = {
+                        code: data.primaryTicketCode,
+                        orderCode: data.orderCode,
+                        movie: data.movie,
+                        room: data.room,
+                        format: data.format,
+                        date: data.date,
+                        time: data.time,
+                        seats: data.seats,
+                        combos: data.combos,
+                        total: data.total,
+                        age: bkMovie.age,
+                        status: data.status,
+                        phone: phone
+                    };
+                    document.getElementById("doneCode").innerText = data.primaryTicketCode;
+                    document.getElementById("doneMovie").innerText = data.movie;
+                    document.getElementById("doneInfo").innerText = `${data.room} · ${data.time} (${data.date}) · Ghế: ${data.seats.join(", ")}`;
+                    document.getElementById("doneQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(data.tickets?.[0]?.qrToken || data.primaryTicketCode)}`;
+                    document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${encodeURIComponent(data.primaryTicketCode)}`;
+                    window.StorylineToast.show(`Đặt vé thành công! Mã vé ${data.primaryTicketCode} (+${data.earnedPoints} điểm)`, "success");
+                    // Refresh navbar points from SQL Server
+                    fetch("/api/customer/auth/me").then(r => r.ok ? r.json() : null).then(me => {
+                        if (me?.authenticated && me.user) window.StorylineAuth.login(me.user);
+                    }).catch(() => {});
+                } catch {
+                    isSubmittingOrder = false;
+                    btnNext.disabled = false;
+                    btnNext.innerText = "Xác Nhận Thanh Toán";
+                    window.StorylineToast.show("Lỗi kết nối máy chủ khi xác nhận đặt vé.", "error");
+                    return;
+                }
+            } else {
+                const total = recalcTotals();
+                const u = window.StorylineAuth.getUser();
+                if (u) {
+                    const usedPts = document.getElementById("chkPoints")?.checked ? 40 : 0;
+                    const earnedPts = Math.max(5, Math.round(total / 10000));
+                    window.StorylineAuth.updateUserProfile({ points: Math.max(0, (u.points || 0) - usedPts + earnedPts) });
+                }
+                const selectedCombos = window.StorylineData.combos
+                    .filter(c => (comboQty[c.id] || 0) > 0)
+                    .map(c => ({ name: c.name, qty: comboQty[c.id] }));
+
+                lastBookedTicket = {
+                    code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
+                    date: bkDate, time: bkTime, seats: [...pickedSeats], combos: selectedCombos,
+                    total: total, age: bkMovie.age, status: "Chưa soát vé", phone: phone
+                };
+                window.StorylineAuth.addTicket(lastBookedTicket);
+                document.getElementById("doneCode").innerText = newCode;
+                document.getElementById("doneMovie").innerText = bkMovie.title;
+                document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
+                document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
+                window.StorylineToast.show(`Đặt vé thành công! Mã vé ${newCode}`, "success");
             }
-            const selectedCombos = window.StorylineData.combos
-                .filter(c => (comboQty[c.id] || 0) > 0)
-                .map(c => ({ name: c.name, qty: comboQty[c.id] }));
-
-            lastBookedTicket = {
-                code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
-                date: bkDate, time: bkTime, seats: [...pickedSeats], combos: selectedCombos,
-                total: total, age: bkMovie.age, status: "Chưa soát vé", phone: phone
-            };
-            window.StorylineAuth.addTicket(lastBookedTicket);
-            document.getElementById("doneCode").innerText = newCode;
-            document.getElementById("doneMovie").innerText = bkMovie.title;
-            document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
-            document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
-            window.StorylineToast.show(`Đặt vé thành công! Mã vé ${newCode}`, "success");
         }
         if (curStep < 4) goStep(curStep + 1);
     }
 
-    document.addEventListener("DOMContentLoaded", function () {
+    async function loadRealBookingInit(keepSelection) {
+        if (!isRealBooking) return;
+        try {
+            const res = await fetch(`/api/customer/booking/showtimes/${SHOWTIME_ID}`);
+            if (!res.ok) {
+                isRealBooking = false;
+                window.StorylineToast.show("Suất chiếu không khả dụng — chuyển sang chế độ xem thử.", "info");
+                return;
+            }
+            const data = await res.json();
+            bkMovie = {
+                ...bkMovie,
+                id: String(data.movieId),
+                title: data.movieTitle,
+                poster: data.moviePoster,
+                backdrop: data.moviePoster,
+                age: data.movieAge,
+                format: data.format,
+                duration: data.movieDuration
+            };
+            bkRoom = data.room;
+            bkTime = data.time;
+            bkDate = data.dateDisplay;
+
+            dbSeatsByCode = {};
+            const rowMap = new Map();
+            const sold = [], held = [];
+            (data.seats || []).forEach(s => {
+                dbSeatsByCode[s.code] = s;
+                if (s.status === "Sold" || s.status === "Blocked") sold.push(s.code);
+                else if (s.status === "Held") held.push(s.code);
+                const rowLbl = s.code.replace(/\d+$/, "") || String.fromCharCode(64 + s.row);
+                if (!rowMap.has(rowLbl)) rowMap.set(rowLbl, []);
+                rowMap.get(rowLbl).push(s);
+            });
+            SOLD_SEATS = sold;
+            HELD_SEATS = held;
+            ACCESS_SEATS = [];
+            dbSeatRows = Array.from(rowMap.entries()).map(([label, seats]) => ({ label, seats }));
+            FPV_ROWS = dbSeatRows.map(r => r.label);
+
+            if (!keepSelection) {
+                pickedSeats = [];
+                activeSeat = null;
+            } else {
+                pickedSeats = pickedSeats.filter(c => !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
+                activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
+            }
+
+            dbCombos = (data.combos || []).map(c => ({
+                ...c,
+                id: String(c.productId),
+                badge: c.category === "Combo" ? "Best Seller" : ""
+            }));
+            dbCombos.forEach(c => { if (comboQty[String(c.productId)] === undefined) comboQty[String(c.productId)] = 0; });
+
+            document.getElementById("sumPoster").src = bkMovie.poster;
+            document.getElementById("sumAge").innerText = bkMovie.age;
+            document.getElementById("sumTitle").innerText = bkMovie.title;
+            const sumMetaEl = document.getElementById("sumMeta");
+            if (sumMetaEl) sumMetaEl.innerText = `${bkRoom} · ${bkTime} (${bkDate})`;
+            const accWrap = document.getElementById("legAccWrap");
+            if (accWrap) accWrap.classList.add("d-none");
+            const stdP = data.seats.find(s => s.seatType === "Standard")?.price;
+            const vipP = data.seats.find(s => s.seatType === "VIP")?.price;
+            const pairP = data.seats.find(s => s.seatType === "Sweetbox")?.price;
+            if (stdP) document.getElementById("legStd").innerText = `Thường ${Math.round(stdP / 1000)}k`;
+            if (vipP) document.getElementById("legVip").innerText = `VIP ${Math.round(vipP / 1000)}k`;
+            if (pairP) document.getElementById("legPair").innerText = `Sweetbox ${Math.round(pairP / 1000)}k`;
+
+            renderCombos();
+            syncAllUI();
+        } catch {
+            isRealBooking = false;
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", async function () {
         document.getElementById("sumPoster").src = bkMovie.poster;
         document.getElementById("sumAge").innerText = bkMovie.age;
         document.getElementById("sumTitle").innerText = bkMovie.title;
@@ -997,7 +1280,6 @@
             document.getElementById("ageAlertCode").innerText = bkMovie.age;
         }
 
-        // Launch 3D 360° fly-in sequence whenever the modal opens!
         const modalEl = document.getElementById("hall3dModal");
         if (modalEl) {
             modalEl.addEventListener("shown.bs.modal", function () {
@@ -1005,7 +1287,6 @@
                 if (!hall3d) return;
                 hall3d.resize();
                 hall3d.syncPickedSeats(pickedSeats, activeSeat);
-                // Reset to bright overview first, then smoothly fly from outside -> right into the selected seat!
                 hall3d.flyToOverview();
                 setTimeout(() => {
                     if (activeSeat && hall3d) {
@@ -1021,8 +1302,16 @@
         document.getElementById("legPair").innerText = `Sweetbox ${p.pair / 1000}k`;
         document.getElementById("legAcc").innerText = `Xe lăn ${p.std / 1000}k`;
 
-        // Sync member points checkbox with actual logged-in user state
-        const memberUser = window.StorylineAuth.getUser();
+        // Sync member points checkbox from server session
+        let memberUser = window.StorylineAuth.getUser();
+        try {
+            const meRes = await fetch("/api/customer/auth/me");
+            if (meRes.ok) {
+                const me = await meRes.json();
+                memberUser = me.authenticated ? me.user : null;
+            }
+        } catch {}
+
         const chkPts = document.getElementById("chkPoints");
         const lblPts = document.getElementById("lblMemberPoints");
         if (!memberUser) {
@@ -1031,13 +1320,18 @@
         } else if ((memberUser.points || 0) < 40) {
             chkPts.disabled = true;
             lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 40 điểm để đổi).`;
+            if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         } else {
             lblPts.innerText = `Dùng 40 điểm hội viên giảm ngay 40.000đ (đang có ${memberUser.points} điểm)`;
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         }
 
-        renderCombos();
-        syncAllUI();
+        if (isRealBooking) {
+            await loadRealBookingInit(false);
+        } else {
+            renderCombos();
+            syncAllUI();
+        }
     });
 </script>
 }

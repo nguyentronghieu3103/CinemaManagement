@@ -96,12 +96,26 @@ namespace Cinema.WinForms.Forms
 
             try
             {
-                var (user, error) = await authApi.LoginAsync(
+                var (user, mustChangePassword, error) = await authApi.LoginWithStatusAsync(
                     new InternalLoginRequest(username, password), cancellation.Token);
                 if (IsDisposed || !Visible)
                     return;
 
                 txtPassword.Clear();
+                if (user is not null && mustChangePassword)
+                {
+                    var next = Microsoft.VisualBasic.Interaction.InputBox(
+                        "Đặt mật khẩu mới (ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số).", "Đổi mật khẩu bắt buộc");
+                    if (string.IsNullOrWhiteSpace(next))
+                    {
+                        lblError.Text = "Bạn cần đổi mật khẩu để tiếp tục.";
+                        return;
+                    }
+                    var changed = await authApi.ChangePasswordAsync(password, next, cancellation.Token);
+                    lblError.Text = changed == System.Net.HttpStatusCode.NoContent
+                        ? "Đổi mật khẩu thành công. Hãy đăng nhập lại." : "Không thể đổi mật khẩu. Kiểm tra chính sách mật khẩu mới.";
+                    return;
+                }
                 if (user?.RoleCode is not ("Employee" or "Manager" or "Admin"))
                 {
                     lblError.Text = error ?? "Máy chủ trả về tài khoản không hợp lệ.";

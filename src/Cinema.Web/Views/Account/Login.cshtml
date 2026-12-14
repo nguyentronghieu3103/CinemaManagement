@@ -26,40 +26,19 @@
             <h2 class="fw-extrabold text-primary-theme h4 mb-1" data-i18n="login_title">Đăng Nhập</h2>
             <p class="small text-secondary-theme mb-4" data-i18n="login_sub">Dành cho khách hàng &amp; hội viên Storyline Cinema</p>
 
-            <div class="nav-tabs-clean w-100 mb-4">
-                <button type="button" class="tab-clean-btn active" id="tabPassBtn" onclick="switchLoginMode('pass')" style="font-size: 0.9rem;">Mật khẩu</button>
-                <button type="button" class="tab-clean-btn" id="tabOtpBtn" onclick="switchLoginMode('otp')" style="font-size: 0.9rem;">OTP qua SĐT</button>
-            </div>
-
             <form onsubmit="handleLoginSubmit(event)" novalidate>
-                <div id="loginPassFields">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginIdentity">Số điện thoại hoặc Email</label>
-                        <input type="text" id="loginIdentity" class="form-control form-control-theme" value="0912345678" required />
-                    </div>
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between mb-1">
-                            <label class="form-label small fw-semibold text-secondary-theme mb-0" for="loginPassword">Mật khẩu</label>
-                            <a href="javascript:void(0)" class="small text-brand fw-semibold text-decoration-none" onclick="showAuthMsg('Vui lòng dùng tab OTP hoặc gọi 1900 8888 để cấp lại mật khẩu.', false)">Quên mật khẩu?</a>
-                        </div>
-                        <div class="input-group">
-                            <input type="password" id="loginPassword" class="form-control form-control-theme border-end-0" value="Password123" required />
-                            <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('loginPassword', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
-                        </div>
-                    </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary-theme" for="loginIdentity">Số điện thoại hoặc Email</label>
+                    <input type="text" id="loginIdentity" class="form-control form-control-theme" placeholder="0912345678 hoặc email@domain.com" required />
                 </div>
-
-                <div id="loginOtpFields" class="d-none">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpPhone">Số điện thoại</label>
-                        <div class="input-group">
-                            <input type="tel" id="loginOtpPhone" class="form-control form-control-theme" value="0912345678" />
-                            <button type="button" class="btn btn-outline-theme" onclick="showAuthMsg('Mã OTP mẫu đã gửi: 123456', false)">Gửi OTP</button>
-                        </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <label class="form-label small fw-semibold text-secondary-theme mb-0" for="loginPassword">Mật khẩu</label>
+                        <a href="javascript:void(0)" class="small text-brand fw-semibold text-decoration-none" onclick="openForgotModal()">Quên mật khẩu?</a>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary-theme" for="loginOtpCode">Mã OTP (6 số)</label>
-                        <input type="text" id="loginOtpCode" class="form-control form-control-theme tabular-nums" placeholder="123456" maxlength="6" />
+                    <div class="input-group">
+                        <input type="password" id="loginPassword" class="form-control form-control-theme border-end-0" placeholder="Nhập mật khẩu" required />
+                        <button type="button" class="btn form-control-theme border-start-0" onclick="togglePass('loginPassword', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
                     </div>
                 </div>
 
@@ -75,24 +54,18 @@
 
             <div class="auth-divider">hoặc tiếp tục với</div>
 
-            <div class="d-grid gap-2 mb-3">
-                <button type="button" class="social-btn" onclick="socialLogin('Google')">
-                    <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/></svg>
-                    <span>Tiếp tục với Google</span>
-                </button>
-                <div class="row g-2">
-                    <div class="col-6">
-                        <button type="button" class="social-btn" onclick="socialLogin('Facebook')">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                            <span>Facebook</span>
-                        </button>
-                    </div>
-                    <div class="col-6">
-                        <button type="button" class="social-btn" onclick="socialLogin('Apple')">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/></svg>
-                            <span>Apple</span>
-                        </button>
-                    </div>
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <a href="/auth/external/google" class="social-btn text-decoration-none">
+                        <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/></svg>
+                        <span>Google</span>
+                    </a>
+                </div>
+                <div class="col-6">
+                    <a href="/auth/external/facebook" class="social-btn text-decoration-none">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                        <span>Facebook</span>
+                    </a>
                 </div>
             </div>
 
@@ -104,16 +77,54 @@
     </div>
 </section>
 
+<!-- MODAL QUÊN MẬT KHẨU (XÁC THỰC OTP EMAIL) -->
+<div class="modal fade" id="forgotPassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content surface-box border-0">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>Khôi Phục Mật Khẩu</h5>
+                    <div class="small text-secondary-theme">Xác thực mã OTP 6 số gửi qua Email đã đăng ký</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form onsubmit="handleForgotResetSubmit(event)" novalidate>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="fpEmail">Email tài khoản</label>
+                        <div class="input-group">
+                            <input type="email" id="fpEmail" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                            <button type="button" class="btn btn-outline-theme" id="btnSendFpOtp" onclick="sendForgotOtp()">Gửi OTP</button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="fpOtp">Mã OTP (6 chữ số)</label>
+                        <input type="text" id="fpOtp" class="form-control form-control-theme tabular-nums" placeholder="Nhập 6 số OTP" maxlength="6" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="fpNewPass">Mật khẩu mới</label>
+                            <input type="password" id="fpNewPass" class="form-control form-control-theme" placeholder="≥ 6 ký tự" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="fpConfirmPass">Nhập lại mật khẩu</label>
+                            <input type="password" id="fpConfirmPass" class="form-control form-control-theme" placeholder="Xác nhận" required />
+                        </div>
+                    </div>
+                    <div id="fpFeedback" class="small fw-semibold mb-3 d-none"></div>
+                    <button type="submit" class="btn-brand w-100 py-2" id="btnConfirmFpReset">Đặt Lại Mật Khẩu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
-    let loginMode = "pass";
-    function switchLoginMode(m) {
-        loginMode = m;
-        document.getElementById("tabPassBtn").classList.toggle("active", m === "pass");
-        document.getElementById("tabOtpBtn").classList.toggle("active", m === "otp");
-        document.getElementById("loginPassFields").classList.toggle("d-none", m !== "pass");
-        document.getElementById("loginOtpFields").classList.toggle("d-none", m !== "otp");
-    }
+    let loginSubmitting = false;
+    let fpCountdown = 0;
+    let fpTimer = null;
+
     function togglePass(id, btn) {
         const el = document.getElementById(id);
         const isP = el.type === "password";
@@ -126,30 +137,152 @@
         b.className = `small mb-3 fw-semibold ${err ? 'text-danger' : 'text-success'}`;
         b.innerText = msg;
     }
-    function socialLogin(provider) {
-        window.StorylineToast.show(`Đang đăng nhập bằng ${provider}...`, "success");
-        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@@" + provider.toLowerCase() + ".com" });
-        setTimeout(() => { window.location.href = "/Account/Profile"; }, 550);
+    function showFpMsg(msg, err) {
+        const b = document.getElementById("fpFeedback");
+        b.classList.remove("d-none");
+        b.className = `small mb-3 fw-semibold ${err ? 'text-danger' : 'text-success'}`;
+        b.innerText = msg;
     }
-    function handleLoginSubmit(e) {
-        e.preventDefault();
+    function openForgotModal() {
+        const idVal = document.getElementById("loginIdentity").value.trim();
+        if (idVal.includes("@@")) document.getElementById("fpEmail").value = idVal;
+        document.getElementById("fpFeedback").classList.add("d-none");
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("forgotPassModal")).show();
+    }
+    async function sendForgotOtp() {
         const V = window.StorylineValidator;
-        if (loginMode === "pass") {
-            const id = document.getElementById("loginIdentity").value.trim();
-            const pw = document.getElementById("loginPassword").value;
-            if (!V.isValidPhone(id) && !V.isValidEmail(id)) {
-                showAuthMsg("Tài khoản phải là Số điện thoại Việt Nam (10 số) hoặc Email hợp lệ.", true);
+        const email = document.getElementById("fpEmail").value.trim();
+        if (!V.isValidEmail(email)) { showFpMsg("Vui lòng nhập đúng địa chỉ email đã đăng ký.", true); return; }
+        const btn = document.getElementById("btnSendFpOtp");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/customer/auth/forgot-password/send-otp", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showFpMsg(data.message || "Không thể gửi mã OTP.", true);
+                btn.disabled = false;
                 return;
             }
-            if (pw.length < 6) { showAuthMsg("Mật khẩu tối thiểu 6 ký tự.", true); return; }
-        } else {
-            const otpPhone = V.cleanPhone(document.getElementById("loginOtpPhone").value);
-            const otp = document.getElementById("loginOtpCode").value.trim();
-            if (!V.isValidPhone(otpPhone)) { showAuthMsg("Số điện thoại nhận OTP không hợp lệ (10 số, đầu 03/05/07/08/09).", true); return; }
-            if (!V.isValidOtp(otp)) { showAuthMsg("Mã OTP phải gồm đúng 6 chữ số (VD: 123456).", true); return; }
+            showFpMsg(data.message || "Mã OTP đã được gửi tới email của bạn.", false);
+            fpCountdown = 60;
+            btn.innerText = `${fpCountdown}s`;
+            clearInterval(fpTimer);
+            fpTimer = setInterval(() => {
+                fpCountdown--;
+                if (fpCountdown <= 0) {
+                    clearInterval(fpTimer);
+                    btn.disabled = false;
+                    btn.innerText = "Gửi lại OTP";
+                } else {
+                    btn.innerText = `${fpCountdown}s`;
+                }
+            }, 1000);
+        } catch {
+            showFpMsg("Lỗi kết nối máy chủ.", true);
+            btn.disabled = false;
         }
-        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@@gmail.com" });
-        window.location.href = "/Account/Profile";
+    }
+    async function handleForgotResetSubmit(e) {
+        e.preventDefault();
+        const V = window.StorylineValidator;
+        const email = document.getElementById("fpEmail").value.trim();
+        const otpCode = document.getElementById("fpOtp").value.trim();
+        const newPassword = document.getElementById("fpNewPass").value;
+        const cf = document.getElementById("fpConfirmPass").value;
+
+        if (!V.isValidEmail(email)) { showFpMsg("Địa chỉ email không hợp lệ.", true); return; }
+        if (!V.isValidOtp(otpCode)) { showFpMsg("Mã OTP phải gồm đúng 6 chữ số.", true); return; }
+        if (newPassword.length < 6) { showFpMsg("Mật khẩu mới tối thiểu 6 ký tự.", true); return; }
+        if (newPassword !== cf) { showFpMsg("Mật khẩu nhập lại không khớp.", true); return; }
+
+        const btn = document.getElementById("btnConfirmFpReset");
+        btn.disabled = true;
+        btn.innerText = "Đang cập nhật...";
+        try {
+            const res = await fetch("/api/customer/auth/forgot-password/reset", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otpCode, newPassword })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showFpMsg(data.message || "Không thể đặt lại mật khẩu.", true);
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("forgotPassModal")).hide();
+            document.getElementById("loginIdentity").value = email;
+            document.getElementById("loginPassword").value = "";
+            showAuthMsg(data.message || "Đặt lại mật khẩu thành công! Mời bạn đăng nhập.", false);
+            window.StorylineToast.show("Đặt lại mật khẩu thành công!", "success");
+        } catch {
+            showFpMsg("Lỗi kết nối máy chủ.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Đặt Lại Mật Khẩu";
+        }
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+        const params = new URLSearchParams(window.location.search);
+        const err = params.get("oauthError");
+        if (!err) return;
+        const cb = params.get("cb") || "";
+        const customMsg = params.get("msg");
+        const messages = {
+            google_unconfigured: `Chưa cấu hình Google OAuth. Callback URL: ${cb}`,
+            facebook_unconfigured: `Chưa cấu hình Facebook OAuth. Callback URL: ${cb}`,
+            google_cancelled: "Bạn đã hủy đăng nhập Google.",
+            facebook_cancelled: "Bạn đã hủy đăng nhập Facebook.",
+            invalid_state: "Phiên xác thực OAuth đã hết hạn. Vui lòng thử lại.",
+            account_conflict: customMsg || "Email này đã tồn tại trên hệ thống."
+        };
+        showAuthMsg(messages[err] || "Đăng nhập mạng xã hội thất bại. Vui lòng thử lại.", true);
+    });
+    async function handleLoginSubmit(e) {
+        e.preventDefault();
+        if (loginSubmitting) return;
+        const V = window.StorylineValidator;
+
+        const identity = document.getElementById("loginIdentity").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        const rememberMe = document.getElementById("rememberMe").checked;
+
+        if (!V.isValidPhone(identity) && !V.isValidEmail(identity)) {
+            showAuthMsg("Tài khoản phải là Số điện thoại Việt Nam (10 số) hoặc Email hợp lệ.", true);
+            return;
+        }
+        if (password.length < 6) {
+            showAuthMsg("Mật khẩu tối thiểu 6 ký tự.", true);
+            return;
+        }
+
+        const btn = e.target.querySelector("button[type='submit']");
+        loginSubmitting = true;
+        if (btn) { btn.disabled = true; btn.innerText = "Đang xác thực..."; }
+
+        try {
+            const res = await fetch("/api/customer/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ identity, password, rememberMe })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showAuthMsg(data.message || "Sai tài khoản hoặc mật khẩu.", true);
+                return;
+            }
+            window.StorylineAuth.login(data.user);
+            window.StorylineToast.show(`Chào mừng ${data.user.name} quay trở lại!`, "success");
+            window.location.href = "/Account/Profile";
+        } catch {
+            showAuthMsg("Không thể kết nối máy chủ. Vui lòng thử lại.", true);
+        } finally {
+            loginSubmitting = false;
+            if (btn) { btn.disabled = false; btn.innerText = "Đăng Nhập"; }
+        }
     }
 </script>
 }

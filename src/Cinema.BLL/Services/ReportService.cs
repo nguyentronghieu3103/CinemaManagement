@@ -67,6 +67,8 @@ public sealed class ReportService(ReportRepository reports)
 
     private static void ValidateRange(DateOnly from, DateOnly to)
     {
+        if (from == DateOnly.MinValue || to == DateOnly.MaxValue)
+            throw BusinessRuleException.Invalid("invalid_range", "Khoảng ngày nằm ngoài giới hạn hỗ trợ.");
         if (to < from)
             throw BusinessRuleException.Invalid("invalid_range", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
         if (to.DayNumber - from.DayNumber + 1 > MaxReportDays)

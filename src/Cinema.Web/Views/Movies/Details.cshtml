@@ -131,6 +131,12 @@
 
     function onToggleFav() {
         if (!movie) return;
+        const u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để lưu phim yêu thích!", "info");
+            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            return;
+        }
         window.StorylineAuth.toggleFavorite(String(movie.id), movie.title);
         syncFavBtn();
     }
@@ -157,12 +163,17 @@
 
     function submitMovieReview() {
         if (!movie) return;
+        const u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để gửi đánh giá phim!", "error");
+            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            return;
+        }
         const txt = document.getElementById("txtReviewContent").value.trim();
         if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
         if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
-        const u = window.StorylineAuth.getUser();
         window.StorylineAuth.addReview(String(movie.id), {
-            author: u ? u.name : "Khách xem phim",
+            author: u.name,
             stars: pickedStars,
             date: "Vừa xong",
             text: txt

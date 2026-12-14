@@ -88,7 +88,8 @@ public sealed class MemberLoyaltyRepository(CinemaDbContext db)
                         (entry.EntryType == "Redeem" || entry.EntryType == "Restore"))
                     .Sum(entry => entry.SpendablePointsDelta),
                 Rewards = db.MemberRewards.Count(reward => reward.MemberId == member.MemberId &&
-                    reward.Status == "Available")
+                    reward.Status == "Available" &&
+                    (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > DateTime.UtcNow))
             })
             .Select(item => new ManagerMemberRow(item.MemberId, item.MemberCode, item.FullName, item.Phone,
                 item.TierCode, item.Spent, item.SpendablePoints - item.Redeemed, -item.Redeemed,

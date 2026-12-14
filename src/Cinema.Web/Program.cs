@@ -6,6 +6,7 @@ using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Web.Authorization;
 using Cinema.Web.Controllers;
+using Cinema.Web.ApiControllers;
 using Cinema.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -29,6 +30,11 @@ namespace Cinema.Web
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
             builder.Services.AddScoped<CustomerMovieService>();
+            builder.Services.AddHttpClient();
+            builder.Services.AddScoped<CustomerAuthService>();
+            builder.Services.AddScoped<CustomerBookingService>();
+            builder.Services.AddScoped<CustomerTicketLookupService>();
+            builder.Services.AddScoped<CustomerAiAssistantService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
@@ -58,12 +64,29 @@ namespace Cinema.Web
             builder.Services.AddSingleton(new PasswordResetOtpKey(builder.Configuration["PasswordReset:OtpKey"]));
             builder.Services.AddScoped<InternalPasswordResetService>();
             builder.Services.AddSingleton<PasswordResetEmailSender>();
+            builder.Services.AddSingleton<CustomerOtpStore>();
             builder.Services.AddSingleton<InternalPasswordResetQueue>();
             builder.Services.AddHostedService(services => services.GetRequiredService<InternalPasswordResetQueue>());
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.AddPolicy(InternalPasswordResetController.RateLimitPolicy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1)
+                        }));
+                options.AddPolicy(InternalAuthController.LoginRateLimitPolicy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1)
+                        }));
+                options.AddPolicy(CustomerAuth.AuthRateLimitPolicy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                         _ => new FixedWindowRateLimiterOptions
@@ -100,16 +123,44 @@ namespace Cinema.Web
                                     var auth = context.HttpContext.RequestServices
                                         .GetRequiredService<InternalAuthService>();
 
+                                    bool mustChange = context.Principal?.FindFirstValue(InternalAuth.MustChangePasswordClaim) == "1";
+                                    bool onlyChangingPassword = context.HttpContext.Request.Path.StartsWithSegments("/api/internal/auth/change-password");
+                                    if (mustChange && !onlyChangingPassword)
+                                    {
+                                        context.RejectPrincipal();
+                                        await context.HttpContext.SignOutAsync(InternalAuth.Scheme);
+                                        return;
+                                    }
                                     if (int.TryParse(id, out var userId) && role is not null &&
                                         int.TryParse(version, out var credentialVersion) &&
                                         await auth.IsSessionValidAsync(
-                                            userId, role, credentialVersion, context.HttpContext.RequestAborted))
+                                            userId, role, credentialVersion, context.HttpContext.RequestAborted, mustChange))
                                     {
                                         return;
                                     }
 
                                     context.RejectPrincipal();
                                     await context.HttpContext.SignOutAsync(InternalAuth.Scheme);
+                                };
+                            })
+                            .AddCookie(CustomerAuth.Scheme, options =>
+                            {
+                                options.Cookie.Name = "Cinema.CustomerWeb";
+                                options.Cookie.HttpOnly = true;
+                                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                                options.Cookie.SameSite = SameSiteMode.Lax;
+                                options.ExpireTimeSpan = TimeSpan.FromDays(14);
+                                options.SlidingExpiration = true;
+                                options.LoginPath = "/Account/Login";
+                                options.Events.OnRedirectToLogin = context =>
+                                {
+                                    if (context.Request.Path.StartsWithSegments("/api/customer"))
+                                    {
+                                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                                        return Task.CompletedTask;
+                                    }
+                                    context.Response.Redirect(context.RedirectUri);
+                                    return Task.CompletedTask;
                                 };
                             });
 
@@ -120,6 +171,12 @@ namespace Cinema.Web
                                 policy.AddAuthenticationSchemes(InternalAuth.Scheme);
                                 policy.RequireAuthenticatedUser();
                                 policy.RequireRole("Employee", "Manager", "Admin");
+                            });
+                            options.AddPolicy(CustomerAuth.Policy, policy =>
+                            {
+                                policy.AddAuthenticationSchemes(CustomerAuth.Scheme);
+                                policy.RequireAuthenticatedUser();
+                                policy.RequireRole("Customer");
                             });
                         });
             var app = builder.Build();
@@ -155,6 +212,7 @@ namespace Cinema.Web
             app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseMiddleware<ManagerPermissionMiddleware>();
             app.MapControllers();
             app.MapStaticAssets();
             app.MapControllerRoute(
