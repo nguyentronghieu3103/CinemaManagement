@@ -34,9 +34,17 @@ namespace Cinema.WinForms.Forms
             managerApi = posApi.CreateManagerClient();
             userId = user.UserAccountId;
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
-            var logout = new ToolStripStatusLabel("Đăng xuất") { IsLink = true };
+            // Nút Đăng xuất nằm trên thanh tiêu đề, cạnh chuông thông báo, cho dễ thấy.
+            var logout = new Button
+            {
+                Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+                BackColor = UiTheme.CardBg, ForeColor = UiTheme.Danger, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            logout.FlatAppearance.BorderColor = UiTheme.Danger;
+            logout.Location = new Point(lblBell.Left - logout.Width - 20, 12);
             logout.Click += (_, _) => requestLogout(this);
-            statusStrip.Items.Add(logout);
+            topbar.Controls.Add(logout);
             MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
         }
 

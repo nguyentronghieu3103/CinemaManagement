@@ -20,6 +20,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private readonly Button btnCloseSale = new() { Text = "Dừng bán", Size = new Size(96, 36) };
         private readonly Button btnCancel = new() { Text = "Hủy suất", Size = new Size(96, 36) };
         private readonly ToolTip tip = new();
+        private string subtitleBase = string.Empty;
         private readonly List<(RectangleF Box, ManagerShowtimeRow Row)> blocks = new();
         private static readonly string?[] StatusFilterCodes =
         {
@@ -69,6 +70,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 x += button.Width + 8;
                 toolbar.Controls.Add(button);
             }
+
             // Bộ lọc phòng / trạng thái, áp dụng cho cả bảng giá và timeline.
             cboStatusFilter.Anchor = cboRoomFilter.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             cboStatusFilter.Location = new Point(toolbar.Width - cboStatusFilter.Width, 8);
@@ -85,7 +87,11 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             btnOpenSale.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.OnSale);
             btnCloseSale.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.SalesClosed);
             btnCancel.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.Cancelled);
-            gridPrice.SelectionChanged += (_, _) => UpdateActions();
+            gridPrice.SelectionChanged += (_, _) =>
+            {
+                UpdateActions();
+                tl.Invalidate();
+            };
 
             btnAdd.Click += async (_, __) =>
             {
@@ -119,9 +125,15 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 var hit = blocks.FirstOrDefault(block => block.Box.Contains(e.Location));
                 string text = hit.Row is null ? string.Empty
                     : $"{hit.Row.Movie} · {hit.Row.Format}\n{hit.Row.StartsAt:HH:mm}–{hit.Row.EndsAt:HH:mm} (dọn phòng đến {hit.Row.BusyUntil:HH:mm})\n" +
-                      $"{ManagerShowtimeStatus.Display(hit.Row.SalesStatus)} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp đúp để sửa giá";
+                      $"{ManagerShowtimeStatus.Display(hit.Row.SalesStatus)} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp để chọn · nhấp đúp để sửa giá";
                 if (tip.GetToolTip(tl) != text)
                     tip.SetToolTip(tl, text);
+            };
+            tl.MouseClick += (_, e) =>
+            {
+                var hit = blocks.FirstOrDefault(block => block.Box.Contains(e.Location));
+                if (hit.Row is not null)
+                    SelectShowtime(hit.Row.Id);
             };
             tl.MouseDoubleClick += async (_, e) =>
             {
@@ -140,6 +152,22 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         }
 
         private ManagerShowtimeRow? Selected => gridPrice.CurrentRow?.Tag as ManagerShowtimeRow;
+
+        /// <summary>Chọn suất ở cả hai tab: dòng tương ứng ở Bảng giá được chọn, khối trên timeline được viền đậm.</summary>
+        private void SelectShowtime(int showtimeId)
+        {
+            foreach (DataGridViewRow row in gridPrice.Rows)
+            {
+                if (row.Tag is not ManagerShowtimeRow showtime || showtime.Id != showtimeId)
+                    continue;
+                gridPrice.CurrentCell = row.Cells[0];
+                if (!row.Displayed)
+                    gridPrice.FirstDisplayedScrollingRowIndex = row.Index;
+                break;
+            }
+            UpdateActions();
+            tl.Invalidate();
+        }
 
         private async Task LoadAsync(int? select = null)
         {
@@ -202,7 +230,8 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             }
 
             string count = visibleRows.Length == rows.Length ? $"{rows.Length} suất" : $"{visibleRows.Length}/{rows.Length} suất";
-            lblSubtitle.Text = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
+            subtitleBase = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
+            lblSubtitle.Text = subtitleBase;
             lblSubtitle.AutoSize = true;
             tl.Invalidate();
             UpdateActions();
@@ -216,17 +245,27 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             btnCloseSale.Enabled = upcoming && row!.SalesStatus == ManagerShowtimeStatus.OnSale;
             btnCancel.Enabled = api is not null && row is not null && row.SalesStatus != ManagerShowtimeStatus.Cancelled;
             btnAdd.Enabled = api is not null;
+            lblSubtitle.UseMnemonic = false;
+            lblSubtitle.Text = row is null ? subtitleBase
+                : $"{subtitleBase}   ·   Đang chọn: {row.Code} – {row.Movie} ({row.Auditorium} {row.StartsAt:HH:mm})";
         }
 
         private async Task ChangeStatusAsync(string status)
         {
             if (api is null || Selected is not { } row)
                 return;
+            // Thao tác từ timeline: chuyển sang Bảng giá & phụ thu, đúng dòng suất đang chọn rồi mới hỏi xác nhận.
+            if (tabs.SelectedTab == tabTl)
+            {
+                tabs.SelectedTab = tabPrice;
+                SelectShowtime(row.Id);
+            }
+            string target = $"{row.Code} – {row.Movie} ({row.Auditorium}, {row.StartsAt:HH:mm dd/MM})";
             string question = status switch
             {
-                ManagerShowtimeStatus.OnSale => $"Mở bán suất {row.Code} ({row.Movie} {row.StartsAt:HH:mm})?",
-                ManagerShowtimeStatus.SalesClosed => $"Dừng bán suất {row.Code}? Vé đã bán vẫn giữ nguyên.",
-                _ => $"Hủy suất {row.Code}? Chỉ hủy được khi chưa có vé bán."
+                ManagerShowtimeStatus.OnSale => $"Mở bán suất {target}?",
+                ManagerShowtimeStatus.SalesClosed => $"Dừng bán suất {target}? Vé đã bán vẫn giữ nguyên.",
+                _ => $"Hủy suất {target}? Chỉ hủy được khi chưa có vé bán."
             };
             if (MessageBox.Show(FindForm(), question, "Trạng thái suất chiếu", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question) != DialogResult.Yes)
@@ -249,6 +288,10 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            int selectedId = Selected?.Id ?? 0;
+            using var titleFont = new Font("Segoe UI", 9F, FontStyle.Bold);
+            using var oneLine = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter };
             blocks.Clear();
             using var font = new Font("Segoe UI", 8.5F);
             using var bold = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -313,8 +356,15 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                     }
 
                     Brush foreground = row.SalesStatus == ManagerShowtimeStatus.Cancelled ? text : Brushes.White;
-                    g.DrawString($"{row.Movie}\n{row.StartsAt:HH:mm}–{row.EndsAt:HH:mm} (+20p)", font, foreground,
-                        new RectangleF(box.X + 4, box.Y + 4, Math.Max(10, xEnd - x1 - 6), box.Height - 6));
+                    float textWidth = Math.Max(10, xEnd - x1 - 8);
+                    g.DrawString(row.Movie, titleFont, foreground, new RectangleF(box.X + 5, box.Y + 4, textWidth, 18), oneLine);
+                    g.DrawString($"{row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}", font, foreground,
+                        new RectangleF(box.X + 5, box.Y + 24, textWidth, 18), oneLine);
+                    if (row.Id == selectedId)
+                    {
+                        using var outline = new Pen(UiTheme.TextMain, 3);
+                        g.DrawRectangle(outline, box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2);
+                    }
                     blocks.Add((box, row));
                 }
             }

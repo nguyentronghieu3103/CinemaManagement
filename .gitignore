@@ -430,3 +430,6 @@ FodyWeavers.xsd
 
 # Server-side customer community data (runtime)
 src/Cinema.Web/App_Data/customer-community.json*
+
+# Logo rạp do Admin tải lên
+**/App_Data/branding/

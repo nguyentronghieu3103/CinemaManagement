@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -6,30 +7,23 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>
-/// Ma trận quyền theo vai trò: chức năng × thao tác (Xem/Thêm/Sửa/Xóa/Xuất).
-/// Mã chức năng khớp với đoạn đường dẫn API Quản lý (api/internal/manager/{feature}) mà ManagerPermissionMiddleware kiểm tra.
+/// Ma trận quyền theo vai trò (Quản lý, Nhân viên). Bỏ tick "Xem" thì các quyền còn lại của chức năng đó bị bỏ và khóa;
+/// ô xám là thao tác chức năng đó không có.
 /// </summary>
 internal sealed class RolePermissionsView : AdminView
 {
-    private static readonly (string Code, string Label)[] Features =
-    [
-        ("reports", "Báo cáo & Dashboard"),
-        ("movies", "Phim"),
-        ("auditoriums", "Phòng chiếu & sơ đồ ghế"),
-        ("showtimes", "Lịch chiếu & giá vé"),
-        ("inventory", "Bắp nước & kho"),
-        ("members", "Thành viên & khách")
-    ];
-
     private static readonly (string Code, string Label)[] Actions =
-        [("View", "Xem"), ("Create", "Thêm"), ("Edit", "Sửa"), ("Delete", "Xóa"), ("Export", "Xuất")];
+    [
+        (PermissionCatalog.View, "Xem"), (PermissionCatalog.Create, "Thêm"), (PermissionCatalog.Edit, "Sửa"),
+        (PermissionCatalog.Delete, "Xóa"), (PermissionCatalog.Export, "Xuất")
+    ];
 
     private readonly InternalAdminApiClient api;
     private readonly ComboBox role = ManagerUi.FilterBox(180, "Quản lý", "Nhân viên");
     private readonly DataGridView grid = new();
-    private readonly Label note = AdminUi.Note("");
     private readonly Button save = AdminUi.SaveButton("LƯU PHÂN QUYỀN (F2)");
     private string loadedRole = "Manager";
+    private bool updating;
 
     internal RolePermissionsView(InternalAdminApiClient api) : base("Phân quyền")
     {
@@ -39,7 +33,7 @@ internal sealed class RolePermissionsView : AdminView
         var card = AdminUi.Card();
         var toolbar = AdminUi.Toolbar();
         toolbar.Controls.Add(new Label { Text = "Vai trò:", AutoSize = true, Margin = new Padding(0, 10, 8, 0) });
-        role.Margin = new System.Windows.Forms.Padding(0, 6, 8, 0);
+        role.Margin = new Padding(0, 6, 8, 0);
         toolbar.Controls.Add(role);
 
         UiTheme.StyleGrid(grid);
@@ -52,17 +46,25 @@ internal sealed class RolePermissionsView : AdminView
         grid.RowTemplate.Height = 36;
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "feature", HeaderText = "Chức năng", ReadOnly = true, FillWeight = 220 });
         foreach (var (code, label) in Actions)
-            grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = code, HeaderText = label, FillWeight = 70 });
+        {
+            var column = new DataGridViewCheckBoxColumn { Name = code, HeaderText = label, FillWeight = 70 };
+            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            grid.Columns.Add(column);
+        }
         grid.CurrentCellDirtyStateChanged += (_, _) =>
         {
             if (grid.IsCurrentCellDirty) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
         };
+        grid.CellValueChanged += (_, e) =>
+        {
+            if (!updating && e.RowIndex >= 0 && grid.Columns[e.ColumnIndex].Name == PermissionCatalog.View)
+                ApplyViewRule(grid.Rows[e.RowIndex]);
+        };
 
-        var spacer = AdminUi.Gap(DockStyle.Bottom, 12);
         card.Controls.Add(grid);
-        card.Controls.Add(note);
         card.Controls.Add(toolbar);
-        card.Controls.Add(spacer);
+        card.Controls.Add(AdminUi.Gap(DockStyle.Bottom, 12));
         card.Controls.Add(save);
         Body.Controls.Add(card);
 
@@ -72,38 +74,61 @@ internal sealed class RolePermissionsView : AdminView
 
     protected override Task LoadDataAsync() => ReloadAsync();
 
-    private string SelectedRole => AdminUi.RoleCode(role.Text) ?? "Manager";
+    private string SelectedRole => role.SelectedIndex == 1 ? "Employee" : "Manager";
 
     private async Task ReloadAsync()
     {
         string roleCode = SelectedRole;
-        note.Text = roleCode == "Manager"
-            ? "Admin luôn có toàn quyền. Quyền của Quản lý được kiểm tra ở mọi API Quản lý – bỏ tick là API trả 403 ngay."
-            : "Ma trận của Nhân viên được lưu lại, nhưng back-end hiện mới áp dụng ma trận quyền cho API Quản lý.";
-
         AdminPermissions? permissions = null;
         if (!await RunAsync(async () => permissions = await api.GetPermissionsAsync(roleCode, CancellationToken.None)) || permissions is null)
             return;
 
         loadedRole = roleCode;
         var granted = permissions.Items.Select(p => (p.Feature, p.Action)).ToHashSet();
-        var features = Features.ToList();
-        foreach (var extra in permissions.Items.Select(p => p.Feature).Distinct().Where(f => features.All(x => x.Code != f)))
-            features.Add((extra, extra));
-
+        updating = true;
         grid.Rows.Clear();
-        foreach (var (code, label) in features)
+        foreach (var feature in PermissionCatalog.ForRole(roleCode))
         {
-            int index = grid.Rows.Add();
-            var row = grid.Rows[index];
-            row.Tag = code;
-            row.Cells["feature"].Value = label;
+            var row = grid.Rows[grid.Rows.Add()];
+            row.Tag = feature;
+            row.Cells["feature"].Value = feature.Label;
             foreach (var (action, _) in Actions)
-                row.Cells[action].Value = granted.Contains((code, action));
-            // Xuất chỉ có ý nghĩa với báo cáo.
-            if (code != "reports")
-                row.Cells["Export"].ReadOnly = true;
+            {
+                var cell = row.Cells[action];
+                bool applicable = feature.Actions.Contains(action);
+                cell.Value = applicable && granted.Contains((feature.Code, action));
+                if (!applicable)
+                {
+                    cell.ReadOnly = true;
+                    cell.Style.BackColor = cell.Style.SelectionBackColor = UiTheme.MainBg;
+                    cell.Style.ForeColor = UiTheme.Border;
+                }
+            }
+            ApplyViewRule(row);
         }
+        updating = false;
+        grid.ClearSelection();
+    }
+
+    /// <summary>Không có quyền Xem thì không thể Thêm/Sửa/Xóa/Xuất.</summary>
+    private void ApplyViewRule(DataGridViewRow row)
+    {
+        if (row.Tag is not PermissionCatalog.Feature feature)
+            return;
+        bool canView = row.Cells[PermissionCatalog.View].Value is true;
+        bool wasUpdating = updating;
+        updating = true;
+        foreach (var (action, _) in Actions.Skip(1))
+        {
+            if (!feature.Actions.Contains(action))
+                continue;
+            var cell = row.Cells[action];
+            if (!canView)
+                cell.Value = false;
+            cell.ReadOnly = !canView;
+            cell.Style.BackColor = canView ? UiTheme.CardBg : UiTheme.MainBg;
+        }
+        updating = wasUpdating;
     }
 
     private async Task SaveAsync()
@@ -111,9 +136,13 @@ internal sealed class RolePermissionsView : AdminView
         grid.EndEdit();
         var items = new List<AdminPermission>();
         foreach (DataGridViewRow row in grid.Rows)
-        foreach (var (action, _) in Actions)
-            if (row.Cells[action].Value is true)
-                items.Add(new AdminPermission((string)row.Tag!, action));
+        {
+            if (row.Tag is not PermissionCatalog.Feature feature)
+                continue;
+            foreach (var (action, _) in Actions)
+                if (feature.Actions.Contains(action) && row.Cells[action].Value is true)
+                    items.Add(new AdminPermission(feature.Code, action));
+        }
 
         string label = AdminUi.RoleLabel(loadedRole);
         if (!AdminUi.Confirm(FindForm(), $"Lưu {items.Count} quyền cho vai trò {label}? Thay đổi có hiệu lực ngay."))

@@ -32,15 +32,16 @@ public sealed record AdminMovieInput(string Title, string Genre, string? Synopsi
 public sealed record AdminMovieLicenseInput(string? DistributorName, string? ContractNumber, DateOnly? LicenseStart,
     DateOnly? LicenseEnd, string LicenseStatus);
 
-// ---- Nhà phát hành (gom theo Movies.DistributorName) ----
-public sealed record AdminDistributorRow(string Name, int Movies, int ApprovedMovies, DateOnly? LatestLicenseEnd);
+// ---- Nhà phát hành (bảng Distributors; phim liên kết theo tên trong Movies.DistributorName) ----
+public sealed record AdminDistributorRow(int Id, string Name, string? ContactName, string? Phone, string? Email,
+    string? Note, int Movies, int ApprovedMovies, DateOnly? LatestLicenseEnd);
 
-public sealed record AdminDistributorRenameInput(string OldName, string NewName);
+public sealed record AdminDistributorInput(string Name, string? ContactName, string? Phone, string? Email, string? Note);
 
 // ---- Phòng chiếu ----
 /// <summary>
 /// Tạo phòng mới và sinh ghế tự động: hàng A.., cột 01..; các hàng từ VipFromRow đến VipToRow là VIP (0 = không có),
-/// SweetboxRows hàng cuối là ghế đôi (mỗi ghế chiếm 2 cột).
+/// SweetboxRows hàng cuối là ghế đôi (mỗi ghế chiếm 2 cột). Code để trống thì server tự sinh (P01, P02…).
 /// </summary>
 public sealed record AdminAuditoriumInput(string Code, string Name, bool Supports3D, short Rows, short Columns,
     short VipFromRow, short VipToRow, short SweetboxRows);

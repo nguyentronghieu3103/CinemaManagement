@@ -18,12 +18,27 @@ namespace Cinema.WinForms.Forms
         private readonly InternalAdminApiClient? adminApi;
         private readonly InternalManagerApiClient? managerApi;
         private readonly List<Button> menuButtons = [];
+        private readonly Button btnLogout = new()
+        {
+            Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
+            BackColor = UiTheme.CardBg, ForeColor = UiTheme.Danger, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
+        };
         private Button? activeMenuBtn;
 
         /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
         public AdminForm()
         {
             InitializeComponent();
+            lblTitle.UseMnemonic = false;
+            lblBrand.UseMnemonic = false;
+            // Nút Đăng xuất dễ thấy thay cho liên kết chữ nhỏ.
+            lnkLogout.Visible = false;
+            btnLogout.FlatAppearance.BorderColor = UiTheme.Danger;
+            btnLogout.Location = new Point(topbar.Width - btnLogout.Width - 16, 12);
+            topbar.Controls.Add(btnLogout);
+            lblClock.Left = btnLogout.Left - lblClock.Width - 8;
+            lblUser.Left = lblClock.Left - lblUser.Width - 8;
             clockTimer.Tick += (_, _) => lblClock.Text = DateTime.Now.ToString("HH:mm:ss");
             topbar.Paint += (_, e) =>
             {
@@ -40,6 +55,8 @@ namespace Cinema.WinForms.Forms
             lblUser.Text = $"{user.DisplayName} • ADMIN";
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName} (Admin)";
             lnkLogout.LinkClicked += (_, _) => requestLogout(this);
+            btnLogout.Click += (_, _) => requestLogout(this);
+            Load += async (_, _) => await LoadBrandingAsync();
 
             var first = BuildMenu();
             lblClock.Text = DateTime.Now.ToString("HH:mm:ss");
@@ -65,7 +82,12 @@ namespace Cinema.WinForms.Forms
             ]),
             ("CẤU HÌNH",
             [
-                new("Cấu hình rạp", () => new CinemaSettingsView(adminApi!)),
+                new("Cấu hình rạp", () =>
+                {
+                    var view = new CinemaSettingsView(adminApi!);
+                    view.BrandingChanged += ApplyBranding;
+                    return view;
+                }),
                 new("Chính sách rạp", () => new CinemaPolicyView(adminApi!)),
                 new("Hệ thống & API", () => new SystemIntegrationsView(adminApi!))
             ]),
@@ -158,6 +180,45 @@ namespace Cinema.WinForms.Forms
             button.FlatAppearance.MouseOverBackColor = UiTheme.SidebarActive;
             button.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
             button.Invalidate();
+        }
+
+        /// <summary>Thanh bên hiện tên rạp và logo Admin đã cấu hình (nếu có).</summary>
+        private async Task LoadBrandingAsync()
+        {
+            if (adminApi is null)
+                return;
+            try
+            {
+                var settings = await adminApi.GetSettingsAsync(CancellationToken.None);
+                byte[]? logo = await adminApi.GetLogoAsync(CancellationToken.None);
+                Image? image = null;
+                if (logo is not null)
+                {
+                    using var stream = new MemoryStream(logo);
+                    using var source = Image.FromStream(stream);
+                    image = new Bitmap(source);
+                }
+                ApplyBranding(settings.CinemaName, image);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or PosPaymentApiException or System.Text.Json.JsonException
+                                           or ArgumentException or OperationCanceledException)
+            {
+                // Không tải được thì giữ logo và tên mặc định.
+            }
+        }
+
+        private void ApplyBranding(string cinemaName, Image? logo)
+        {
+            if (IsDisposed)
+                return;
+            if (!string.IsNullOrWhiteSpace(cinemaName))
+                lblBrand.Text = cinemaName.Trim().ToUpperInvariant();
+            if (logo is not null)
+            {
+                var old = picBrand.Image;
+                picBrand.Image = logo;
+                old?.Dispose();
+            }
         }
 
         private void LoadStorylineLogo()

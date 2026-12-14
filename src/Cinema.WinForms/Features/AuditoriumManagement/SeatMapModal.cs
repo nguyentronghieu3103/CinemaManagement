@@ -8,9 +8,8 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.AuditoriumManagement
 {
     /// <summary>
-    /// Cấu hình sơ đồ ghế vật lý của một phòng. Công cụ:
-    /// Thường / VIP đổi loại ghế đơn; Đôi bật lại ghế đôi; Khóa đánh dấu ghế hỏng (POS không bán).
-    /// Ghế đôi chiếm 2 ô nên không đổi qua lại với ghế đơn.
+    /// Cấu hình sơ đồ ghế vật lý của một phòng. Công cụ: Thường / VIP / Đôi đổi loại ghế; Khóa đánh dấu ghế hỏng (POS không bán).
+    /// Ghế đôi chiếm 2 ô: đổi ghế đơn thành ghế đôi cần ô bên phải trống; đổi ghế đôi thành ghế đơn thì ô bên phải để trống.
     /// </summary>
     public partial class SeatMapModal : Form
     {
@@ -21,6 +20,10 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
         private readonly Dictionary<int, (string Type, bool Active)> original = new();
         private readonly Dictionary<int, (string Type, bool Active)> current = new();
         private readonly Dictionary<int, Button> buttons = new();
+        private readonly Dictionary<int, (int Row, int Column)> positions = new();
+        private int columnCount;
+        private int cellWidth = 40;
+        private const int SeatGap = 6;
         private readonly Panel seatGrid = new() { BackColor = Color.Transparent, Margin = Padding.Empty };
         private string selectedTool = "normal";
 
@@ -89,10 +92,13 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             original.Clear();
             current.Clear();
             buttons.Clear();
+            positions.Clear();
+            columnCount = map.Columns;
 
             const int labelWidth = 28, gap = 6;
             int usable = seatPanel.ClientSize.Width - labelWidth - 24;
             int cell = Math.Clamp(usable / Math.Max(1, map.Columns), 30, 70);
+            cellWidth = cell;
             int seatHeight = 30;
             var rowLabels = new HashSet<int>();
 
@@ -125,6 +131,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
                 button.FlatAppearance.BorderSize = 0;
                 button.Click += Seat_Click;
                 original[seat.SeatId] = current[seat.SeatId] = (seat.SeatType, seat.IsActive);
+                positions[seat.SeatId] = (seat.Row, seat.Column);
                 buttons[seat.SeatId] = button;
                 ApplySeatStyle(button, current[seat.SeatId]);
                 seatGrid.Controls.Add(button);
@@ -189,27 +196,43 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             if (sender is not Button { Tag: int seatId } button || !current.TryGetValue(seatId, out var state))
                 return;
 
-            bool sweetbox = state.Type == "Sweetbox";
             (string Type, bool Active) next = selectedTool switch
             {
                 "locked" => (state.Type, !state.Active),
-                "couple" when sweetbox => (state.Type, true),
-                "vip" when !sweetbox => ("VIP", true),
-                "normal" when !sweetbox => ("Standard", true),
-                _ => state
+                "couple" => ("Sweetbox", true),
+                "vip" => ("VIP", true),
+                _ => ("Standard", true)
             };
-            if (next == state && selectedTool != "locked")
+            if (next == state)
+                return;
+            if (next.Type == "Sweetbox" && state.Type != "Sweetbox" && CoupleBlockReason(seatId) is { } reason)
             {
-                if (selectedTool == "couple" && !sweetbox || selectedTool != "couple" && sweetbox)
-                    MessageBox.Show(this, "Ghế đôi chiếm 2 ô nên không đổi qua lại với ghế đơn. " +
-                                          "Hãy dùng công cụ Khóa nếu ghế bị hỏng.", "Sơ đồ ghế",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, reason, "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             current[seatId] = next;
+            button.Width = cellWidth * (next.Type == "Sweetbox" ? 2 : 1) - SeatGap;
             ApplySeatStyle(button, next);
             UpdateSaveState();
+        }
+
+        /// <summary>Ghế đôi chiếm thêm ô bên phải: ô đó phải trống và không vượt quá số cột của phòng.</summary>
+        private string? CoupleBlockReason(int seatId)
+        {
+            var (row, column) = positions[seatId];
+            if (column + 1 > columnCount)
+                return "Ghế ở cột cuối nên không đổi thành ghế đôi được (ghế đôi cần 2 ô).";
+            foreach (var (otherId, position) in positions)
+            {
+                if (otherId == seatId || position.Row != row)
+                    continue;
+                int span = current[otherId].Type == "Sweetbox" ? 2 : 1;
+                if (column + 1 >= position.Column && column + 1 < position.Column + span)
+                    return $"Ô bên phải đang có ghế {buttons[otherId].Text} nên chưa đổi thành ghế đôi được (ghế đôi cần 2 ô). " +
+                           "Ghế đôi được tạo ở chỗ có ô trống bên phải, ví dụ ghế đôi vừa đổi thành ghế đơn.";
+            }
+            return null;
         }
 
         private void UpdateSaveState()

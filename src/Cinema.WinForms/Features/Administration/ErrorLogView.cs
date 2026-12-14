@@ -44,7 +44,7 @@ internal sealed class ErrorLogView : AdminView
         detail.Controls.Add(details);
 
         Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(detail);
 
         filter.Click += async (_, _) => await ReloadAsync();

@@ -36,20 +36,12 @@ internal sealed class DataMaintenanceView : AdminView
         var fields = AdminUi.FieldStack();
         AdminUi.AddField(fields, "Kích thước CSDL", databaseSize);
         AdminUi.AddField(fields, "Mục dọn được", fixable);
-        fields.Controls.Add(new Label
-        {
-            AutoSize = true, MaximumSize = new System.Drawing.Size(300, 0), ForeColor = UiTheme.TextMuted, Font = UiTheme.Small,
-            Margin = new Padding(0, 12, 0, 0),
-            Text = "Dọn dẹp chỉ trả ghế đang giữ đã quá hạn và hủy đơn nháp/chờ thanh toán quá 24 giờ không có vé. " +
-                   "Các mục màu đỏ cần xử lý thủ công (hoàn vé, hủy suất…)."
-        });
         right.Controls.Add(fields);
-        right.Controls.Add(AdminUi.WarningBanner("Nên sao lưu trước khi dọn."));
         right.Controls.Add(cleanup);
         cleanup.BackColor = UiTheme.Danger;
 
         Body.Controls.Add(left);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(right);
 
         check.Click += async (_, _) => await CheckAsync();

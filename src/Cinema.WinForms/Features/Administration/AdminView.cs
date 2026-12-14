@@ -23,7 +23,7 @@ internal class AdminView : UserControl
         header.Controls.Add(new Label
         {
             Text = title.ToUpperInvariant(), Font = UiTheme.H2, ForeColor = UiTheme.TextMain, AutoSize = true,
-            Location = new Point(0, 6)
+            Location = new Point(0, 6), UseMnemonic = false
         });
         var date = new Label
         {

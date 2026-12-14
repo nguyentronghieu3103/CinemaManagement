@@ -37,13 +37,25 @@ public sealed class AdminCatalogController(AdminCatalogService catalog, Auditori
     [HttpGet("distributors")]
     public Task<IActionResult> Distributors(CancellationToken ct) => RunAsync(_ => catalog.DistributorsAsync(ct));
 
-    [HttpPut("distributors/rename")]
-    public Task<IActionResult> RenameDistributor(AdminDistributorRenameInput input, CancellationToken ct) =>
-        RunAsync(actor => catalog.RenameDistributorAsync(actor, input, ct));
+    [HttpPost("distributors")]
+    public Task<IActionResult> CreateDistributor(AdminDistributorInput input, CancellationToken ct) =>
+        RunAsync(actor => catalog.CreateDistributorAsync(actor, input, ct));
+
+    [HttpPut("distributors/{id:int}")]
+    public Task<IActionResult> UpdateDistributor(int id, AdminDistributorInput input, CancellationToken ct) =>
+        RunAsync(actor => catalog.UpdateDistributorAsync(actor, id, input, ct));
+
+    [HttpDelete("distributors/{id:int}")]
+    public Task<IActionResult> DeleteDistributor(int id, CancellationToken ct) =>
+        RunNoContentAsync(actor => catalog.DeleteDistributorAsync(actor, id, ct));
 
     // ---- Phòng chiếu ----
     [HttpGet("auditoriums")]
     public Task<IActionResult> Auditoriums(CancellationToken ct) => RunAsync(_ => rooms.ListAsync(ct));
+
+    [HttpGet("auditoriums/next-code")]
+    public Task<IActionResult> NextAuditoriumCode(CancellationToken ct) =>
+        RunAsync(async _ => new { Code = await catalog.NextAuditoriumCodeAsync(ct) });
 
     [HttpPost("auditoriums")]
     public Task<IActionResult> CreateAuditorium(AdminAuditoriumInput input, CancellationToken ct) =>

@@ -16,7 +16,6 @@ internal sealed class CinemaPolicyView : AdminView
     private readonly NumericUpDown seatHold = AdminUi.Number(1, 120);
     private readonly NumericUpDown salesCutoff = AdminUi.Number(0, 600);
     private readonly NumericUpDown gateOpens = AdminUi.Number(0, 600);
-    private readonly NumericUpDown gateCloses = AdminUi.Number(0, 600);
     private readonly Label summary = new()
     {
         Dock = DockStyle.Top, Height = 150, Padding = new Padding(10), Font = new Font("Consolas", 9F),
@@ -35,12 +34,11 @@ internal sealed class CinemaPolicyView : AdminView
         AdminUi.AddRow(refundFields, "Phí hoàn vé cố định", refundFee, "đồng / vé");
         refund.Controls.Add(refundFields);
 
-        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 240);
+        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 200);
         var timingFields = AdminUi.FieldGrid();
         AdminUi.AddRow(timingFields, "Giữ ghế khi thanh toán", seatHold, "phút");
-        AdminUi.AddRow(timingFields, "Ngừng bán sau giờ chiếu", salesCutoff, "phút");
+        AdminUi.AddRow(timingFields, "Ngừng bán vé trước giờ chiếu", salesCutoff, "phút");
         AdminUi.AddRow(timingFields, "Mở soát vé (check-in) sớm", gateOpens, "phút trước giờ chiếu");
-        AdminUi.AddRow(timingFields, "Đóng soát vé", gateCloses, "phút sau giờ chiếu");
         timing.Controls.Add(timingFields);
 
         var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
@@ -53,10 +51,10 @@ internal sealed class CinemaPolicyView : AdminView
         right.Controls.Add(save);
 
         Body.Controls.Add(left);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(right);
 
-        foreach (var box in new[] { refundCutoff, refundFee, seatHold, salesCutoff, gateOpens, gateCloses })
+        foreach (var box in new[] { refundCutoff, refundFee, seatHold, salesCutoff, gateOpens })
             box.ValueChanged += (_, _) => UpdateSummary();
         save.Click += async (_, _) => await SaveAsync();
     }
@@ -75,7 +73,6 @@ internal sealed class CinemaPolicyView : AdminView
         seatHold.Value = Clamp(seatHold, s.SeatHoldMinutes);
         salesCutoff.Value = Clamp(salesCutoff, s.SalesCutoffMinutes);
         gateOpens.Value = Clamp(gateOpens, s.GateOpensBeforeMinutes);
-        gateCloses.Value = Clamp(gateCloses, s.GateClosesAfterStartMinutes);
         UpdateSummary();
     }
 
@@ -85,8 +82,8 @@ internal sealed class CinemaPolicyView : AdminView
         summary.Text =
             $"Vé được hoàn trước giờ chiếu {refundCutoff.Value} phút, {fee}.\n" +
             $"Giữ ghế {seatHold.Value} phút khi thanh toán.\n" +
-            $"Ngừng bán {salesCutoff.Value} phút sau giờ chiếu.\n" +
-            $"Check-in sớm tối đa {gateOpens.Value} phút,\nđóng soát vé {gateCloses.Value} phút sau giờ chiếu.";
+            $"Ngừng bán vé {salesCutoff.Value} phút trước giờ chiếu.\n" +
+            $"Soát vé từ {gateOpens.Value} phút trước giờ chiếu\nđến khi phim kết thúc.";
     }
 
     private async Task SaveAsync()
@@ -102,8 +99,7 @@ internal sealed class CinemaPolicyView : AdminView
                 FixedRefundFee = refundFee.Value,
                 SeatHoldMinutes = (short)seatHold.Value,
                 SalesCutoffMinutes = (short)salesCutoff.Value,
-                GateOpensBeforeMinutes = (short)gateOpens.Value,
-                GateClosesAfterStartMinutes = (short)gateCloses.Value
+                GateOpensBeforeMinutes = (short)gateOpens.Value
             }, CancellationToken.None);
         });
         if (!ok || saved is null)

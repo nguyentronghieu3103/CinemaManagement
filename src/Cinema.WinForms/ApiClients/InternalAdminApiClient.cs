@@ -80,12 +80,21 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminDistributorRow[]> GetDistributorsAsync(CancellationToken ct) =>
         GetAsync<AdminDistributorRow[]>($"{Root}/distributors", ct);
 
-    internal Task<int> RenameDistributorAsync(AdminDistributorRenameInput input, CancellationToken ct) =>
-        SendAsync<int, AdminDistributorRenameInput>(HttpMethod.Put, $"{Root}/distributors/rename", input, ct);
+    internal Task<AdminDistributorRow> CreateDistributorAsync(AdminDistributorInput input, CancellationToken ct) =>
+        SendAsync<AdminDistributorRow, AdminDistributorInput>(HttpMethod.Post, $"{Root}/distributors", input, ct);
+
+    internal Task<AdminDistributorRow> UpdateDistributorAsync(int id, AdminDistributorInput input, CancellationToken ct) =>
+        SendAsync<AdminDistributorRow, AdminDistributorInput>(HttpMethod.Put, $"{Root}/distributors/{id}", input, ct);
+
+    internal Task DeleteDistributorAsync(int id, CancellationToken ct) =>
+        SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/distributors/{id}", null, ct);
 
     // ---- Phòng chiếu ----
     internal Task<ManagerAuditoriumRow[]> GetAuditoriumsAsync(CancellationToken ct) =>
         GetAsync<ManagerAuditoriumRow[]>($"{Root}/auditoriums", ct);
+
+    internal async Task<string> GetNextAuditoriumCodeAsync(CancellationToken ct) =>
+        (await GetAsync<NextCode>($"{Root}/auditoriums/next-code", ct)).Code;
 
     internal Task<ManagerAuditoriumRow> CreateAuditoriumAsync(AdminAuditoriumInput input, CancellationToken ct) =>
         SendAsync<ManagerAuditoriumRow, AdminAuditoriumInput>(HttpMethod.Post, $"{Root}/auditoriums", input, ct);
@@ -128,6 +137,30 @@ internal sealed class InternalAdminApiClient(HttpClient http)
 
     internal Task DeleteBackupFileAsync(int backupId, CancellationToken ct) =>
         SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/backups/{backupId}", null, ct);
+
+    // ---- Logo rạp ----
+    /// <summary>Logo hiện tại (null nếu chưa tải lên). Mọi tài khoản nội bộ đều đọc được.</summary>
+    internal async Task<byte[]?> GetLogoAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("api/internal/branding/logo", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    internal async Task UploadLogoAsync(byte[] bytes, string fileName, CancellationToken ct)
+    {
+        using var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+            fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+        content.Add(file, "file", fileName);
+        using var response = await http.PostAsync($"{Root}/settings/logo", content, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    private sealed record NextCode(string Code);
 
     // ---- HTTP ----
     private async Task<T> GetAsync<T>(string path, CancellationToken ct)
