@@ -20,6 +20,24 @@ internal sealed class InternalAuthApiClient(Uri baseAddress) : IDisposable
 
     internal InternalPosApiClient CreatePosClient() => new(http);
 
+    public async Task<(InternalUser? User, bool MustChangePassword, string? Error)> LoginWithStatusAsync(
+        InternalLoginRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/auth/login", request, ct);
+        if (response.StatusCode != HttpStatusCode.OK)
+            return (null, false, "Tên đăng nhập hoặc mật khẩu không hợp lệ.");
+        var result = await response.Content.ReadFromJsonAsync<InternalLoginResponse>(ct);
+        return result is null ? (null, false, "Phản hồi đăng nhập không hợp lệ.") :
+            (new InternalUser(result.UserAccountId, result.DisplayName, result.RoleCode), result.MustChangePassword, null);
+    }
+
+    public async Task<HttpStatusCode> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/auth/change-password",
+            new InternalChangePasswordRequest(currentPassword, newPassword), ct);
+        return response.StatusCode;
+    }
+
     public async Task<(InternalUser? User, string? Error)> LoginAsync(
         InternalLoginRequest request, CancellationToken cancellationToken)
     {

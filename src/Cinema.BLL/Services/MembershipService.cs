@@ -25,7 +25,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
         if (!string.IsNullOrWhiteSpace(tier) && !Tiers.Contains(tier))
             throw BusinessRuleException.Invalid("invalid_tier", "Hạng thẻ không hợp lệ.");
         return members.PageAsync(search?.Trim(), string.IsNullOrWhiteSpace(tier) ? null : tier,
-            Math.Max(1, page), Math.Clamp(size, 1, 100), ct);
+            Math.Clamp(page, 1, 100_000), Math.Clamp(size, 1, 100), ct);
     }
 
     public async Task<ManagerMemberDetail> DetailAsync(int id, CancellationToken ct)

@@ -67,7 +67,15 @@ public sealed class CustomerCatalogApiController(CustomerMovieService movies) : 
             parsedDate = d;
         }
 
-        var schedule = await movies.GetShowtimesByDateAsync(parsedDate, format, timeSlot, q, ct);
-        return Ok(schedule);
+        try
+        {
+            var schedule = await movies.GetShowtimesByDateAsync(parsedDate, format, timeSlot, q, ct);
+            return Ok(schedule);
+        }
+        catch (BusinessRuleException ex)
+        {
+            return Problem(statusCode: ex.Status, detail: ex.Message,
+                extensions: new Dictionary<string, object?> { ["code"] = ex.Code });
+        }
     }
 }
