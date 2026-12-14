@@ -84,27 +84,27 @@
             <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
                 <div>
                     <h5 class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>Khôi Phục Mật Khẩu</h5>
-                    <div class="small text-secondary-theme" id="fpSubtitle">Nhập Email hoặc Số điện thoại để nhận mã xác thực OTP</div>
+                    <div class="small text-secondary-theme" id="fpSubtitle">Nhập Email đã đăng ký để nhận mã xác thực OTP</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-4">
                 <!-- Thanh tiến trình 3 bước -->
                 <div class="d-flex align-items-center gap-2 mb-4 small fw-semibold flex-wrap">
-                    <span id="fpBadge1" class="badge bg-galaxy px-2 py-1">1. Tài khoản</span>
+                    <span id="fpBadge1" class="badge bg-galaxy px-2 py-1">1. Email</span>
                     <i class="bi bi-chevron-right text-secondary-theme"></i>
                     <span id="fpBadge2" class="badge bg-secondary bg-opacity-25 text-secondary-theme px-2 py-1">2. Mã OTP</span>
                     <i class="bi bi-chevron-right text-secondary-theme"></i>
                     <span id="fpBadge3" class="badge bg-secondary bg-opacity-25 text-secondary-theme px-2 py-1">3. Mật khẩu mới</span>
                 </div>
 
-                <!-- BƯỚC 1: NHẬP EMAIL HOẶC SĐT -->
+                <!-- BƯỚC 1: NHẬP EMAIL -->
                 <div id="fpStep1">
                     <form onsubmit="handleForgotStep1Submit(event)" novalidate>
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold text-secondary-theme" for="fpIdentity">Email hoặc Số điện thoại đã đăng ký</label>
-                            <input type="text" id="fpIdentity" class="form-control form-control-theme" placeholder="0912345678 hoặc ban@email.com" required />
-                            <div class="form-text small text-secondary-theme">Hệ thống sẽ gửi mã OTP 6 chữ số đến email gắn với tài khoản của bạn.</div>
+                            <label class="form-label small fw-semibold text-secondary-theme" for="fpIdentity">Email tài khoản đã đăng ký</label>
+                            <input type="email" id="fpIdentity" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                            <div class="form-text small text-secondary-theme">Hệ thống sẽ gửi mã OTP 6 chữ số trực tiếp về hộp thư Email của bạn.</div>
                         </div>
                         <div id="fpMsg1" class="small fw-semibold mb-3 d-none"></div>
                         <button type="submit" class="btn-brand w-100 py-2" id="btnFpStep1">
@@ -143,7 +143,7 @@
                             Xác Thực OTP <i class="bi bi-arrow-right ms-1"></i>
                         </button>
                         <button type="button" class="btn btn-outline-theme w-100 py-2" onclick="setFpStep(1)">
-                            <i class="bi bi-arrow-left me-1"></i>Đổi Email / Số điện thoại
+                            <i class="bi bi-arrow-left me-1"></i>Đổi địa chỉ Email
                         </button>
                     </form>
                 </div>
@@ -213,7 +213,7 @@
             else badge.className = "badge bg-secondary bg-opacity-25 text-secondary-theme px-2 py-1";
         });
         const subs = {
-            1: "Nhập Email hoặc Số điện thoại để nhận mã xác thực OTP",
+            1: "Nhập Email đã đăng ký để nhận mã xác thực OTP",
             2: "Nhập mã OTP 6 chữ số đã gửi về email tài khoản",
             3: "Tạo mật khẩu mới để bảo vệ tài khoản hội viên"
         };
@@ -241,7 +241,7 @@
     }
     function openForgotModal() {
         const idVal = document.getElementById("loginIdentity").value.trim();
-        document.getElementById("fpIdentity").value = idVal;
+        document.getElementById("fpIdentity").value = idVal.includes("@@") ? idVal : "";
         document.getElementById("fpOtp").value = "";
         document.getElementById("fpNewPass").value = "";
         document.getElementById("fpConfirmPass").value = "";
@@ -266,8 +266,8 @@
         e.preventDefault();
         const V = window.StorylineValidator;
         const identity = document.getElementById("fpIdentity").value.trim();
-        if (!V.isValidEmail(identity) && !V.isValidPhone(identity)) {
-            showFpStepMsg(1, "Vui lòng nhập đúng Email hoặc Số điện thoại Việt Nam (10 số).", true);
+        if (!V.isValidEmail(identity)) {
+            showFpStepMsg(1, "Vui lòng nhập đúng địa chỉ Email đã đăng ký.", true);
             return;
         }
         const btn = document.getElementById("btnFpStep1");

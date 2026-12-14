@@ -163,62 +163,18 @@ public sealed class CustomerAuthService(
         string identity,
         CancellationToken ct = default)
     {
-        string raw = (identity ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(raw))
-            return new(false, "Vui lòng nhập Email hoặc Số điện thoại đã đăng ký.");
+        string normalizedEmail = (identity ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalizedEmail) || !EmailRegex.IsMatch(normalizedEmail))
+            return new(false, "Vui lòng nhập đúng địa chỉ Email đã đăng ký.");
 
-        bool isEmail = EmailRegex.IsMatch(raw.ToLowerInvariant());
-        string cleanedPhone = CleanPhone(raw);
-        bool isPhone = !isEmail && VnPhoneRegex.IsMatch(cleanedPhone);
-
-        if (!isEmail && !isPhone)
-            return new(false, "Vui lòng nhập đúng định dạng Email hoặc Số điện thoại Việt Nam (10 số).");
-
-        UserAccount? account;
-        if (isEmail)
-        {
-            string normalizedEmail = raw.ToLowerInvariant();
-            account = await db.UserAccounts.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive &&
-                    (u.Email == normalizedEmail || u.LoginName == normalizedEmail), ct);
-        }
-        else
-        {
-            account = await db.UserAccounts.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive &&
-                    (u.Phone == cleanedPhone || u.LoginName == cleanedPhone), ct);
-
-            if (account is null)
-            {
-                var memberByPhone = await db.Members.AsNoTracking()
-                    .FirstOrDefaultAsync(m => m.Phone == cleanedPhone && m.UserAccountId != null, ct);
-                if (memberByPhone?.UserAccountId is int uid)
-                {
-                    account = await db.UserAccounts.AsNoTracking()
-                        .FirstOrDefaultAsync(u => u.UserAccountId == uid && u.RoleCode == "Customer" && u.IsActive, ct);
-                }
-            }
-        }
+        var account = await db.UserAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive &&
+                (u.Email == normalizedEmail || u.LoginName == normalizedEmail), ct);
 
         if (account is null)
-        {
-            return new(false, isEmail
-                ? "Không tìm thấy tài khoản hội viên nào sử dụng email này."
-                : "Không tìm thấy tài khoản hội viên nào sử dụng số điện thoại này.");
-        }
+            return new(false, "Không tìm thấy tài khoản hội viên nào sử dụng email này.");
 
-        string? targetEmail = account.Email?.Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(targetEmail) || !EmailRegex.IsMatch(targetEmail))
-        {
-            var member = await db.Members.AsNoTracking()
-                .FirstOrDefaultAsync(m => m.UserAccountId == account.UserAccountId, ct);
-            targetEmail = member?.Email?.Trim().ToLowerInvariant();
-        }
-
-        if (string.IsNullOrEmpty(targetEmail) || !EmailRegex.IsMatch(targetEmail))
-            return new(false, "Tài khoản này chưa gắn địa chỉ email nhận mã OTP. Vui lòng liên hệ quầy rạp 1900 8888.");
-
-        return new(true, null, targetEmail);
+        return new(true, null, normalizedEmail);
     }
 
     public async Task<CustomerAuthResult<bool>> ResetPasswordByEmailAsync(
