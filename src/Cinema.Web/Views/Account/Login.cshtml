@@ -107,6 +107,8 @@
 @section Scripts {
 <script>
     let loginMode = "pass";
+    let loginSubmitting = false;
+
     function switchLoginMode(m) {
         loginMode = m;
         document.getElementById("tabPassBtn").classList.toggle("active", m === "pass");
@@ -127,29 +129,55 @@
         b.innerText = msg;
     }
     function socialLogin(provider) {
-        window.StorylineToast.show(`Đang đăng nhập bằng ${provider}...`, "success");
-        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@@" + provider.toLowerCase() + ".com" });
-        setTimeout(() => { window.location.href = "/Account/Profile"; }, 550);
+        window.StorylineToast.show(`Đăng nhập bằng ${provider} (OAuth 2.0) sẽ được kích hoạt ở nhánh tích hợp Social Login. Hãy dùng tài khoản SĐT/Email đã đăng ký!`, "info");
     }
-    function handleLoginSubmit(e) {
+    async function handleLoginSubmit(e) {
         e.preventDefault();
+        if (loginSubmitting) return;
         const V = window.StorylineValidator;
-        if (loginMode === "pass") {
-            const id = document.getElementById("loginIdentity").value.trim();
-            const pw = document.getElementById("loginPassword").value;
-            if (!V.isValidPhone(id) && !V.isValidEmail(id)) {
-                showAuthMsg("Tài khoản phải là Số điện thoại Việt Nam (10 số) hoặc Email hợp lệ.", true);
+
+        if (loginMode === "otp") {
+            showAuthMsg("Đăng nhập OTP SMS cần cấu hình SMS Gateway. Vui lòng chuyển sang tab Mật khẩu để đăng nhập bằng tài khoản SQL Server.", true);
+            return;
+        }
+
+        const identity = document.getElementById("loginIdentity").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        const rememberMe = document.getElementById("rememberMe").checked;
+
+        if (!V.isValidPhone(identity) && !V.isValidEmail(identity)) {
+            showAuthMsg("Tài khoản phải là Số điện thoại Việt Nam (10 số) hoặc Email hợp lệ.", true);
+            return;
+        }
+        if (password.length < 6) {
+            showAuthMsg("Mật khẩu tối thiểu 6 ký tự.", true);
+            return;
+        }
+
+        const btn = e.target.querySelector("button[type='submit']");
+        loginSubmitting = true;
+        if (btn) { btn.disabled = true; btn.innerText = "Đang xác thực..."; }
+
+        try {
+            const res = await fetch("/api/customer/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ identity, password, rememberMe })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showAuthMsg(data.message || "Sai tài khoản hoặc mật khẩu.", true);
                 return;
             }
-            if (pw.length < 6) { showAuthMsg("Mật khẩu tối thiểu 6 ký tự.", true); return; }
-        } else {
-            const otpPhone = V.cleanPhone(document.getElementById("loginOtpPhone").value);
-            const otp = document.getElementById("loginOtpCode").value.trim();
-            if (!V.isValidPhone(otpPhone)) { showAuthMsg("Số điện thoại nhận OTP không hợp lệ (10 số, đầu 03/05/07/08/09).", true); return; }
-            if (!V.isValidOtp(otp)) { showAuthMsg("Mã OTP phải gồm đúng 6 chữ số (VD: 123456).", true); return; }
+            window.StorylineAuth.login(data.user);
+            window.StorylineToast.show(`Chào mừng ${data.user.name} quay trở lại!`, "success");
+            window.location.href = "/Account/Profile";
+        } catch {
+            showAuthMsg("Không thể kết nối máy chủ. Vui lòng thử lại.", true);
+        } finally {
+            loginSubmitting = false;
+            if (btn) { btn.disabled = false; btn.innerText = "Đăng Nhập"; }
         }
-        window.StorylineAuth.login({ name: "Nguyễn Văn An", tier: "Gold", points: 250, phone: "0912345678", email: "an.nguyen@@gmail.com" });
-        window.location.href = "/Account/Profile";
     }
 </script>
 }
