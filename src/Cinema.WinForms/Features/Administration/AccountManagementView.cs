@@ -25,10 +25,11 @@ internal sealed class AccountManagementView : AdminView
     private readonly TextBox login = AdminUi.Text(maxLength: 50);
     private readonly TextBox displayName = AdminUi.Text(maxLength: 120);
     private readonly TextBox email = AdminUi.Text(maxLength: 254);
-    private readonly TextBox phone = AdminUi.Text(maxLength: 20);
-    private readonly TextBox employeeCode = AdminUi.Text(maxLength: 20);
+    private readonly TextBox phone = AdminUi.Text("10 chữ số, bắt đầu bằng 0", 10);
+    private readonly TextBox employeeCode = new() { ReadOnly = true, PlaceholderText = "Tự sinh khi lưu", BackColor = UiTheme.MainBg, TabStop = false };
     private readonly ComboBox role = ManagerUi.FilterBox(200, "Nhân viên", "Quản lý", "Admin");
-    private readonly TextBox initialPassword = new() { UseSystemPasswordChar = true, PlaceholderText = "≥ 12 ký tự, có hoa, thường, số" };
+    private readonly TextBox initialPassword = new() { PlaceholderText = "≥ 12 ký tự, có hoa, thường, số" };
+    private readonly Panel initialPasswordHost;
     private readonly Label initialPasswordLabel = new() { Text = "Mật khẩu ban đầu", AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small };
     private readonly Button resetPassword = AdminUi.Sized(UiTheme.SecondaryButton("Đặt lại MK"), 110);
     private readonly Button toggleStatus = AdminUi.Sized(UiTheme.DangerOutlineButton("Khóa"), 100);
@@ -51,9 +52,8 @@ internal sealed class AccountManagementView : AdminView
         search.Width = 230;
         search.Margin = new Padding(0, 4, 8, 0);
         roleFilter.Margin = statusFilter.Margin = new Padding(0, 4, 8, 0);
-        var find = AdminUi.Sized(UiTheme.SecondaryButton("Lọc"), 70);
         var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm tài khoản"), 150);
-        toolbar.Controls.AddRange([search, roleFilter, statusFilter, find, add]);
+        toolbar.Controls.AddRange([search, roleFilter, statusFilter, add]);
 
         var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
         pager.Controls.AddRange([next, pageLabel, prev]);
@@ -75,8 +75,9 @@ internal sealed class AccountManagementView : AdminView
         AdminUi.AddField(fields, "Vai trò", role);
         initialPasswordLabel.Margin = new Padding(0, 8, 0, 2);
         fields.Controls.Add(initialPasswordLabel);
-        initialPassword.Dock = DockStyle.Top;
-        fields.Controls.Add(initialPassword);
+        initialPasswordHost = AdminUi.WithReveal(initialPassword);
+        initialPasswordHost.Dock = DockStyle.Top;
+        fields.Controls.Add(initialPasswordHost);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 12, 0, 0) };
         actions.Controls.AddRange([resetPassword, toggleStatus]);
@@ -86,18 +87,14 @@ internal sealed class AccountManagementView : AdminView
         detail.Controls.Add(fields);
 
         Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(detail);
 
         // ---- Sự kiện ----
-        find.Click += async (_, _) => { page = 1; await ReloadAsync(); };
-        search.KeyDown += async (_, e) =>
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            page = 1;
-            await ReloadAsync();
-        };
+        AdminUi.OnTypingPaused(search, async () => { page = 1; await ReloadAsync(); });
+        roleFilter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
+        statusFilter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
+        phone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
         prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
         next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
         add.Click += (_, _) => StartCreate();
@@ -169,7 +166,7 @@ internal sealed class AccountManagementView : AdminView
 
         bool internalRole = AdminUi.Roles.Any(r => r.Code == row.Role);
         role.SelectedItem = AdminUi.RoleLabel(row.Role);
-        initialPassword.Visible = initialPasswordLabel.Visible = false;
+        initialPasswordHost.Visible = initialPasswordLabel.Visible = false;
         resetPassword.Enabled = toggleStatus.Enabled = save.Enabled = internalRole;
         toggleStatus.Text = row.IsActive ? "Khóa" : "Mở khóa";
         toggleStatus.Visible = true;
@@ -185,7 +182,7 @@ internal sealed class AccountManagementView : AdminView
         foreach (var box in new[] { login, displayName, email, phone, employeeCode, initialPassword })
             box.Clear();
         role.SelectedIndex = 0;
-        initialPassword.Visible = initialPasswordLabel.Visible = true;
+        initialPasswordHost.Visible = initialPasswordLabel.Visible = true;
         resetPassword.Visible = toggleStatus.Visible = false;
         save.Enabled = true;
         login.Focus();
@@ -201,6 +198,12 @@ internal sealed class AccountManagementView : AdminView
         }
         if (!creating && selected is null)
             return;
+        if (phone.Text.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(phone.Text.Trim(), "^0[0-9]{9}$"))
+        {
+            AdminUi.Info(FindForm(), "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+            phone.Focus();
+            return;
+        }
 
         var input = new AdminAccountInput(login.Text.Trim(), displayName.Text.Trim(), Blank(email.Text), Blank(phone.Text),
             Blank(employeeCode.Text), roleCode, creating ? initialPassword.Text : null);

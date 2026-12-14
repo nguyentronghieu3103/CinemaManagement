@@ -59,6 +59,9 @@ namespace Cinema.Web
             builder.Services.AddScoped<MembershipService>();
             builder.Services.AddScoped<AdminConsoleService>();
             builder.Services.AddHostedService<ManagerPermissionBootstrap>();
+            builder.Services.AddHostedService<AdminSchemaBootstrap>();
+            builder.Services.AddScoped<ShiftOptionsService>();
+            builder.Services.AddSingleton<BrandingStore>();
             builder.Services.AddScoped<AdminCatalogService>();
             builder.Services.AddScoped<AdminSystemService>();
             builder.Services.AddScoped<AdminSystemStatusService>();
@@ -225,6 +228,7 @@ namespace Cinema.Web
             app.UseAuthentication();
             app.UseAuthorization();
             app.UseMiddleware<ManagerPermissionMiddleware>();
+            app.UseMiddleware<EmployeePermissionMiddleware>();
             app.MapControllers();
             app.MapStaticAssets();
             app.MapControllerRoute(

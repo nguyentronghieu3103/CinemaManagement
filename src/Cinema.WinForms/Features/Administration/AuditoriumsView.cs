@@ -35,9 +35,6 @@ internal sealed class AuditoriumsView : AdminView
 
         card.Controls.Add(grid);
         card.Controls.Add(toolbar);
-        card.Controls.Add(AdminUi.Note(
-            "Phòng mới được sinh ghế tự động theo số hàng × cột. Phòng đã có suất chiếu không xóa được (giữ lịch sử vé) – hãy chuyển sang Bảo trì. " +
-            "Đổi sơ đồ hoặc bảo trì phòng đang có suất sắp chiếu cần dừng/hủy các suất đó trước."));
         Body.Controls.Add(card);
 
         add.Click += async (_, _) => await CreateAsync();
@@ -77,7 +74,10 @@ internal sealed class AuditoriumsView : AdminView
 
     private async Task CreateAsync()
     {
-        using var dialog = new AuditoriumDialog(null);
+        string code = "";
+        if (!await RunAsync(async () => code = await api.GetNextAuditoriumCodeAsync(CancellationToken.None)))
+            return;
+        using var dialog = new AuditoriumDialog(null, code);
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.CreateInput is not { } input)
             return;
         ManagerAuditoriumRow? created = null;
@@ -94,7 +94,7 @@ internal sealed class AuditoriumsView : AdminView
             AdminUi.Info(FindForm(), "Chọn một phòng chiếu trước.");
             return;
         }
-        using var dialog = new AuditoriumDialog(room);
+        using var dialog = new AuditoriumDialog(room, room.Code);
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.UpdateInput is not { } input)
             return;
         if (await RunAsync(() => api.UpdateAuditoriumAsync(room.Id, input, CancellationToken.None)))
@@ -130,8 +130,8 @@ internal sealed class AuditoriumsView : AdminView
     private sealed class AuditoriumDialog : Form
     {
         private readonly bool creating;
-        private readonly TextBox code = AdminUi.Text("VD: P05", 24);
-        private readonly TextBox name = AdminUi.Text("VD: Phòng 05", 100);
+        private readonly TextBox code = new() { ReadOnly = true, BackColor = UiTheme.MainBg, TabStop = false };
+        private readonly TextBox name = AdminUi.Text("Tên phòng", 100);
         private readonly CheckBox supports3D = new() { Text = "Hỗ trợ chiếu 3D", AutoSize = true };
         private readonly CheckBox isActive = new() { Text = "Đang hoạt động (bỏ tick = Bảo trì)", AutoSize = true, Checked = true };
         private readonly NumericUpDown rows = AdminUi.Number(1, 26);
@@ -140,9 +140,10 @@ internal sealed class AuditoriumsView : AdminView
         private readonly NumericUpDown vipTo = AdminUi.Number(0, 26);
         private readonly NumericUpDown sweetboxRows = AdminUi.Number(0, 25);
 
-        internal AuditoriumDialog(ManagerAuditoriumRow? room)
+        internal AuditoriumDialog(ManagerAuditoriumRow? room, string suggestedCode)
         {
             creating = room is null;
+            code.Text = suggestedCode;
             Text = creating ? "Thêm phòng chiếu" : $"Sửa phòng {room!.Code}";
             Font = UiTheme.Body;
             BackColor = UiTheme.CardBg;
@@ -150,14 +151,15 @@ internal sealed class AuditoriumsView : AdminView
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(560, creating ? 430 : 230);
+            ClientSize = new Size(700, creating ? 430 : 230);
             Padding = new Padding(22, 18, 22, 16);
 
             var grid = AdminUi.FieldGrid();
             if (creating)
             {
-                AdminUi.AddRow(grid, "Mã phòng", code);
+                AdminUi.AddRow(grid, "Mã phòng", code, "tự sinh");
                 AdminUi.AddRow(grid, "Tên phòng", name);
+                name.Text = suggestedCode.Length > 1 ? "Phòng " + suggestedCode[1..] : "";
                 AdminUi.AddRow(grid, "Số hàng", rows, "A, B, C… (tối đa 26)");
                 AdminUi.AddRow(grid, "Số cột", columns, "tối đa 40");
                 AdminUi.AddRow(grid, "VIP từ hàng", vipFrom, "0 = không có VIP");
@@ -195,9 +197,9 @@ internal sealed class AuditoriumsView : AdminView
 
             ok.Click += (_, _) =>
             {
-                if ((creating && string.IsNullOrWhiteSpace(code.Text)) || string.IsNullOrWhiteSpace(name.Text))
+                if (string.IsNullOrWhiteSpace(name.Text))
                 {
-                    AdminUi.Info(this, "Cần nhập mã phòng và tên phòng.");
+                    AdminUi.Info(this, "Cần nhập tên phòng.");
                     return;
                 }
                 DialogResult = DialogResult.OK;
@@ -205,7 +207,7 @@ internal sealed class AuditoriumsView : AdminView
         }
 
         internal AdminAuditoriumInput? CreateInput => creating
-            ? new AdminAuditoriumInput(code.Text.Trim().ToUpperInvariant(), name.Text.Trim(), supports3D.Checked,
+            ? new AdminAuditoriumInput("", name.Text.Trim(), supports3D.Checked,
                 (short)rows.Value, (short)columns.Value, (short)vipFrom.Value, (short)vipTo.Value, (short)sweetboxRows.Value)
             : null;
 

@@ -36,10 +36,6 @@ internal sealed class BackupRestoreView : AdminView
         toolbar.Controls.Add(refresh);
         list.Controls.Add(grid);
         list.Controls.Add(toolbar);
-        list.Controls.Add(AdminUi.Note(
-            "Danh sách lấy từ lịch sử sao lưu của SQL Server (msdb). File .bak nằm trên máy chạy SQL Server; " +
-            "SQL Server Express không có lịch tự động nên hãy sao lưu thủ công trước khi demo hoặc chuyển máy."));
-
         var right = AdminUi.Card("Sao lưu mới", DockStyle.Right, 360);
         var fields = AdminUi.FieldStack();
         AdminUi.AddField(fields, "Cơ sở dữ liệu", database);
@@ -53,7 +49,7 @@ internal sealed class BackupRestoreView : AdminView
         right.Controls.Add(backup);
 
         Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(right);
 
         refresh.Click += async (_, _) => await ReloadAsync();

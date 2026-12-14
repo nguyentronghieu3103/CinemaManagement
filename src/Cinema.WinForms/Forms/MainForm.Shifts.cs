@@ -60,7 +60,16 @@ public partial class MainForm
     {
         if (shiftRequest is not null || posApi is null)
             return;
-        using var dialog = new OpenShiftDialog(terminal);
+        Cinema.Shared.DTOs.PosShiftOptions? options = null;
+        try
+        {
+            options = await posApi.GetShiftOptionsAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or PosPaymentApiException or System.Text.Json.JsonException)
+        {
+            // Không tải được danh mục thì vẫn cho nhập tay như trước.
+        }
+        using var dialog = new OpenShiftDialog(terminal, options);
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;
 

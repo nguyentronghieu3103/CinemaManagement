@@ -27,6 +27,9 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private readonly CancellationTokenSource lifetime = new();
         private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
         private int cleanupMinutes = 20;
+        private bool optionsReady;
+        private ManagerShowtimeRow[] nearbyShowtimes = Array.Empty<ManagerShowtimeRow>();
+        private DateOnly? loadedDay;
 
         public AddShowtimeModal()
         {
@@ -53,7 +56,12 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             btnSave.Enabled = false;
 
             cboMovie.SelectedIndexChanged += (_, _) => UpdateEndTime();
-            dtpDate.ValueChanged += (_, _) => UpdateEndTime();
+            cboRoom.SelectedIndexChanged += (_, _) => UpdateEndTime();
+            dtpDate.ValueChanged += async (_, _) =>
+            {
+                UpdateEndTime();
+                await LoadNearbyShowtimesAsync();
+            };
             dtpStartTime.ValueChanged += (_, _) => UpdateEndTime();
             cboMovie.Validating += (_, _) => errors.SetError(cboMovie, cboMovie.SelectedItem is null ? "Chọn phim." : string.Empty);
             cboRoom.Validating += (_, _) => errors.SetError(cboRoom, cboRoom.SelectedItem is null ? "Chọn phòng và định dạng." : string.Empty);
@@ -87,11 +95,51 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                     cboMovie.SelectedIndex = 0;
                 if (cboRoom.Items.Count > 0)
                     cboRoom.SelectedIndex = 0;
-                btnSave.Enabled = cboMovie.Items.Count > 0 && cboRoom.Items.Count > 0;
+                optionsReady = cboMovie.Items.Count > 0 && cboRoom.Items.Count > 0;
+                btnSave.Enabled = optionsReady;
                 if (cboMovie.Items.Count == 0)
                     lblNote.Text = "Chưa có phim nào được Admin cấp phép chiếu.";
                 UpdateEndTime();
             }, "Chưa tải được danh sách phim và phòng.");
+            await LoadNearbyShowtimesAsync();
+        }
+
+        /// <summary>Tải suất của ngày đang chọn và ngày trước đó (suất khuya kéo qua 0h) để báo trùng lịch ngay khi chọn giờ.</summary>
+        private async Task LoadNearbyShowtimesAsync()
+        {
+            var day = DateOnly.FromDateTime(dtpDate.Value);
+            if (api is null || loadedDay == day)
+                return;
+            try
+            {
+                var today = await api.GetShowtimesAsync(day, lifetime.Token);
+                var previous = await api.GetShowtimesAsync(day.AddDays(-1), lifetime.Token);
+                nearbyShowtimes = today.Concat(previous).ToArray();
+                loadedDay = day;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or PosPaymentApiException or System.Text.Json.JsonException
+                                           or OperationCanceledException)
+            {
+                // Không tải được thì máy chủ vẫn kiểm tra trùng lịch khi lưu.
+                nearbyShowtimes = Array.Empty<ManagerShowtimeRow>();
+            }
+            if (!IsDisposed)
+                UpdateEndTime();
+        }
+
+        /// <summary>Lý do không thể xếp suất (giờ đã qua, trùng suất khác cùng phòng) hoặc null nếu hợp lệ.</summary>
+        private string? ScheduleProblem(DateTime busy)
+        {
+            if (StartLocal <= DateTime.Now)
+                return $"Giờ bắt đầu {StartLocal:HH:mm dd/MM} đã qua. Hãy chọn giờ ở tương lai.";
+            if (cboRoom.SelectedItem is not RoomItem room)
+                return null;
+            var conflict = nearbyShowtimes.FirstOrDefault(s =>
+                s.AuditoriumId == room.Room.Id && s.SalesStatus != ManagerShowtimeStatus.Cancelled &&
+                StartLocal < s.BusyUntil.LocalDateTime && s.StartsAt.LocalDateTime < busy);
+            return conflict is null ? null
+                : $"Trùng lịch với suất {conflict.Code} \"{conflict.Movie}\" ({conflict.StartsAt:HH:mm}–{conflict.BusyUntil:HH:mm}, " +
+                  $"đã gồm dọn phòng) ở {room.Room.Name}. Hãy chọn giờ hoặc phòng khác.";
         }
 
         private DateTime StartLocal => dtpDate.Value.Date + dtpStartTime.Value.TimeOfDay;
@@ -107,6 +155,15 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             var end = StartLocal.AddMinutes(item.Movie.DurationMinutes);
             var busy = end.AddMinutes(cleanupMinutes);
             txtEndTime.Text = $"{end:HH:mm dd/MM} · phòng trống lại lúc {busy:HH:mm}";
+            if (ScheduleProblem(busy) is { } problem)
+            {
+                lblNote.Text = "⚠ " + problem;
+                lblNote.ForeColor = UiTheme.Danger;
+                btnSave.Enabled = false;
+                return;
+            }
+            lblNote.ForeColor = UiTheme.TextMuted;
+            btnSave.Enabled = optionsReady && api is not null;
             lblNote.Text = $"Phòng bị chiếm từ {StartLocal:HH:mm} đến {busy:HH:mm} (gồm {cleanupMinutes} phút dọn dẹp). " +
                            "Suất mới ở trạng thái Chưa mở bán: hãy đặt giá rồi bấm Mở bán.";
         }
@@ -117,9 +174,11 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 return;
             if (cboMovie.SelectedItem is not MovieItem movie || cboRoom.SelectedItem is not RoomItem room)
                 return;
-            if (StartLocal <= DateTime.Now)
+            var busyUntil = StartLocal.AddMinutes(movie.Movie.DurationMinutes + cleanupMinutes);
+            if (ScheduleProblem(busyUntil) is { } problem)
             {
-                errors.SetError(dtpStartTime, "Giờ bắt đầu phải ở tương lai.");
+                errors.SetError(dtpStartTime, problem);
+                MessageBox.Show(this, problem, "Không thể xếp suất", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 

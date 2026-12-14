@@ -36,6 +36,20 @@ namespace Cinema.WinForms.Features.Pricing
             numExtra.Value = Clamp(numExtra, surcharge);
             bool editable = row.SalesStatus != ManagerShowtimeStatus.Cancelled && row.StartsAt > DateTimeOffset.Now;
             btnSave.Enabled = editable;
+            if (!editable)
+            {
+                // Nói rõ vì sao không lưu được thay vì chỉ làm mờ nút.
+                foreach (var number in new[] { numStd, numVip, numCouple, numExtra })
+                    number.Enabled = false;
+                Controls.Add(new Label
+                {
+                    Text = row.SalesStatus == ManagerShowtimeStatus.Cancelled
+                        ? "Suất đã hủy nên không đổi giá được."
+                        : "Suất đã bắt đầu hoặc đã chiếu xong nên không đổi giá được. Chỉ sửa giá các suất sắp chiếu.",
+                    ForeColor = UiTheme.Danger, Font = UiTheme.Body, AutoSize = false,
+                    Location = new Point(20, btnSave.Top - 4), Size = new Size(Math.Max(120, btnSave.Left - 30), btnSave.Height + 8)
+                });
+            }
             if (row.SoldTickets > 0)
                 lblExtra.Text += " (vé đã bán giữ giá cũ)";
         }

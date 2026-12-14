@@ -24,7 +24,9 @@ internal sealed class AuditLogView : AdminView
         ("MovieUpdated", "Sửa thông tin phim"),
         ("MovieLicenseUpdated", "Cập nhật cấp phép phim"),
         ("MovieDeleted", "Xóa phim"),
-        ("DistributorRenamed", "Đổi tên nhà phát hành"),
+        ("DistributorCreated", "Thêm nhà phát hành"),
+        ("DistributorUpdated", "Sửa nhà phát hành"),
+        ("DistributorDeleted", "Xóa nhà phát hành"),
         ("AuditoriumCreated", "Thêm phòng chiếu"),
         ("AuditoriumUpdated", "Sửa phòng chiếu"),
         ("AuditoriumDeleted", "Xóa phòng chiếu"),
@@ -79,7 +81,7 @@ internal sealed class AuditLogView : AdminView
         detail.Controls.Add(fields);
 
         Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(detail);
 
         filter.Click += async (_, _) => { page = 1; await ReloadAsync(); };

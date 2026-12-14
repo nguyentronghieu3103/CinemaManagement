@@ -13,6 +13,10 @@ namespace Cinema.WinForms.Features.Shifts
         private readonly CancellationTokenSource lifetime = new();
         private readonly Button movements = new() { Text = "Xem giao dịch", Size = new Size(122, 36) };
         private readonly Button reload = new() { Text = "Tải lại", Size = new Size(82, 28), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        private readonly Button btnShiftOptions = new()
+        {
+            Text = "⚙ Ca làm & quầy", Size = new Size(140, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right, Cursor = Cursors.Hand
+        };
         private const string AllEmployees = "Tất cả nhân viên";
         private readonly ComboBox cboStatusFilter = ManagerUi.FilterBox(150, "Tất cả trạng thái", "Chờ duyệt", "Kiểm đếm lại", "Đã đối soát");
         private readonly ComboBox cboEmployeeFilter = ManagerUi.FilterBox(180, AllEmployees);
@@ -58,12 +62,27 @@ namespace Cinema.WinForms.Features.Shifts
             cboEmployeeFilter.Location = new Point(cboStatusFilter.Left - cboEmployeeFilter.Width - 8, 30);
             pnlHeader.Controls.Add(cboEmployeeFilter);
             pnlHeader.Controls.Add(cboStatusFilter);
+            btnShiftOptions.Location = new Point(cboEmployeeFilter.Left - btnShiftOptions.Width - 12, 29);
+            pnlHeader.Controls.Add(btnShiftOptions);
+            btnShiftOptions.Click += async (_, _) => await OpenShiftOptionsAsync();
             cboStatusFilter.SelectedIndexChanged += async (_, _) => await ApplyFilterAsync();
             cboEmployeeFilter.SelectedIndexChanged += async (_, _) =>
             {
                 if (!refreshingFilter)
                     await ApplyFilterAsync();
             };
+        }
+
+        /// <summary>Quản lý tạo/sửa ca làm mẫu và quầy bán để nhân viên chọn khi mở ca.</summary>
+        private async Task OpenShiftOptionsAsync()
+        {
+            if (api is null)
+                return;
+            PosShiftOptions? options = null;
+            if (!await ManagerUi.RunAsync(this, async () => options = await api.GetShiftOptionsAsync(lifetime.Token)) || options is null)
+                return;
+            using var dialog = new ShiftOptionsDialog(api, options);
+            dialog.ShowDialog(FindForm());
         }
 
         private Task ApplyFilterAsync() => RunAsync((client, ct) =>

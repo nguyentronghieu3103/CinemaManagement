@@ -30,9 +30,52 @@ internal static class AdminUi
             card.Controls.Add(new Label
             {
                 Text = title.ToUpperInvariant(), Font = UiTheme.H3, ForeColor = UiTheme.TextMain,
-                AutoSize = true, Location = new Point(18, 18)
+                AutoSize = true, Location = new Point(18, 18), UseMnemonic = false
             });
         return card;
+    }
+
+    /// <summary>Thanh kéo giữa danh sách và thẻ chi tiết bên phải: kéo sang trái để mở rộng thẻ chi tiết.</summary>
+    internal static Splitter Splitter() => new()
+    {
+        Dock = DockStyle.Right, Width = 12, BackColor = UiTheme.MainBg, MinSize = 300, MinExtra = 360, Cursor = Cursors.VSplit
+    };
+
+    /// <summary>Gọi lại <paramref name="action"/> khi người dùng ngừng gõ một lúc (lọc tự động, không cần nút Lọc).</summary>
+    internal static void OnTypingPaused(TextBox box, Func<Task> action, int delayMs = 400)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = delayMs };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            await action();
+        };
+        box.TextChanged += (_, _) =>
+        {
+            timer.Stop();
+            timer.Start();
+        };
+        box.Disposed += (_, _) => timer.Dispose();
+    }
+
+    /// <summary>Ô mật khẩu kèm nút con mắt để hiện/ẩn ký tự đã nhập.</summary>
+    internal static Panel WithReveal(TextBox box)
+    {
+        box.UseSystemPasswordChar = true;
+        box.Dock = DockStyle.Fill;
+        var host = new Panel { Height = box.PreferredHeight + 2, BackColor = Color.Transparent };
+        var eye = new CheckBox
+        {
+            Appearance = Appearance.Button, Text = "👁", Dock = DockStyle.Right, Width = 36, FlatStyle = FlatStyle.Flat,
+            TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand, TabStop = false, BackColor = UiTheme.CardBg
+        };
+        eye.FlatAppearance.BorderColor = UiTheme.Border;
+        eye.FlatAppearance.CheckedBackColor = ColorTranslator.FromHtml("#DBEAFE");
+        eye.CheckedChanged += (_, _) => box.UseSystemPasswordChar = !eye.Checked;
+        new ToolTip().SetToolTip(eye, "Hiện / ẩn mật khẩu");
+        host.Controls.Add(box);
+        host.Controls.Add(eye);
+        return host;
     }
 
     /// <summary>Khoảng trống giữa các thẻ khi dùng Dock.</summary>
@@ -65,7 +108,7 @@ internal static class AdminUi
         table.Controls.Add(new Label
         {
             Text = label, AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small,
-            Margin = new Padding(0, 8, 0, 2)
+            Margin = new Padding(0, 8, 0, 2), UseMnemonic = false
         });
         input.Dock = DockStyle.Top;
         input.Margin = new Padding(0, 0, 0, 2);
@@ -93,7 +136,7 @@ internal static class AdminUi
     internal static Label Section(string text) => new()
     {
         Text = text.ToUpperInvariant(), AutoSize = true, Font = UiTheme.H3, ForeColor = UiTheme.TextMain,
-        Margin = new Padding(0, 18, 0, 2)
+        Margin = new Padding(0, 18, 0, 2), UseMnemonic = false
     };
 
     /// <summary>Thêm nút chiếm hết bề ngang vào FieldStack.</summary>
@@ -123,7 +166,7 @@ internal static class AdminUi
         table.Controls.Add(new Label
         {
             Text = label, AutoSize = true, ForeColor = UiTheme.TextMain, Font = UiTheme.Body,
-            Margin = new Padding(0, 10, 12, 4)
+            Margin = new Padding(0, 10, 12, 4), UseMnemonic = false
         });
         input.Margin = new Padding(0, 6, 0, 4);
         input.Width = input is NumericUpDown or DateTimePicker ? 140 : 360;
@@ -192,16 +235,18 @@ internal static class AdminUi
         var message = new Label
         {
             Text = operation + "\nNhập lại mật khẩu của bạn để xác nhận.", Location = new Point(22, 18),
-            Size = new Size(386, 58), ForeColor = UiTheme.TextMain
+            Size = new Size(386, 58), ForeColor = UiTheme.TextMain, UseMnemonic = false
         };
-        var password = new TextBox { UseSystemPasswordChar = true, Location = new Point(22, 84), Width = 386, PlaceholderText = "Mật khẩu hiện tại" };
+        var password = new TextBox { PlaceholderText = "Mật khẩu hiện tại" };
+        var passwordHost = WithReveal(password);
+        passwordHost.SetBounds(22, 84, 386, passwordHost.Height);
         var cancel = UiTheme.SecondaryButton("Hủy");
         cancel.SetBounds(222, 134, 90, 36);
         cancel.DialogResult = DialogResult.Cancel;
         var confirm = UiTheme.DangerOutlineButton("Xác nhận");
         confirm.SetBounds(318, 134, 90, 36);
         confirm.DialogResult = DialogResult.OK;
-        dialog.Controls.AddRange([message, password, cancel, confirm]);
+        dialog.Controls.AddRange([message, passwordHost, cancel, confirm]);
         dialog.AcceptButton = confirm;
         dialog.CancelButton = cancel;
         return dialog.ShowDialog(owner) == DialogResult.OK && password.Text.Length > 0 ? password.Text : null;

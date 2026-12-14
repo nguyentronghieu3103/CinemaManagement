@@ -34,7 +34,7 @@ internal sealed class MovieCatalogView : AdminView
     private readonly Button next = AdminUi.Sized(UiTheme.SecondaryButton("›"), 40);
 
     // Chi tiết
-    private readonly Label detailTitle = new() { Font = UiTheme.H3, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new System.Drawing.Point(18, 18) };
+    private readonly Label detailTitle = new() { Font = UiTheme.H3, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new System.Drawing.Point(18, 18), UseMnemonic = false };
     private readonly TextBox title = AdminUi.Text(maxLength: 200);
     private readonly TextBox genre = AdminUi.Text("Hành động, Hoạt hình…", 80);
     private readonly NumericUpDown duration = AdminUi.Number(1, 600);
@@ -72,9 +72,8 @@ internal sealed class MovieCatalogView : AdminView
         var toolbar = AdminUi.Toolbar();
         search.Width = 220;
         search.Margin = licenseFilter.Margin = new Padding(0, 4, 8, 0);
-        var filter = AdminUi.Sized(UiTheme.SecondaryButton("Lọc"), 70);
         var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm phim"), 120);
-        toolbar.Controls.AddRange([search, licenseFilter, filter, add]);
+        toolbar.Controls.AddRange([search, licenseFilter, add]);
         var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
         pager.Controls.AddRange([next, pageLabel, prev]);
         list.Controls.Add(grid);
@@ -82,7 +81,7 @@ internal sealed class MovieCatalogView : AdminView
         list.Controls.Add(toolbar);
 
         // ---- Chi tiết + cấp phép ----
-        var detail = AdminUi.Card(dock: DockStyle.Right, size: 400);
+        var detail = AdminUi.Card(dock: DockStyle.Right, size: 470);
         detail.Padding = new Padding(18, 50, 8, 12);
         detail.Controls.Add(detailTitle);
         var stack = AdminUi.ScrollStack(detail);
@@ -111,18 +110,12 @@ internal sealed class MovieCatalogView : AdminView
         licenseControls.AddRange(stack.Controls.Cast<Control>().Skip(before));
 
         Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(detail);
 
         // ---- Sự kiện ----
-        filter.Click += async (_, _) => { page = 1; await ReloadAsync(); };
-        search.KeyDown += async (_, e) =>
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            page = 1;
-            await ReloadAsync();
-        };
+        AdminUi.OnTypingPaused(search, async () => { page = 1; await ReloadAsync(); });
+        licenseFilter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
         prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
         next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
         add.Click += (_, _) => StartCreate();
@@ -209,6 +202,8 @@ internal sealed class MovieCatalogView : AdminView
         genre.Text = m.Genre;
         duration.Value = Math.Clamp(m.DurationMinutes, (int)duration.Minimum, (int)duration.Maximum);
         ageRating.SelectedItem = m.AgeRating;
+        releaseDate.MinDate = m.ReleaseDate is { } release && release < Today
+            ? release.ToDateTime(TimeOnly.MinValue) : Today.ToDateTime(TimeOnly.MinValue);
         AdminUi.SetDate(releaseDate, m.ReleaseDate);
         posterUrl.Text = m.PosterUrl ?? "";
         trailerUrl.Text = m.TrailerUrl ?? "";
@@ -239,6 +234,7 @@ internal sealed class MovieCatalogView : AdminView
             box.Clear();
         duration.Value = 100;
         ageRating.SelectedIndex = 0;
+        releaseDate.MinDate = Today.ToDateTime(TimeOnly.MinValue);
         AdminUi.SetDate(releaseDate, null);
         distributor.Text = "";
         // Phim mới luôn ở trạng thái Chờ duyệt; cấp phép sau khi đã lưu phim.
@@ -253,6 +249,11 @@ internal sealed class MovieCatalogView : AdminView
         if (string.IsNullOrWhiteSpace(title.Text) || string.IsNullOrWhiteSpace(genre.Text))
         {
             AdminUi.Info(FindForm(), "Cần nhập tên phim và thể loại.");
+            return null;
+        }
+        if (AdminUi.DateValue(releaseDate) is { } release && release < Today && release != current?.ReleaseDate)
+        {
+            AdminUi.Info(FindForm(), "Ngày khởi chiếu không được trước hôm nay.");
             return null;
         }
         return new AdminMovieInput(title.Text.Trim(), genre.Text.Trim(), Blank(synopsis.Text), Blank(castText.Text),
@@ -284,8 +285,18 @@ internal sealed class MovieCatalogView : AdminView
         if (status is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn && status != movie.LicenseStatus &&
             !AdminUi.Confirm(FindForm(), $"Chuyển phim \"{movie.Title}\" sang {LicenseLabel(status)}? Quản lý sẽ không xếp được suất mới cho phim này."))
             return;
-        var input = new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text),
-            AdminUi.DateValue(licenseStart), AdminUi.DateValue(licenseEnd), status);
+        DateOnly? from = AdminUi.DateValue(licenseStart), to = AdminUi.DateValue(licenseEnd);
+        string? problem = from is { } a && to is { } b && b < a ? "Ngày hết hạn bản quyền phải sau ngày bắt đầu."
+            : to is not null && from is null ? "Có ngày hết hạn thì phải có ngày bắt đầu bản quyền."
+            : status == AdminLicenseStatus.Approved && (from is null || to is null) ? "Cho phép chiếu cần có ngày bắt đầu và ngày hết hạn bản quyền."
+            : status == AdminLicenseStatus.Approved && to < Today ? "Ngày hết hạn bản quyền đã qua, không thể cho phép chiếu."
+            : null;
+        if (problem is not null)
+        {
+            AdminUi.Info(FindForm(), problem);
+            return;
+        }
+        var input = new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text), from, to, status);
         AdminMovieDetail? saved = null;
         if (!await RunAsync(async () => saved = await api.UpdateLicenseAsync(movie.Id, input, CancellationToken.None)) || saved is null)
             return;
@@ -327,6 +338,8 @@ internal sealed class MovieCatalogView : AdminView
 
     internal static string Period(DateOnly? from, DateOnly? to) =>
         from is null && to is null ? "—" : $"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}";
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
     private static string? Blank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

@@ -2,35 +2,67 @@ using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.Features.ShiftManagement;
 
+/// <summary>
+/// Mở ca bán. Nếu Quản lý đã tạo danh sách quầy và ca làm mẫu thì nhân viên chọn trong danh sách;
+/// chưa có danh sách thì nhập tay như trước.
+/// </summary>
 internal sealed class OpenShiftDialog : Form
 {
-    private readonly TextBox terminal = new() { MaxLength = 24, Dock = DockStyle.Fill };
-    private readonly TextBox shiftLabel = new() { MaxLength = 50, Dock = DockStyle.Fill, Text = "Ca bán" };
+    private readonly TextBox terminalText = new() { MaxLength = 24, Dock = DockStyle.Fill };
+    private readonly TextBox shiftText = new() { MaxLength = 50, Dock = DockStyle.Fill, Text = "Ca bán" };
+    private readonly ComboBox terminalPick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly ComboBox shiftPick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly NumericUpDown openingCash = new()
     {
         Maximum = 9_999_999_999_999_999_999m, ThousandsSeparator = true, Dock = DockStyle.Fill
     };
     private readonly TextBox note = new() { MaxLength = 400, Dock = DockStyle.Fill, Multiline = true };
+    private readonly bool pickTerminal;
+    private readonly bool pickShift;
 
-    internal OpenShiftDialog(string? lastTerminal)
+    private sealed record TerminalItem(PosTerminal Terminal)
+    {
+        public override string ToString() => $"{Terminal.Code} – {Terminal.Name}";
+    }
+
+    private sealed record ShiftItem(PosShiftTemplate Template)
+    {
+        public override string ToString() => $"{Template.Label} ({Template.StartLocal:HH\\:mm}–{Template.EndLocal:HH\\:mm})";
+    }
+
+    internal OpenShiftDialog(string? lastTerminal, PosShiftOptions? options = null)
     {
         Text = "Mở ca bán";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        ClientSize = new Size(460, 255);
+        ClientSize = new Size(480, 265);
         MinimizeBox = MaximizeBox = ShowInTaskbar = false;
-        terminal.Text = lastTerminal ?? "";
+        terminalText.Text = lastTerminal ?? "";
+
+        var terminals = options?.Terminals.Where(t => t.IsActive).ToList() ?? [];
+        var templates = options?.Templates.Where(t => t.IsActive).ToList() ?? [];
+        pickTerminal = terminals.Count > 0;
+        pickShift = templates.Count > 0;
+        foreach (var terminal in terminals)
+            terminalPick.Items.Add(new TerminalItem(terminal));
+        foreach (var template in templates)
+            shiftPick.Items.Add(new ShiftItem(template));
+        if (pickTerminal)
+            terminalPick.SelectedItem = terminalPick.Items.Cast<TerminalItem>()
+                .FirstOrDefault(item => item.Terminal.Code == lastTerminal) ?? terminalPick.Items[0];
+        if (pickShift)
+            shiftPick.SelectedItem = shiftPick.Items.Cast<ShiftItem>().FirstOrDefault(item => IsNow(item.Template)) ?? shiftPick.Items[0];
 
         var layout = new TableLayoutPanel { ColumnCount = 2, RowCount = 5, Padding = new Padding(12), Dock = DockStyle.Fill };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        AddField(layout, 0, "Mã quầy", terminal);
-        AddField(layout, 1, "Tên ca", shiftLabel);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        AddField(layout, 0, "Quầy", pickTerminal ? terminalPick : terminalText);
+        AddField(layout, 1, "Ca làm", pickShift ? shiftPick : shiftText);
         AddField(layout, 2, "Quỹ đầu ca (đ)", openingCash);
         AddField(layout, 3, "Ghi chú", note);
 
@@ -39,9 +71,9 @@ internal sealed class OpenShiftDialog : Form
         var cancel = new Button { Text = "Quay lại", AutoSize = true, DialogResult = DialogResult.Cancel };
         accept.Click += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(terminal.Text) || string.IsNullOrWhiteSpace(shiftLabel.Text))
+            if (string.IsNullOrWhiteSpace(TerminalCode) || string.IsNullOrWhiteSpace(ShiftLabel))
             {
-                MessageBox.Show(this, "Nhập mã quầy và tên ca.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Chọn quầy và ca làm.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -56,7 +88,24 @@ internal sealed class OpenShiftDialog : Form
         CancelButton = cancel;
     }
 
-    internal PosOpenShift Input => new(terminal.Text, shiftLabel.Text, openingCash.Value, note.Text);
+    private string TerminalCode => pickTerminal
+        ? (terminalPick.SelectedItem as TerminalItem)?.Terminal.Code ?? ""
+        : terminalText.Text;
+
+    private string ShiftLabel => pickShift
+        ? (shiftPick.SelectedItem as ShiftItem)?.Template.Label ?? ""
+        : shiftText.Text;
+
+    internal PosOpenShift Input => new(TerminalCode, ShiftLabel, openingCash.Value, note.Text);
+
+    /// <summary>Ca có khung giờ chứa giờ hiện tại (kể cả ca qua 0h) được chọn sẵn.</summary>
+    private static bool IsNow(PosShiftTemplate template)
+    {
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        return template.StartLocal < template.EndLocal
+            ? now >= template.StartLocal && now < template.EndLocal
+            : now >= template.StartLocal || now < template.EndLocal;
+    }
 
     private static void AddField(TableLayoutPanel layout, int row, string caption, Control input)
     {

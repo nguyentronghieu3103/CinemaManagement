@@ -38,6 +38,7 @@ public sealed class PosShiftService(CinemaDbContext db)
             label.Length is < 1 or > 50 || input.OpeningCash is < 0 or > 9_999_999_999_999_999_999m ||
             input.OpeningCash != decimal.Truncate(input.OpeningCash))
             throw new PosPaymentException("invalid_shift", "Nhập mã quầy, tên ca và quỹ đầu ca hợp lệ.");
+        var (scheduledStart, scheduledEnd) = await new ShiftOptionsService(db).ValidateOpeningAsync(terminal, label, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await LockEmployeeAsync(db, employeeId, ct);
@@ -54,6 +55,8 @@ public sealed class PosShiftService(CinemaDbContext db)
             EmployeeUserId = employeeId,
             TerminalCode = terminal,
             ShiftLabel = label,
+            ScheduledStartLocal = scheduledStart,
+            ScheduledEndLocal = scheduledEnd,
             WorkDateLocal = DateOnly.FromDateTime(Utc(now).ToOffset(CinemaLocalTime.Offset).DateTime),
             OpenedAtUtc = now,
             OpeningCash = input.OpeningCash,

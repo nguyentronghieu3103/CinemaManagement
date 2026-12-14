@@ -227,6 +227,16 @@ internal sealed class InternalPosApiClient(HttpClient http)
     internal Task<PosShiftReviewDetail> ReviewShiftAsync(int id, PosShiftReview input, CancellationToken ct) =>
         SaveShiftAsync<PosShiftReviewDetail, PosShiftReview>($"{id}/review", input, ct);
 
+    /// <summary>Ca làm mẫu và quầy bán do Quản lý tạo (Quản lý thấy cả mục đang tắt).</summary>
+    internal Task<PosShiftOptions> GetShiftOptionsAsync(CancellationToken ct) =>
+        GetShiftAsync<PosShiftOptions>("options", ct);
+
+    internal async Task<PosShiftOptions> SaveShiftOptionsAsync(PosShiftOptions input, CancellationToken ct)
+    {
+        using var response = await http.PutAsJsonAsync("api/internal/pos/shifts/options", input, ct);
+        return await ReadPaymentAsync<PosShiftOptions>(response, ct);
+    }
+
     private async Task<T> GetShiftAsync<T>(string path, CancellationToken ct)
     {
         using var response = await http.GetAsync($"api/internal/pos/shifts/{path}", ct);

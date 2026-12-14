@@ -26,9 +26,6 @@ internal sealed class SystemIntegrationsView : AdminView
         toolbar.Controls.AddRange([check, summary]);
         card.Controls.Add(grid);
         card.Controls.Add(toolbar);
-        card.Controls.Add(AdminUi.Note(
-            "Vì lý do bảo mật, khóa API và chuỗi kết nối không hiển thị/sửa từ máy khách. Cấu hình trong " +
-            "appsettings.json hoặc User Secrets của Cinema.Web (chuột phải project → Manage User Secrets) rồi khởi động lại server."));
         Body.Controls.Add(card);
 
         check.Click += async (_, _) => await ReloadAsync();

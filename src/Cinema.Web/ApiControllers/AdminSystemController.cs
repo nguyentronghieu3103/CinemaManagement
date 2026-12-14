@@ -8,8 +8,17 @@ namespace Cinema.Web.ApiControllers;
 /// <summary>Hệ thống &amp; API ngoài, nhật ký lỗi, bảo trì dữ liệu, sao lưu &amp; phục hồi CSDL (chỉ Admin).</summary>
 [Route(AdminApiControllerBase.Prefix)]
 public sealed class AdminSystemController(AdminSystemService system, AdminSystemStatusService status,
-    AdminErrorLogStore errorLog) : AdminApiControllerBase
+    AdminErrorLogStore errorLog, BrandingStore branding) : AdminApiControllerBase
 {
+    [HttpPost("settings/logo")]
+    [RequestSizeLimit(BrandingStore.MaxBytes + 64 * 1024)]
+    public Task<IActionResult> UploadLogo(IFormFile? file, CancellationToken ct) =>
+        RunNoContentAsync(async _ =>
+        {
+            if (await branding.SaveLogoAsync(file, ct) is { } error)
+                throw BusinessRuleException.Invalid("invalid_logo", error);
+        });
+
     [HttpGet("system/status")]
     public Task<IActionResult> Status(CancellationToken ct) => RunAsync(_ => status.CheckAsync(ct));
 

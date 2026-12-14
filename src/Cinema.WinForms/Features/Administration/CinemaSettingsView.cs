@@ -21,17 +21,32 @@ internal sealed class CinemaSettingsView : AdminView
         BackColor = UiTheme.MainBg, ForeColor = UiTheme.TextMain
     };
     private readonly Button save = AdminUi.SaveButton();
+    private readonly PictureBox logoPreview = new()
+    {
+        Dock = DockStyle.Top, Height = 110, SizeMode = PictureBoxSizeMode.Zoom, BackColor = UiTheme.MainBg
+    };
+    private readonly Label logoFile = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0), Text = "Chưa có logo" };
+    private byte[]? pendingLogo;
+    private string pendingLogoName = "";
+
+    /// <summary>Sau khi lưu: tên rạp và logo mới để khung Admin cập nhật thanh bên.</summary>
+    internal event Action<string, Image?>? BrandingChanged;
 
     internal CinemaSettingsView(InternalAdminApiClient api) : base("Cấu hình rạp")
     {
         this.api = api;
         SaveShortcut = save;
 
-        var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 200);
+        var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 245);
         var infoFields = AdminUi.FieldGrid();
         AdminUi.AddRow(infoFields, "Tên rạp", cinemaName);
         AdminUi.AddRow(infoFields, "Hotline in trên vé", hotline);
         AdminUi.AddRow(infoFields, "Địa chỉ", address);
+        var chooseLogo = AdminUi.Sized(UiTheme.SecondaryButton("Chọn logo…"), 120);
+        var logoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 4), BackColor = Color.Transparent };
+        logoRow.Controls.AddRange([chooseLogo, logoFile]);
+        infoFields.Controls.Add(new Label { Text = "Logo rạp", AutoSize = true, ForeColor = UiTheme.TextMain, Font = UiTheme.Body, Margin = new Padding(0, 14, 12, 4) });
+        infoFields.Controls.Add(logoRow);
         info.Controls.Add(infoFields);
 
         var hours = AdminUi.Card("Giờ hoạt động", DockStyle.Top, 150);
@@ -47,15 +62,17 @@ internal sealed class CinemaSettingsView : AdminView
 
         var right = AdminUi.Card("Mẫu vé in", DockStyle.Right, 340);
         right.Controls.Add(preview);
+        right.Controls.Add(logoPreview);
         right.Controls.Add(save);
 
         Body.Controls.Add(left);
-        Body.Controls.Add(AdminUi.Gap(DockStyle.Right));
+        Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(right);
 
         foreach (var box in new Control[] { cinemaName, hotline, address })
             box.TextChanged += (_, _) => UpdatePreview();
         save.Click += async (_, _) => await SaveAsync();
+        chooseLogo.Click += (_, _) => ChooseLogo();
     }
 
     protected override async Task LoadDataAsync()
@@ -63,6 +80,12 @@ internal sealed class CinemaSettingsView : AdminView
         AdminCinemaSettings? settings = null;
         if (await RunAsync(async () => settings = await api.GetSettingsAsync(CancellationToken.None)) && settings is not null)
             Fill(settings);
+        byte[]? logo = null;
+        if (await RunAsync(async () => logo = await api.GetLogoAsync(CancellationToken.None)) && logo is not null)
+        {
+            ShowLogo(logo);
+            logoFile.Text = "Đang dùng logo đã tải lên";
+        }
     }
 
     private void Fill(AdminCinemaSettings settings)
@@ -73,6 +96,41 @@ internal sealed class CinemaSettingsView : AdminView
         opens.Value = DateTime.Today.Add(settings.OpensAtLocal.ToTimeSpan());
         closes.Value = DateTime.Today.Add(settings.ClosesAtLocal.ToTimeSpan());
         UpdatePreview();
+    }
+
+    private void ChooseLogo()
+    {
+        using var dialog = new OpenFileDialog { Title = "Chọn logo rạp", Filter = "Ảnh PNG / JPG|*.png;*.jpg;*.jpeg" };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+        var file = new System.IO.FileInfo(dialog.FileName);
+        if (file.Length > 2 * 1024 * 1024)
+        {
+            AdminUi.Info(FindForm(), "Logo tối đa 2 MB.");
+            return;
+        }
+        byte[] bytes = System.IO.File.ReadAllBytes(file.FullName);
+        try
+        {
+            ShowLogo(bytes);
+        }
+        catch (ArgumentException)
+        {
+            AdminUi.Info(FindForm(), "File không phải ảnh hợp lệ.");
+            return;
+        }
+        pendingLogo = bytes;
+        pendingLogoName = file.Name;
+        logoFile.Text = file.Name + " (chưa lưu)";
+    }
+
+    private void ShowLogo(byte[] bytes)
+    {
+        using var stream = new System.IO.MemoryStream(bytes);
+        using var image = Image.FromStream(stream);
+        var old = logoPreview.Image;
+        logoPreview.Image = new Bitmap(image);
+        old?.Dispose();
     }
 
     private void UpdatePreview() =>
@@ -109,7 +167,11 @@ internal sealed class CinemaSettingsView : AdminView
         });
         if (!ok || saved is null)
             return;
+        if (pendingLogo is { } bytes && !await RunAsync(() => api.UploadLogoAsync(bytes, pendingLogoName, CancellationToken.None)))
+            return;
+        pendingLogo = null;
         Fill(saved);
+        BrandingChanged?.Invoke(saved.CinemaName, logoPreview.Image is { } image ? new Bitmap(image) : null);
         AdminUi.Info(FindForm(), "Đã lưu cấu hình rạp.");
     }
 }

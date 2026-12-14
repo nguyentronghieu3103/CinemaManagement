@@ -121,7 +121,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.lblTool.ForeColor = UiTheme.TextMain;
             this.lblTool.Location = new System.Drawing.Point(12, 16);
             this.lblTool.Name = "lblTool";
-            this.lblTool.Text = "C\u1ECD lo\u1EA1i gh\u1EBF:";
+            this.lblTool.Text = "T\u00F9y ch\u1EC9nh lo\u1EA1i gh\u1EBF:";
             // 
             // btnToolNormal
             // 
@@ -134,7 +134,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolNormal.Name = "btnToolNormal";
             this.btnToolNormal.Size = new System.Drawing.Size(150, 32);
             this.btnToolNormal.TabIndex = 1;
-            this.btnToolNormal.Text = "Gh\u1EBF Th\u01B0\u1EDDng - X\u00E1m";
+            this.btnToolNormal.Text = "Gh\u1EBF Th\u01B0\u1EDDng";
             this.btnToolNormal.UseVisualStyleBackColor = false;
             // 
             // btnToolVip
@@ -148,7 +148,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolVip.Name = "btnToolVip";
             this.btnToolVip.Size = new System.Drawing.Size(150, 32);
             this.btnToolVip.TabIndex = 2;
-            this.btnToolVip.Text = "Gh\u1EBF VIP - Cam";
+            this.btnToolVip.Text = "Gh\u1EBF VIP";
             this.btnToolVip.UseVisualStyleBackColor = false;
             // 
             // btnToolCouple
@@ -162,7 +162,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolCouple.Name = "btnToolCouple";
             this.btnToolCouple.Size = new System.Drawing.Size(150, 32);
             this.btnToolCouple.TabIndex = 3;
-            this.btnToolCouple.Text = "Gh\u1EBF \u0110\u00F4i - H\u1ED3ng";
+            this.btnToolCouple.Text = "Gh\u1EBF \u0110\u00F4i";
             this.btnToolCouple.UseVisualStyleBackColor = false;
             // 
             // btnToolLock
@@ -176,7 +176,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             this.btnToolLock.Name = "btnToolLock";
             this.btnToolLock.Size = new System.Drawing.Size(180, 32);
             this.btnToolLock.TabIndex = 4;
-            this.btnToolLock.Text = "Gh\u1EBF Kh\u00F3a/B\u1EA3o Tr\u00EC - \u0110en";
+            this.btnToolLock.Text = "Kh\u00F3a / B\u1EA3o tr\u00EC";
             this.btnToolLock.UseVisualStyleBackColor = false;
             // 
             // seatPanel
