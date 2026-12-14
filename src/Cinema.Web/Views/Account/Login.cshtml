@@ -270,6 +270,11 @@
             showFpStepMsg(1, "Vui lòng nhập đúng địa chỉ Email đã đăng ký.", true);
             return;
         }
+        // Nếu người dùng quay lại bước 1 nhưng giữ nguyên Email vừa gửi OTP trong 60s -> quay thẳng lại bước 2
+        if (fpCurrentIdentity && fpCurrentIdentity.toLowerCase() === identity.toLowerCase() && fpCountdown > 0) {
+            setFpStep(2);
+            return;
+        }
         const btn = document.getElementById("btnFpStep1");
         btn.disabled = true;
         btn.innerText = "Đang tìm tài khoản & gửi OTP...";

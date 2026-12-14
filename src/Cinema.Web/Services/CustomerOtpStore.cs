@@ -28,6 +28,11 @@ public sealed class CustomerOtpStore
         return (true, otp, null);
     }
 
+    public void Revoke(string purpose, string email)
+    {
+        _entries.TryRemove(BuildKey(purpose, email), out _);
+    }
+
     public (bool Ok, string? Error) VerifyAndConsume(string purpose, string email, string? otp)
     {
         string key = BuildKey(purpose, email);
@@ -58,11 +63,13 @@ public sealed class CustomerOtpStore
         if (!matched)
         {
             int nextAttempts = entry.FailedAttempts + 1;
+            if (nextAttempts >= 5)
+            {
+                _entries.TryRemove(key, out _);
+                return (false, "Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.");
+            }
             _entries[key] = entry with { FailedAttempts = nextAttempts };
-            int remaining = Math.Max(0, 5 - nextAttempts);
-            return (false, remaining > 0
-                ? $"Mã OTP chưa chính xác (còn {remaining} lần thử)."
-                : "Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.");
+            return (false, $"Mã OTP chưa chính xác (còn {5 - nextAttempts} lần thử).");
         }
 
         _entries.TryRemove(key, out _);

@@ -239,6 +239,15 @@
         if (!termsAccepted) { fail("Vui lòng đồng ý điều khoản thành viên."); return; }
 
         msg.classList.add("d-none");
+
+        // Nếu người dùng quay lại sửa tên/mật khẩu mà giữ nguyên Email & SĐT khi OTP còn hiệu lực -> chuyển thẳng sang bước 2
+        if (regDraft && regDraft.email.toLowerCase() === email.toLowerCase() && regDraft.phone === phone && regOtpCountdown > 0) {
+            regDraft = { name, phone, email, password, cccd: cccd || null, termsAccepted };
+            document.getElementById("regMsg2").classList.add("d-none");
+            setRegStep(2);
+            return;
+        }
+
         const btn = document.getElementById("btnRegNext");
         regSubmitting = true;
         btn.disabled = true;

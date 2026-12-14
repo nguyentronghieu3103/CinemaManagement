@@ -256,6 +256,7 @@ public sealed class CustomerAuthService(
                 DisplayName = name,
                 Email = email,
                 Phone = phone,
+                EmailVerifiedAtUtc = nowUtc,
                 RoleCode = "Customer",
                 IsActive = true,
                 MustChangePassword = false,
@@ -536,17 +537,18 @@ public sealed class CustomerAuthService(
             })
             .ToArray();
 
-        // Aggregate real dashboard KPIs across all paid/active member orders in SQL Server
+        // Aggregate real dashboard KPIs across paid member orders in SQL Server
         var memberOrdersSummary = await db.Orders.AsNoTracking()
-            .Where(o => o.MemberId == member.MemberId && o.Status != "Cancelled" && o.Status != "Refunded")
+            .Where(o => o.MemberId == member.MemberId && o.Status == "Paid")
             .Select(o => new
             {
                 o.OrderId,
                 Amount = o.TotalAmount ?? o.Subtotal,
                 o.CreatedAtUtc,
                 StartsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.StartsAtUtc : null,
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
                 TicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null),
-                UpcomingCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null && t.CheckedInAtUtc == null && o.Showtime != null && o.Showtime.StartsAtUtc >= nowUtc.AddMinutes(-30)),
+                UncheckedTicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null && t.CheckedInAtUtc == null),
                 ComboQty = o.OrderProducts.Sum(op => (int?)op.Quantity) ?? 0
             })
             .ToListAsync(ct);
@@ -568,10 +570,14 @@ public sealed class CustomerAuthService(
                 monthOrders.Count));
         }
 
+        int upcomingTickets = memberOrdersSummary
+            .Where(x => !x.HasPendingRefund && x.StartsAtUtc.HasValue && x.StartsAtUtc.Value >= nowUtc.AddMinutes(-30))
+            .Sum(x => x.UncheckedTicketCount);
+
         var stats = new CustomerDashboardStatsDto(
             TotalOrders: memberOrdersSummary.Count,
             TotalTickets: memberOrdersSummary.Sum(x => x.TicketCount),
-            UpcomingTickets: memberOrdersSummary.Sum(x => x.UpcomingCount),
+            UpcomingTickets: upcomingTickets,
             TotalSpent: memberOrdersSummary.Sum(x => x.Amount),
             TotalCombos: memberOrdersSummary.Sum(x => x.ComboQty),
             MonthlySpending: monthlySpending);

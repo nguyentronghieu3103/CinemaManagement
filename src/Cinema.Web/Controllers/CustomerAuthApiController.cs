@@ -68,6 +68,9 @@ public sealed class CustomerAuthApiController(
     public async Task<IActionResult> SendForgotPasswordOtp([FromBody] CustomerForgotSendOtpRequest req, CancellationToken ct)
     {
         string identity = !string.IsNullOrWhiteSpace(req.Identity) ? req.Identity : (req.Email ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(identity) || !identity.Contains('@'))
+            return BadRequest(new { message = "Vui lòng nhập đúng địa chỉ Email đã đăng ký." });
+
         var resolved = await authService.ResolvePasswordResetTargetAsync(identity, ct);
         if (!resolved.Ok || string.IsNullOrEmpty(resolved.Data))
             return NotFound(new { message = resolved.Error ?? "Không tìm thấy tài khoản hội viên phù hợp." });
@@ -80,6 +83,9 @@ public sealed class CustomerAuthApiController(
     public async Task<IActionResult> VerifyForgotPasswordOtp([FromBody] CustomerForgotVerifyOtpRequest req, CancellationToken ct)
     {
         string identity = !string.IsNullOrWhiteSpace(req.Identity) ? req.Identity : (req.Email ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(identity) || !identity.Contains('@'))
+            return BadRequest(new { message = "Vui lòng nhập đúng địa chỉ Email đã đăng ký." });
+
         var resolved = await authService.ResolvePasswordResetTargetAsync(identity, ct);
         if (!resolved.Ok || string.IsNullOrEmpty(resolved.Data))
             return NotFound(new { message = resolved.Error ?? "Không tìm thấy tài khoản hội viên phù hợp." });
@@ -105,6 +111,9 @@ public sealed class CustomerAuthApiController(
             return BadRequest(new { message = "Mật khẩu mới phải có tối thiểu 6 ký tự." });
 
         string identity = !string.IsNullOrWhiteSpace(req.Identity) ? req.Identity : (req.Email ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(identity) || !identity.Contains('@'))
+            return BadRequest(new { message = "Địa chỉ Email không hợp lệ." });
+
         var resolved = await authService.ResolvePasswordResetTargetAsync(identity, ct);
         if (!resolved.Ok || string.IsNullOrEmpty(resolved.Data))
             return NotFound(new { message = resolved.Error ?? "Không tìm thấy tài khoản hội viên phù hợp." });
@@ -158,8 +167,8 @@ public sealed class CustomerAuthApiController(
             }
             catch
             {
-                if (!environment.IsDevelopment())
-                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email OTP lúc này. Vui lòng thử lại sau." });
+                otpStore.Revoke(purpose, email);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email OTP lúc này. Vui lòng kiểm tra địa chỉ email hoặc thử lại sau vài giây." });
             }
         }
 
