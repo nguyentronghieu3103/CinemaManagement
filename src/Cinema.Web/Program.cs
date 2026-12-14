@@ -65,6 +65,7 @@ namespace Cinema.Web
             builder.Services.AddScoped<InternalPasswordResetService>();
             builder.Services.AddSingleton<PasswordResetEmailSender>();
             builder.Services.AddSingleton<CustomerOtpStore>();
+            builder.Services.AddSingleton<CustomerEmailOtpSender>();
             builder.Services.AddSingleton<InternalPasswordResetQueue>();
             builder.Services.AddHostedService(services => services.GetRequiredService<InternalPasswordResetQueue>());
             builder.Services.AddRateLimiter(options =>

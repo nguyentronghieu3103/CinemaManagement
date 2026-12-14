@@ -57,7 +57,8 @@ public sealed record CustomerOrderTicketDto(
     string[] Seats,
     decimal Total,
     string Status,
-    IReadOnlyList<CustomerTicketComboDto> Combos);
+    IReadOnlyList<CustomerTicketComboDto> Combos,
+    bool IsUpcoming = false);
 
 public sealed record CustomerPointHistoryDto(
     int Id,
@@ -66,10 +67,24 @@ public sealed record CustomerPointHistoryDto(
     string Note,
     string CreatedAt);
 
+public sealed record CustomerMonthlySpendDto(
+    string Label,
+    decimal Amount,
+    int Orders);
+
+public sealed record CustomerDashboardStatsDto(
+    int TotalOrders,
+    int TotalTickets,
+    int UpcomingTickets,
+    decimal TotalSpent,
+    int TotalCombos,
+    IReadOnlyList<CustomerMonthlySpendDto> MonthlySpending);
+
 public sealed record CustomerProfileDetailDto(
     CustomerUserDto User,
     IReadOnlyList<CustomerOrderTicketDto> Tickets,
-    IReadOnlyList<CustomerPointHistoryDto> PointHistory);
+    IReadOnlyList<CustomerPointHistoryDto> PointHistory,
+    CustomerDashboardStatsDto Stats);
 
 public sealed record CustomerAuthResult<T>(
     bool Ok,
@@ -103,12 +118,78 @@ public sealed class CustomerAuthService(
         return !inUsers && !inMembers;
     }
 
+    public async Task<CustomerAuthResult<bool>> CheckRegistrationAvailabilityAsync(
+        string email,
+        string? phone,
+        CancellationToken ct = default)
+    {
+        string normalizedEmail = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalizedEmail))
+            return new(false, "Địa chỉ email không đúng định dạng.");
+
+        bool emailTaken = await db.UserAccounts.AsNoTracking().AnyAsync(
+            u => u.Email == normalizedEmail || u.LoginName == normalizedEmail, ct)
+            || await db.Members.AsNoTracking().AnyAsync(
+                m => m.Email != null && m.Email == normalizedEmail, ct);
+        if (emailTaken)
+            return new(false, "Email này đã được đăng ký tài khoản trên hệ thống.");
+
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            string cleanedPhone = CleanPhone(phone);
+            if (!VnPhoneRegex.IsMatch(cleanedPhone))
+                return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
+
+            bool phoneTaken = await db.UserAccounts.AsNoTracking().AnyAsync(
+                u => u.Phone == cleanedPhone || u.LoginName == cleanedPhone, ct)
+                || await db.Members.AsNoTracking().AnyAsync(
+                    m => m.Phone == cleanedPhone, ct);
+            if (phoneTaken)
+                return new(false, "Số điện thoại này đã được đăng ký hội viên trên hệ thống.");
+        }
+
+        return new(true, null, true);
+    }
+
+    public string? ValidateRegistrationInput(CustomerRegisterRequest req)
+    {
+        string name = (req.Name ?? string.Empty).Trim();
+        string phone = CleanPhone(req.Phone);
+        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        string password = req.Password ?? string.Empty;
+
+        if (name.Length < 2) return "Họ và tên cần ít nhất 2 ký tự.";
+        if (!VnPhoneRegex.IsMatch(phone)) return "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).";
+        if (!EmailRegex.IsMatch(email)) return "Địa chỉ email không đúng định dạng.";
+        if (password.Length < 6) return "Mật khẩu tối thiểu 6 ký tự.";
+        if (!req.TermsAccepted) return "Vui lòng đồng ý điều khoản thành viên.";
+        return null;
+    }
+
     public async Task<bool> CustomerEmailExistsAsync(string email, CancellationToken ct = default)
     {
         string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
         if (!EmailRegex.IsMatch(normalized)) return false;
         return await db.UserAccounts.AsNoTracking()
             .AnyAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
+    }
+
+    public async Task<CustomerAuthResult<string>> ResolvePasswordResetTargetAsync(
+        string identity,
+        CancellationToken ct = default)
+    {
+        string normalizedEmail = (identity ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalizedEmail) || !EmailRegex.IsMatch(normalizedEmail))
+            return new(false, "Vui lòng nhập đúng địa chỉ Email đã đăng ký.");
+
+        var account = await db.UserAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive &&
+                (u.Email == normalizedEmail || u.LoginName == normalizedEmail), ct);
+
+        if (account is null)
+            return new(false, "Không tìm thấy tài khoản hội viên nào sử dụng email này.");
+
+        return new(true, null, normalizedEmail);
     }
 
     public async Task<CustomerAuthResult<bool>> ResetPasswordByEmailAsync(
@@ -175,6 +256,7 @@ public sealed class CustomerAuthService(
                 DisplayName = name,
                 Email = email,
                 Phone = phone,
+                EmailVerifiedAtUtc = nowUtc,
                 RoleCode = "Customer",
                 IsActive = true,
                 MustChangePassword = false,
@@ -421,18 +503,24 @@ public sealed class CustomerAuthService(
             })
             .ToListAsync(ct);
 
+        DateTime nowUtc = DateTime.UtcNow;
+
         var ticketDtos = orders
             .Where(o => o.Tickets.Count > 0)
             .Select(o =>
             {
                 var local = ToLocal(o.StartsAtUtc);
-                string status = (o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null))
+                bool isCancelled = o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null);
+                bool isCheckedIn = o.Tickets.Any(t => t.CheckedInAtUtc != null);
+                string status = isCancelled
                     ? "Đã hủy / hoàn vé"
                     : o.HasPendingRefund
                         ? "Chờ duyệt hoàn vé"
-                        : o.Tickets.Any(t => t.CheckedInAtUtc != null)
+                        : isCheckedIn
                             ? "Đã vào rạp"
                             : "Hợp lệ · Chưa check-in";
+
+                bool isUpcoming = !isCancelled && !isCheckedIn && !o.HasPendingRefund && o.StartsAtUtc >= nowUtc.AddMinutes(-30);
 
                 return new CustomerOrderTicketDto(
                     o.Tickets[0].TicketCode ?? o.OrderCode,
@@ -444,14 +532,60 @@ public sealed class CustomerAuthService(
                     o.Tickets.Select(t => t.SeatCodeAtSale).OrderBy(s => s).ToArray(),
                     o.TotalAmount,
                     status,
-                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray());
+                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray(),
+                    isUpcoming);
             })
             .ToArray();
+
+        // Aggregate real dashboard KPIs across paid member orders in SQL Server
+        var memberOrdersSummary = await db.Orders.AsNoTracking()
+            .Where(o => o.MemberId == member.MemberId && o.Status == "Paid")
+            .Select(o => new
+            {
+                o.OrderId,
+                Amount = o.TotalAmount ?? o.Subtotal,
+                o.CreatedAtUtc,
+                StartsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.StartsAtUtc : null,
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
+                TicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null),
+                UncheckedTicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null && t.CheckedInAtUtc == null),
+                ComboQty = o.OrderProducts.Sum(op => (int?)op.Quantity) ?? 0
+            })
+            .ToListAsync(ct);
+
+        var localNow = ToLocal(nowUtc);
+        var monthlySpending = new List<CustomerMonthlySpendDto>(6);
+        for (int i = 5; i >= 0; i--)
+        {
+            var m = localNow.AddMonths(-i);
+            var monthOrders = memberOrdersSummary.Where(o =>
+            {
+                var d = ToLocal(o.CreatedAtUtc);
+                return d.Year == m.Year && d.Month == m.Month;
+            }).ToList();
+
+            monthlySpending.Add(new CustomerMonthlySpendDto(
+                $"T{m.Month:00}/{m.Year % 100:00}",
+                monthOrders.Sum(x => x.Amount),
+                monthOrders.Count));
+        }
+
+        int upcomingTickets = memberOrdersSummary
+            .Where(x => !x.HasPendingRefund && x.StartsAtUtc.HasValue && x.StartsAtUtc.Value >= nowUtc.AddMinutes(-30))
+            .Sum(x => x.UncheckedTicketCount);
+
+        var stats = new CustomerDashboardStatsDto(
+            TotalOrders: memberOrdersSummary.Count,
+            TotalTickets: memberOrdersSummary.Sum(x => x.TicketCount),
+            UpcomingTickets: upcomingTickets,
+            TotalSpent: memberOrdersSummary.Sum(x => x.Amount),
+            TotalCombos: memberOrdersSummary.Sum(x => x.ComboQty),
+            MonthlySpending: monthlySpending);
 
         var pointHistory = await db.PointTransactions.AsNoTracking()
             .Where(pt => pt.MemberId == member.MemberId)
             .OrderByDescending(pt => pt.CreatedAtUtc)
-            .Take(20)
+            .Take(25)
             .Select(pt => new
             {
                 pt.PointTransactionId,
@@ -469,7 +603,7 @@ public sealed class CustomerAuthService(
             string.IsNullOrWhiteSpace(pt.Note) ? pt.EntryType : pt.Note,
             ToLocal(pt.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm"))).ToArray();
 
-        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos);
+        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos, stats);
     }
 
     public async Task<CustomerAuthResult<CustomerUserDto>> UpdateProfileAsync(
