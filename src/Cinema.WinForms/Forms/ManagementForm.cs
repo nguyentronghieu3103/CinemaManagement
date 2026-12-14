@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
+using Cinema.WinForms.Features.Admin;
 using Cinema.WinForms.Features.Inventory;
 using Cinema.WinForms.Features.Members;
 using Cinema.WinForms.Features.MovieManagement;
@@ -19,6 +20,7 @@ namespace Cinema.WinForms.Forms
         private Button? activeMenuBtn;
         private Button[] menuButtons = Array.Empty<Button>();
         private readonly InternalPosApiClient? posApi;
+        private readonly InternalManagerApiClient? managerApi;
         private readonly int userId;
 
         public ManagementForm()
@@ -30,11 +32,15 @@ namespace Cinema.WinForms.Forms
         internal ManagementForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
         {
             this.posApi = posApi;
+            managerApi = posApi.CreateManagerClient();
             userId = user.UserAccountId;
+            if (user.RoleCode == "Admin")
+                AddAdminMenu();
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
             var logout = new ToolStripStatusLabel("Đăng xuất") { IsLink = true };
             logout.Click += (_, _) => requestLogout(this);
             statusStrip.Items.Add(logout);
+            MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
         }
 
         private void SetupRuntime()
@@ -93,15 +99,42 @@ namespace Cinema.WinForms.Forms
         {
             UserControl view = index switch
             {
-                0 => new UcDashboard(),
-                1 => new UcMoviesAndHalls(),
-                2 => new UcScheduleCoordinator(),
-                3 => new UcFnBConcession(),
+                0 => managerApi is null ? new UcDashboard() : new UcDashboard(managerApi),
+                1 => managerApi is null ? new UcMoviesAndHalls() : new UcMoviesAndHalls(managerApi),
+                2 => managerApi is null ? new UcScheduleCoordinator() : new UcScheduleCoordinator(managerApi),
+                3 => managerApi is null ? new UcFnBConcession() : new UcFnBConcession(managerApi),
                 4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
                 5 => new UcCustomerLoyalty(),
+                6 => new UcAdminConsole(),
                 _ => new UcDashboard()
             };
             ShowView(view, menuButtons[index]);
+        }
+
+        // The admin view is intentionally frontend-only; no administration API exists yet.
+        private void AddAdminMenu()
+        {
+            var adminButton = new Button
+            {
+                Name = "btnMenuAdmin",
+                Text = "  7. Quản trị hệ thống",
+                Location = new Point(0, 296),
+                Size = new Size(250, 46),
+                Padding = new Padding(18, 0, 0, 0),
+                BackColor = UiTheme.SidebarBg,
+                ForeColor = UiTheme.SidebarText,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 10F),
+                Cursor = Cursors.Hand,
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseVisualStyleBackColor = false
+            };
+            adminButton.FlatAppearance.BorderSize = 0;
+            adminButton.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            adminButton.Click += (_, _) => MenuClick(6);
+            adminButton.Paint += PaintActiveMenuStripe;
+            menuPanel.Controls.Add(adminButton);
+            menuButtons = [.. menuButtons, adminButton];
         }
 
         private void ShowView(UserControl view, Button menuBtn)
