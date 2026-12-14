@@ -13,6 +13,11 @@ namespace Cinema.WinForms.Features.Shifts
         private readonly CancellationTokenSource lifetime = new();
         private readonly Button movements = new() { Text = "Xem giao dịch", Size = new Size(122, 36) };
         private readonly Button reload = new() { Text = "Tải lại", Size = new Size(82, 28), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        private const string AllEmployees = "Tất cả nhân viên";
+        private readonly ComboBox cboStatusFilter = ManagerUi.FilterBox(150, "Tất cả trạng thái", "Chờ duyệt", "Kiểm đếm lại", "Đã đối soát");
+        private readonly ComboBox cboEmployeeFilter = ManagerUi.FilterBox(180, AllEmployees);
+        private PosShiftRow[] shifts = Array.Empty<PosShiftRow>();
+        private bool refreshingFilter;
         private PosShiftReviewDetail? selected;
         private bool busy;
 
@@ -30,6 +35,7 @@ namespace Cinema.WinForms.Features.Shifts
             reload.Click += async (_, _) => await RunAsync(LoadQueueAsync);
             leftCard.Controls.Add(reload);
             reload.BringToFront();
+            SetupFilters();
             Disposed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
             rightCard.Resize += (_, _) => LayoutRightCard();
             Load += async (_, _) =>
@@ -44,13 +50,70 @@ namespace Cinema.WinForms.Features.Shifts
 
         internal UcShiftApproval(InternalPosApiClient api) : this() => this.api = api;
 
+        /// <summary>Lọc hàng đợi theo trạng thái và nhân viên (lọc trên danh sách đã tải, không đổi API).</summary>
+        private void SetupFilters()
+        {
+            cboStatusFilter.Anchor = cboEmployeeFilter.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            cboStatusFilter.Location = new Point(pnlHeader.ClientSize.Width - cboStatusFilter.Width, 30);
+            cboEmployeeFilter.Location = new Point(cboStatusFilter.Left - cboEmployeeFilter.Width - 8, 30);
+            pnlHeader.Controls.Add(cboEmployeeFilter);
+            pnlHeader.Controls.Add(cboStatusFilter);
+            cboStatusFilter.SelectedIndexChanged += async (_, _) => await ApplyFilterAsync();
+            cboEmployeeFilter.SelectedIndexChanged += async (_, _) =>
+            {
+                if (!refreshingFilter)
+                    await ApplyFilterAsync();
+            };
+        }
+
+        private Task ApplyFilterAsync() => RunAsync((client, ct) =>
+        {
+            RenderQueue();
+            return LoadDetailAsync(client, ct);
+        });
+
+        private bool MatchesFilter(PosShiftRow shift)
+        {
+            string? status = cboStatusFilter.SelectedIndex > 0 ? cboStatusFilter.SelectedItem?.ToString() : null;
+            string? employee = cboEmployeeFilter.SelectedIndex > 0 ? cboEmployeeFilter.SelectedItem?.ToString() : null;
+            return (status is null || ShiftManagementView.StatusText(shift) == status) &&
+                   (employee is null || shift.Employee == employee);
+        }
+
+        private void RefreshEmployeeFilter()
+        {
+            string? current = cboEmployeeFilter.SelectedIndex > 0 ? cboEmployeeFilter.SelectedItem?.ToString() : null;
+            refreshingFilter = true;
+            try
+            {
+                cboEmployeeFilter.BeginUpdate();
+                cboEmployeeFilter.Items.Clear();
+                cboEmployeeFilter.Items.Add(AllEmployees);
+                cboEmployeeFilter.Items.AddRange(shifts.Select(shift => shift.Employee).Distinct().OrderBy(name => name)
+                    .Cast<object>().ToArray());
+                cboEmployeeFilter.SelectedItem = current is not null && cboEmployeeFilter.Items.Contains(current) ? current : AllEmployees;
+            }
+            finally
+            {
+                cboEmployeeFilter.EndUpdate();
+                refreshingFilter = false;
+            }
+        }
+
         private async Task LoadQueueAsync(InternalPosApiClient client, CancellationToken ct)
         {
-            var shifts = await client.GetShiftReviewQueueAsync(ct);
+            shifts = await client.GetShiftReviewQueueAsync(ct);
             ct.ThrowIfCancellationRequested();
+            RefreshEmployeeFilter();
+            RenderQueue();
+            await LoadDetailAsync(client, ct);
+        }
+
+        private void RenderQueue()
+        {
             int? prior = gridShifts.CurrentRow?.Tag as int?;
             gridShifts.Rows.Clear();
-            foreach (var shift in shifts)
+            foreach (var shift in shifts.Where(MatchesFilter))
             {
                 int index = gridShifts.Rows.Add(shift.Employee, $"{shift.Label} · {shift.Terminal}",
                     shift.ClosedAt?.ToOffset(CinemaLocalTime.Offset).ToString("dd/MM/yyyy HH:mm") ?? "—",
@@ -60,7 +123,9 @@ namespace Cinema.WinForms.Features.Shifts
                 if (prior == shift.Id)
                     gridShifts.CurrentCell = row.Cells[0];
             }
-            await LoadDetailAsync(client, ct);
+
+            int shown = gridShifts.Rows.Count;
+            lblLeftTitle.Text = shown == shifts.Length ? "Hàng đợi chốt ca" : $"Hàng đợi chốt ca ({shown}/{shifts.Length})";
         }
 
         private async Task LoadDetailAsync(InternalPosApiClient client, CancellationToken ct)
@@ -94,6 +159,8 @@ namespace Cinema.WinForms.Features.Shifts
             {
                 selected = await client.ReviewShiftAsync(detail.Shift.Id, new(detail.Version, approve, note), ct);
                 ct.ThrowIfCancellationRequested();
+                var reviewed = selected.Detail.Shift;
+                shifts = shifts.Select(shift => shift.Id == reviewed.Id ? reviewed : shift).ToArray();
                 if (gridShifts.CurrentRow is { } row)
                     row.Cells[colStatus.Index].Value = ShiftManagementView.StatusText(selected.Detail.Shift);
                 RenderDetail();

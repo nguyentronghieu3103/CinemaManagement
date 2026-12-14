@@ -3,8 +3,10 @@ using System.Threading.RateLimiting;
 using Cinema.BLL.Services;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Web.Authorization;
 using Cinema.Web.Controllers;
+using Cinema.Web.ApiControllers;
 using Cinema.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +39,24 @@ namespace Cinema.Web
             builder.Services.AddScoped<PosCheckoutService>();
             builder.Services.AddScoped<PosOrderService>();
             builder.Services.AddScoped<PosShiftService>();
+
+            // Quản lý: Repository (DAL) + Service (BLL) cho Dashboard, phim/phòng, lịch chiếu, F&B, thành viên.
+            builder.Services.AddScoped<ReportRepository>();
+            builder.Services.AddScoped<MovieRepository>();
+            builder.Services.AddScoped<AuditoriumRepository>();
+            builder.Services.AddScoped<ShowtimeRepository>();
+            builder.Services.AddScoped<ProductRepository>();
+            builder.Services.AddScoped<MemberLoyaltyRepository>();
+            builder.Services.AddScoped<ReportService>();
+            builder.Services.AddScoped<MovieService>();
+            builder.Services.AddScoped<AuditoriumService>();
+            builder.Services.AddScoped<ShowtimeService>();
+            builder.Services.AddScoped<InventoryService>();
+            builder.Services.AddScoped<MembershipService>();
+            builder.Services.AddScoped<AdminConsoleService>();
+            builder.Services.AddHostedService<ManagerPermissionBootstrap>();
+            builder.Services.AddSingleton(builder.Configuration.GetSection("Loyalty").Get<LoyaltyRewardOptions>()
+                ?? new LoyaltyRewardOptions());
             builder.Services.AddSingleton<VnpaySandbox>();
             builder.Services.AddSingleton(new PosDemoQrOptions(demoEnabled, demoLanPort, demoPublicUrl));
             builder.Services.AddSingleton(new PasswordResetOtpKey(builder.Configuration["PasswordReset:OtpKey"]));
@@ -53,6 +73,14 @@ namespace Cinema.Web
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1)
+                        }));
+                options.AddPolicy(InternalAuthController.LoginRateLimitPolicy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
                             Window = TimeSpan.FromMinutes(1)
                         }));
                 options.AddPolicy(CustomerAuth.AuthRateLimitPolicy, context =>
@@ -92,10 +120,18 @@ namespace Cinema.Web
                                     var auth = context.HttpContext.RequestServices
                                         .GetRequiredService<InternalAuthService>();
 
+                                    bool mustChange = context.Principal?.FindFirstValue(InternalAuth.MustChangePasswordClaim) == "1";
+                                    bool onlyChangingPassword = context.HttpContext.Request.Path.StartsWithSegments("/api/internal/auth/change-password");
+                                    if (mustChange && !onlyChangingPassword)
+                                    {
+                                        context.RejectPrincipal();
+                                        await context.HttpContext.SignOutAsync(InternalAuth.Scheme);
+                                        return;
+                                    }
                                     if (int.TryParse(id, out var userId) && role is not null &&
                                         int.TryParse(version, out var credentialVersion) &&
                                         await auth.IsSessionValidAsync(
-                                            userId, role, credentialVersion, context.HttpContext.RequestAborted))
+                                            userId, role, credentialVersion, context.HttpContext.RequestAborted, mustChange))
                                     {
                                         return;
                                     }
@@ -173,6 +209,7 @@ namespace Cinema.Web
             app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseMiddleware<ManagerPermissionMiddleware>();
             app.MapControllers();
             app.MapStaticAssets();
             app.MapControllerRoute(

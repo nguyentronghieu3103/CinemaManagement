@@ -1,13 +1,21 @@
 using System;
 using System.Windows.Forms;
+using Cinema.Shared.DTOs;
+using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Members
 {
+    /// <summary>Hồ sơ điểm của thành viên, lịch sử biến động điểm và nút đổi điểm lấy vé.</summary>
     public partial class CustomerDetailModal : Form
     {
         private readonly string customerName;
         private readonly string tier;
+        private readonly InternalManagerApiClient? api;
+        private readonly ManagerMemberRow? member;
+        private readonly ManagerLoyaltyRules? rules;
+        private readonly CancellationTokenSource lifetime = new();
+        private ManagerMemberDetail? detail;
 
         public CustomerDetailModal(string name, string tier)
         {
@@ -17,28 +25,95 @@ namespace Cinema.WinForms.Features.Members
             SetupRuntime();
         }
 
+        internal CustomerDetailModal(InternalManagerApiClient api, ManagerMemberRow member, ManagerLoyaltyRules? rules)
+            : this(member.Name, member.Tier)
+        {
+            this.api = api;
+            this.member = member;
+            this.rules = rules;
+            btnRedeem.Enabled = false;
+            Load += async (_, _) => await LoadAsync();
+        }
+
+        internal bool PointsChanged { get; private set; }
+
         private void SetupRuntime()
         {
-            Text = "Chi ti\u1EBFt kh\u00E1ch - " + customerName;
-            bool isMember = tier != "Kh\u00E1ch th\u01B0\u1EDDng";
-            string tierDisplay = tier == "V\u00E0ng" || tier == "Gold" ? "Gold" : tier;
-            string phone = isMember ? "0901234567" : "0977000111";
-            string spend = tierDisplay == "Gold" ? "5.200.000 \u0111" : (tier == "B\u1EA1c" ? "2.800.000 \u0111" : (tier == "Chu\u1EA9n" ? "900.000 \u0111" : "120.000 \u0111"));
-            lblInfo.Text = $"S\u0110T: {phone}  |  H\u1EA1ng th\u1EBB: {tierDisplay}  |  T\u1ED5ng chi ti\u00EAu: {spend}";
-
-            lblPoint1Value.Text = isMember ? "520" : "0";
-            lblPoint2Value.Text = isMember ? "100" : "0";
-            lblPoint3Value.Text = isMember ? "420" : "0";
-
+            Text = "Chi tiết khách - " + customerName;
             UiTheme.StyleGrid(gridHistory);
+            gridHistory.AllowUserToAddRows = false;
+            gridHistory.ReadOnly = true;
+            colCode.HeaderText = "Mã đơn";
+            colSeat.HeaderText = "Ghế / Diễn giải";
+            colDate.HeaderText = "Thời gian";
+            lblInfo.Text = $"Hạng thẻ: {ManagerUi.Tier(tier)}";
+            lblPoint1Value.Text = lblPoint2Value.Text = lblPoint3Value.Text = "—";
+            btnRedeem.Enabled = false;
+            btnRedeem.Click += async (_, __) => await RedeemAsync();
+            gridHistory.CellFormatting += (_, e) =>
+            {
+                if (e.ColumnIndex == colPoint.Index && e.Value is string value && e.CellStyle is { } style)
+                    style.ForeColor = value.StartsWith('-') ? UiTheme.Danger : UiTheme.Success;
+            };
+            FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
+        }
 
-            gridHistory.Rows.Add("VE-10021", "Mai 2", "D5", "95.000 \u0111", "20/11/2026", "+10");
-            gridHistory.Rows.Add("VE-10045", "Anh Trai V\u01B0\u1EE3t Ng\u00E0n S\u00F3ng Gi\u00F3", "A5, A6", "180.000 \u0111", "21/11/2026", "+18");
-            gridHistory.Rows.Add("VE-10088", "T\u1EA5m C\u00E1m", "F1", "0 \u0111", "22/11/2026", "-100");
-            gridHistory.Rows.Add("VE-10102", "Dune: Part Two", "C8", "120.000 \u0111", "22/11/2026", "+12");
+        private async Task LoadAsync()
+        {
+            if (api is null || member is null)
+                return;
+            await ManagerUi.RunAsync(this, async () =>
+            {
+                detail = await api.GetMemberAsync(member.Id, lifetime.Token);
+                Render();
+            }, "Chưa tải được hồ sơ thành viên.");
+        }
 
-            btnRedeem.Enabled = isMember;
-            btnRedeem.Click += (_, __) => MessageBox.Show("\u0110\u1ED5i \u0111i\u1EC3m (mock).", "Th\u00F4ng b\u00E1o", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        private void Render()
+        {
+            if (detail is null)
+                return;
+            var m = detail.Member;
+            Text = $"Chi tiết thành viên - {m.Name} ({m.Code})";
+            lblInfo.Text = $"SĐT: {m.Phone}  |  Hạng thẻ: {ManagerUi.Tier(m.Tier)} ({ManagerUi.Number(m.TierPoints)} điểm hạng)  |  " +
+                           $"Tổng chi tiêu: {ManagerUi.Money(m.TotalSpent)}  |  Quyền vé chưa dùng: {m.AvailableRewards}";
+            lblPoint1Value.Text = ManagerUi.Number(m.EarnedPoints);
+            lblPoint2Value.Text = ManagerUi.Number(m.RedeemedPoints);
+            lblPoint3Value.Text = ManagerUi.Number(m.SpendablePoints);
+
+            gridHistory.Rows.Clear();
+            foreach (var entry in detail.History)
+            {
+                string description = entry.Seats is { Length: > 0 } seats ? seats : entry.Note ?? EntryName(entry.EntryType);
+                gridHistory.Rows.Add(entry.OrderCode ?? EntryName(entry.EntryType), entry.Movie ?? "—", description,
+                    ManagerUi.Money(entry.OrderTotal), entry.Time.ToString("dd/MM/yyyy HH:mm"),
+                    (entry.SpendableDelta > 0 ? "+" : string.Empty) + ManagerUi.Number(entry.SpendableDelta));
+            }
+
+            long cost = rules?.RewardTicketPoints ?? 0;
+            btnRedeem.Enabled = api is not null && m.IsActive && cost > 0 && m.SpendablePoints >= cost;
+        }
+
+        private static string EntryName(string type) => type switch
+        {
+            "Earn" => "Tích điểm",
+            "Redeem" => "Dùng điểm",
+            "Reverse" => "Thu hồi điểm (hoàn vé)",
+            "Restore" => "Hoàn điểm",
+            "Adjust" => "Điều chỉnh",
+            _ => type
+        };
+
+        private async Task RedeemAsync()
+        {
+            if (api is null || detail is null || rules is null)
+                return;
+            using var modal = new RedeemTicketModal(api, detail.Member, rules);
+            if (modal.ShowDialog(this) == DialogResult.OK)
+            {
+                PointsChanged = true;
+                await LoadAsync();
+            }
         }
     }
 }

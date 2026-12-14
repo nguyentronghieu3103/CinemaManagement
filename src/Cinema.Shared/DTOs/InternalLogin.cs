@@ -10,3 +10,5 @@ public sealed record InternalUser(
     int UserAccountId,
     string DisplayName,
     string RoleCode);
+public sealed record InternalLoginResponse(int UserAccountId, string DisplayName, string RoleCode, bool MustChangePassword);
+public sealed record InternalChangePasswordRequest([Required, StringLength(1024)] string CurrentPassword, [Required, StringLength(128, MinimumLength = 12)] string NewPassword);
