@@ -57,7 +57,8 @@ public sealed record CustomerOrderTicketDto(
     string[] Seats,
     decimal Total,
     string Status,
-    IReadOnlyList<CustomerTicketComboDto> Combos);
+    IReadOnlyList<CustomerTicketComboDto> Combos,
+    bool IsUpcoming = false);
 
 public sealed record CustomerPointHistoryDto(
     int Id,
@@ -66,10 +67,24 @@ public sealed record CustomerPointHistoryDto(
     string Note,
     string CreatedAt);
 
+public sealed record CustomerMonthlySpendDto(
+    string Label,
+    decimal Amount,
+    int Orders);
+
+public sealed record CustomerDashboardStatsDto(
+    int TotalOrders,
+    int TotalTickets,
+    int UpcomingTickets,
+    decimal TotalSpent,
+    int TotalCombos,
+    IReadOnlyList<CustomerMonthlySpendDto> MonthlySpending);
+
 public sealed record CustomerProfileDetailDto(
     CustomerUserDto User,
     IReadOnlyList<CustomerOrderTicketDto> Tickets,
-    IReadOnlyList<CustomerPointHistoryDto> PointHistory);
+    IReadOnlyList<CustomerPointHistoryDto> PointHistory,
+    CustomerDashboardStatsDto Stats);
 
 public sealed record CustomerAuthResult<T>(
     bool Ok,
@@ -487,18 +502,24 @@ public sealed class CustomerAuthService(
             })
             .ToListAsync(ct);
 
+        DateTime nowUtc = DateTime.UtcNow;
+
         var ticketDtos = orders
             .Where(o => o.Tickets.Count > 0)
             .Select(o =>
             {
                 var local = ToLocal(o.StartsAtUtc);
-                string status = (o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null))
+                bool isCancelled = o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null);
+                bool isCheckedIn = o.Tickets.Any(t => t.CheckedInAtUtc != null);
+                string status = isCancelled
                     ? "Đã hủy / hoàn vé"
                     : o.HasPendingRefund
                         ? "Chờ duyệt hoàn vé"
-                        : o.Tickets.Any(t => t.CheckedInAtUtc != null)
+                        : isCheckedIn
                             ? "Đã vào rạp"
                             : "Hợp lệ · Chưa check-in";
+
+                bool isUpcoming = !isCancelled && !isCheckedIn && !o.HasPendingRefund && o.StartsAtUtc >= nowUtc.AddMinutes(-30);
 
                 return new CustomerOrderTicketDto(
                     o.Tickets[0].TicketCode ?? o.OrderCode,
@@ -510,14 +531,55 @@ public sealed class CustomerAuthService(
                     o.Tickets.Select(t => t.SeatCodeAtSale).OrderBy(s => s).ToArray(),
                     o.TotalAmount,
                     status,
-                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray());
+                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray(),
+                    isUpcoming);
             })
             .ToArray();
+
+        // Aggregate real dashboard KPIs across all paid/active member orders in SQL Server
+        var memberOrdersSummary = await db.Orders.AsNoTracking()
+            .Where(o => o.MemberId == member.MemberId && o.Status != "Cancelled" && o.Status != "Refunded")
+            .Select(o => new
+            {
+                o.OrderId,
+                Amount = o.TotalAmount ?? o.Subtotal,
+                o.CreatedAtUtc,
+                StartsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.StartsAtUtc : null,
+                TicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null),
+                UpcomingCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null && t.CheckedInAtUtc == null && o.Showtime != null && o.Showtime.StartsAtUtc >= nowUtc.AddMinutes(-30)),
+                ComboQty = o.OrderProducts.Sum(op => (int?)op.Quantity) ?? 0
+            })
+            .ToListAsync(ct);
+
+        var localNow = ToLocal(nowUtc);
+        var monthlySpending = new List<CustomerMonthlySpendDto>(6);
+        for (int i = 5; i >= 0; i--)
+        {
+            var m = localNow.AddMonths(-i);
+            var monthOrders = memberOrdersSummary.Where(o =>
+            {
+                var d = ToLocal(o.CreatedAtUtc);
+                return d.Year == m.Year && d.Month == m.Month;
+            }).ToList();
+
+            monthlySpending.Add(new CustomerMonthlySpendDto(
+                $"T{m.Month:00}/{m.Year % 100:00}",
+                monthOrders.Sum(x => x.Amount),
+                monthOrders.Count));
+        }
+
+        var stats = new CustomerDashboardStatsDto(
+            TotalOrders: memberOrdersSummary.Count,
+            TotalTickets: memberOrdersSummary.Sum(x => x.TicketCount),
+            UpcomingTickets: memberOrdersSummary.Sum(x => x.UpcomingCount),
+            TotalSpent: memberOrdersSummary.Sum(x => x.Amount),
+            TotalCombos: memberOrdersSummary.Sum(x => x.ComboQty),
+            MonthlySpending: monthlySpending);
 
         var pointHistory = await db.PointTransactions.AsNoTracking()
             .Where(pt => pt.MemberId == member.MemberId)
             .OrderByDescending(pt => pt.CreatedAtUtc)
-            .Take(20)
+            .Take(25)
             .Select(pt => new
             {
                 pt.PointTransactionId,
@@ -535,7 +597,7 @@ public sealed class CustomerAuthService(
             string.IsNullOrWhiteSpace(pt.Note) ? pt.EntryType : pt.Note,
             ToLocal(pt.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm"))).ToArray();
 
-        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos);
+        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos, stats);
     }
 
     public async Task<CustomerAuthResult<CustomerUserDto>> UpdateProfileAsync(
