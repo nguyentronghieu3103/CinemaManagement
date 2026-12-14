@@ -30,10 +30,10 @@
                         <tr><th>Loại ghế / Đối tượng</th><th class="text-end">Thứ 2 – 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>Ghế Thường (Standard)</td><td class="text-end fw-semibold">85.000đ</td><td class="text-end fw-semibold">95.000đ</td></tr>
-                        <tr><td>Ghế VIP Trung Tâm (E–G)</td><td class="text-end fw-bold text-brand">105.000đ</td><td class="text-end fw-bold text-brand">115.000đ</td></tr>
-                        <tr><td>Ghế Đôi Sweetbox (2 người)</td><td class="text-end fw-semibold">220.000đ</td><td class="text-end fw-semibold">240.000đ</td></tr>
-                        <tr><td>Học sinh / Sinh viên (U22)</td><td class="text-end fw-bold text-success">65.000đ</td><td class="text-end fw-bold text-success">75.000đ</td></tr>
+                        <tr><td>Ghế Thường (Standard · Hàng A–C)</td><td class="text-end fw-semibold">70.000đ</td><td class="text-end fw-semibold">70.000đ</td></tr>
+                        <tr><td>Ghế VIP Trung Tâm (Hàng D)</td><td class="text-end fw-bold text-brand">90.000đ</td><td class="text-end fw-bold text-brand">90.000đ</td></tr>
+                        <tr><td>Ghế Đôi Sweetbox (Hàng E · 2 người)</td><td class="text-end fw-semibold">150.000đ</td><td class="text-end fw-semibold">150.000đ</td></tr>
+                        <tr><td>Ưu đãi Voucher / Hội viên (40 điểm)</td><td class="text-end fw-bold text-success" colspan="2">Giảm trực tiếp 20.000đ – 40.000đ/đơn</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -127,17 +127,29 @@
 
 @section Scripts {
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
+    document.addEventListener("DOMContentLoaded", async function () {
+        const esc = window.StorylineValidator.escapeHtml;
         const grid = document.getElementById("pricingCombosGrid");
-        if (!grid || !window.StorylineData?.combos) return;
-        grid.innerHTML = window.StorylineData.combos.map(c => `
+        if (!grid) return;
+
+        let list = [];
+        try {
+            const res = await fetch("/api/customer/tickets/combos");
+            if (res.ok) list = await res.json();
+        } catch {}
+        if (!list.length && window.StorylineData?.combos) list = window.StorylineData.combos;
+
+        grid.innerHTML = list.map(c => `
             <div class="col-lg-4 col-sm-6">
                 <div class="subtle-box p-2 d-flex align-items-center gap-3 h-100">
-                    <img src="${c.img}" alt="${c.name}" class="rounded-3 flex-shrink-0" style="width: 72px; height: 72px; object-fit: cover;" loading="lazy" />
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="rounded-3 flex-shrink-0" style="width: 72px; height: 72px; object-fit: cover;" loading="lazy" />
                     <div class="min-w-0">
-                        <div class="fw-bold text-primary-theme small">${c.name}</div>
-                        <div class="text-secondary-theme" style="font-size: 0.74rem;">${c.desc}</div>
-                        <div class="fw-bold text-brand small tabular-nums mt-1">${c.price.toLocaleString("vi-VN")}đ</div>
+                        <div class="fw-bold text-primary-theme small">${esc(c.name)}</div>
+                        <div class="text-secondary-theme" style="font-size: 0.74rem;">${esc(c.desc)}</div>
+                        <div class="fw-bold text-brand small tabular-nums mt-1">
+                            ${c.price.toLocaleString("vi-VN")}đ
+                            ${c.listPrice && c.listPrice > c.price ? `<span class="text-muted-theme text-decoration-line-through ms-1" style="font-weight:500;">${c.listPrice.toLocaleString("vi-VN")}đ</span>` : ''}
+                        </div>
                     </div>
                 </div>
             </div>

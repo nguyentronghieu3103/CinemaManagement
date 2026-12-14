@@ -370,46 +370,43 @@
             ic.className = hidden ? "bi bi-chat-dots-fill" : "bi bi-x-lg";
         }
 
-        function askCinemaBot(question) {
+        async function askCinemaBot(question) {
+            const esc = window.StorylineValidator.escapeHtml;
             const body = document.getElementById("cinemaBotBody");
             const uDiv = document.createElement("div");
             uDiv.className = "bot-msg user";
             uDiv.innerText = question;
             body.appendChild(uDiv);
 
-            const q = question.toLowerCase();
-            const movies = window.StorylineData ? window.StorylineData.movies.filter(m => m.category === "now") : [];
-            let replyHtml = "";
+            const loadingDiv = document.createElement("div");
+            loadingDiv.className = "bot-msg ai text-muted-theme";
+            loadingDiv.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang tra lịch chiếu thực tế...`;
+            body.appendChild(loadingDiv);
+            body.scrollTop = body.scrollHeight;
 
-            if (q.includes("gia đình") || q.includes("trẻ em") || q.includes("hoạt hình")) {
-                const fam = movies.filter(m => m.age === "P" || m.genre.toLowerCase().includes("hoạt hình"));
-                replyHtml = `Phim cực hợp cho gia đình & trẻ em hôm nay:<br>` + fam.map(m =>
-                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (${m.age} · ★${m.rating})`
-                ).join("<br>");
-            } else if (q.includes("imax") || q.includes("3d")) {
-                const im = movies.filter(m => m.tags.includes("IMAX") || m.tags.includes("3D"));
-                replyHtml = `Các phim chiếu chuẩn <strong>IMAX / 3D Atmos</strong>:<br>` + im.map(m =>
-                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (${m.format})`
-                ).join("<br>");
-            } else if (q.includes("sinh viên") || q.includes("u22") || q.includes("giá")) {
-                replyHtml = `Vé 2D Thường <strong>85.000đ</strong>, VIP <strong>105.000đ</strong>. Học sinh/Sinh viên <strong>U22 đồng giá 65.000đ</strong> (T2–T5) và 75.000đ cuối tuần! <a href="/Home/Pricing" class="fw-bold text-brand">Xem bảng giá →</a>`;
-            } else if (q.includes("hoàn") || q.includes("hủy")) {
-                replyHtml = `Rạp hỗ trợ yêu cầu <strong>hoàn / hủy vé trước giờ chiếu 60 phút</strong> (phí xử lý 10.000đ/đơn). Bạn vào <a href="/Tickets/Lookup" class="fw-bold text-brand">Tra Cứu Vé →</a> nhập mã vé để gửi yêu cầu nhé!`;
-            } else if (q.includes("combo") || q.includes("bắp") || q.includes("voucher") || q.includes("mã")) {
-                replyHtml = `Combo Couple chỉ <strong>110.000đ</strong> (1 Bắp lớn + 2 Nước). Nhập mã <code>COUPLE110</code> hoặc <code>U22GALAXY</code> ở bước Thanh Toán để giảm thêm đến 30.000đ!`;
-            } else if (q.includes("địa chỉ") || q.includes("ở đâu") || q.includes("hotline")) {
-                replyHtml = `Storyline Cinema nằm tại <strong>123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM</strong> (Mở cửa 08:00–24:00 · Hotline <strong>1900 8888</strong>).`;
-            } else {
-                const top = [...movies].sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating)).slice(0, 3);
-                replyHtml = `Top 3 phim được chấm điểm cao nhất hôm nay:<br>` + top.map(m =>
-                    `• <a href="/Movies/Details/${m.id}" class="fw-bold text-brand text-decoration-none">${m.title}</a> (★${m.rating} · ${m.format})`
-                ).join("<br>") + `<br><a href="/Showtimes" class="fw-bold text-brand">Xem lịch chiếu hôm nay →</a>`;
+            try {
+                const res = await fetch("/api/customer/assistant/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ message: question })
+                });
+                if (!res.ok) throw new Error("API error");
+                const data = await res.json();
+                const safeReply = esc(data.reply || "").replace(/\n/g, "<br>");
+                let chipsHtml = "";
+                if (Array.isArray(data.suggestions) && data.suggestions.length) {
+                    chipsHtml = `<div class="d-flex flex-wrap gap-1 mt-2">` +
+                        data.suggestions.slice(0, 3).map(m =>
+                            `<a href="/Movies/Details/${m.movieId}" class="bot-quick-btn text-decoration-none"><i class="bi bi-film me-1 text-brand"></i>${esc(m.title)}</a>`
+                        ).join("") +
+                        `</div>`;
+                }
+                loadingDiv.className = "bot-msg ai";
+                loadingDiv.innerHTML = `${safeReply}${chipsHtml}<div class="mt-1" style="font-size:0.65rem;opacity:0.65;"><i class="bi bi-stars me-1"></i>${esc(data.poweredBy || "Storyline Live DB")}</div>`;
+            } catch {
+                loadingDiv.className = "bot-msg ai";
+                loadingDiv.innerHTML = `Không thể kết nối trợ lý lúc này. Bạn có thể xem trực tiếp <a href="/Showtimes" class="fw-bold text-brand">Lịch Chiếu Hôm Nay →</a>`;
             }
-
-            const aDiv = document.createElement("div");
-            aDiv.className = "bot-msg ai";
-            aDiv.innerHTML = replyHtml;
-            body.appendChild(aDiv);
             body.scrollTop = body.scrollHeight;
         }
     </script>

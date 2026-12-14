@@ -30,9 +30,11 @@ namespace Cinema.Web
             builder.Services.AddControllersWithViews();
             builder.Services.AddScoped<PosShowtimeService>();
             builder.Services.AddScoped<CustomerMovieService>();
+            builder.Services.AddHttpClient();
             builder.Services.AddScoped<CustomerAuthService>();
             builder.Services.AddScoped<CustomerBookingService>();
             builder.Services.AddScoped<CustomerTicketLookupService>();
+            builder.Services.AddScoped<CustomerAiAssistantService>();
             builder.Services.AddScoped<PosCheckInService>();
             builder.Services.AddScoped<PosMemberService>();
             builder.Services.AddScoped<PosSeatHoldService>();
@@ -63,6 +65,7 @@ namespace Cinema.Web
             builder.Services.AddSingleton(new PasswordResetOtpKey(builder.Configuration["PasswordReset:OtpKey"]));
             builder.Services.AddScoped<InternalPasswordResetService>();
             builder.Services.AddSingleton<PasswordResetEmailSender>();
+            builder.Services.AddSingleton<CustomerOtpStore>();
             builder.Services.AddSingleton<InternalPasswordResetQueue>();
             builder.Services.AddHostedService(services => services.GetRequiredService<InternalPasswordResetQueue>());
             builder.Services.AddRateLimiter(options =>

@@ -14,7 +14,8 @@ public sealed record CustomerRegisterRequest(
     string Email,
     string Password,
     string? Cccd,
-    bool TermsAccepted);
+    bool TermsAccepted,
+    string? OtpCode = null);
 
 public sealed record CustomerLoginRequest(
     string Identity,
@@ -92,6 +93,46 @@ public sealed class CustomerAuthService(
         ["COMBO_COUPLE"] = (80, "Combo Couple"),
         ["VOUCHER_40K"] = (40, "Voucher 40.000đ")
     };
+
+    public async Task<bool> IsEmailAvailableForRegistrationAsync(string email, CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized)) return false;
+        bool inUsers = await db.UserAccounts.AsNoTracking().AnyAsync(u => u.Email == normalized || u.LoginName == normalized, ct);
+        bool inMembers = await db.Members.AsNoTracking().AnyAsync(m => m.Email != null && m.Email == normalized, ct);
+        return !inUsers && !inMembers;
+    }
+
+    public async Task<bool> CustomerEmailExistsAsync(string email, CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized)) return false;
+        return await db.UserAccounts.AsNoTracking()
+            .AnyAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
+    }
+
+    public async Task<CustomerAuthResult<bool>> ResetPasswordByEmailAsync(
+        string email,
+        string newPassword,
+        CancellationToken ct = default)
+    {
+        string normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (!EmailRegex.IsMatch(normalized))
+            return new(false, "Địa chỉ email không hợp lệ.");
+        if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6)
+            return new(false, "Mật khẩu mới phải có tối thiểu 6 ký tự.");
+
+        var account = await db.UserAccounts
+            .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive && (u.Email == normalized || u.LoginName == normalized), ct);
+
+        if (account is null)
+            return new(false, "Không tìm thấy tài khoản khách hàng gắn với email này.");
+
+        account.PasswordHash = passwordHasher.HashPassword(account, newPassword);
+        account.MustChangePassword = false;
+        await db.SaveChangesAsync(ct);
+        return new(true, null, true);
+    }
 
     public async Task<CustomerAuthResult<CustomerUserDto>> RegisterAsync(
         CustomerRegisterRequest req,
@@ -224,6 +265,110 @@ public sealed class CustomerAuthService(
         return new(true, null, MapUser(account, member));
     }
 
+    public async Task<CustomerAuthResult<CustomerUserDto>> LoginOrRegisterExternalAsync(
+        string provider,
+        string? email,
+        string? fullName,
+        string externalId,
+        CancellationToken ct = default)
+    {
+        string normalizedEmail = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalizedEmail) || !EmailRegex.IsMatch(normalizedEmail))
+            normalizedEmail = $"{provider.ToLowerInvariant()}_{externalId}@oauth.storylinecinema.vn";
+
+        string displayName = string.IsNullOrWhiteSpace(fullName) ? $"Thành Viên {provider}" : fullName.Trim();
+        if (displayName.Length < 2) displayName = $"Thành Viên {provider}";
+
+        // 1. Existing Customer account by email
+        var existingAccount = await db.UserAccounts
+            .Include(u => u.Member)
+            .FirstOrDefaultAsync(u => u.RoleCode == "Customer" && u.IsActive &&
+                                      (u.Email == normalizedEmail || u.LoginName == normalizedEmail), ct);
+        if (existingAccount?.Member is not null)
+            return new(true, null, MapUser(existingAccount, existingAccount.Member));
+
+        // 2. Check if email belongs to an unlinked POS member -> require counter verification instead of silent takeover
+        bool posEmailTaken = await db.Members.AsNoTracking()
+            .AnyAsync(m => m.Email != null && m.Email == normalizedEmail, ct);
+        if (posEmailTaken)
+            return new(false, "Email này đã đăng ký hội viên tại quầy POS. Vui lòng liên hệ CSKH để xác minh liên kết tài khoản.");
+
+        // 3. Create new Customer UserAccount + Member (+50 welcome points via PointTransactions trigger)
+        DateTime nowUtc = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            string syntheticPhone = await GenerateUniqueOAuthPhoneAsync(ct);
+            var account = new UserAccount
+            {
+                LoginName = normalizedEmail,
+                DisplayName = displayName,
+                Email = normalizedEmail,
+                Phone = syntheticPhone,
+                EmailVerifiedAtUtc = nowUtc,
+                RoleCode = "Customer",
+                IsActive = true,
+                MustChangePassword = false,
+                CreatedAtUtc = nowUtc
+            };
+            account.PasswordHash = passwordHasher.HashPassword(account, Guid.NewGuid().ToString("N"));
+            db.UserAccounts.Add(account);
+            await db.SaveChangesAsync(ct);
+
+            string memberCode = await GenerateUniqueMemberCodeAsync(ct);
+            var member = new Member
+            {
+                MemberCode = memberCode,
+                UserAccountId = account.UserAccountId,
+                FullName = displayName,
+                Phone = syntheticPhone,
+                Email = normalizedEmail,
+                TermsAcceptedAtUtc = nowUtc,
+                TermsVersion = "1",
+                TierCode = "Silver",
+                TierPoints = 0,
+                SpendablePoints = 0,
+                IsActive = true,
+                JoinedAtUtc = nowUtc
+            };
+            db.Members.Add(member);
+            await db.SaveChangesAsync(ct);
+
+            db.PointTransactions.Add(new PointTransaction
+            {
+                MemberId = member.MemberId,
+                EntryType = "Adjust",
+                TierPointsDelta = 50,
+                SpendablePointsDelta = 50,
+                Note = $"Điểm chào mừng hội viên đăng nhập qua {provider}",
+                CreatedByUserId = account.UserAccountId,
+                CreatedAtUtc = nowUtc
+            });
+            await db.SaveChangesAsync(ct);
+            await db.Entry(member).ReloadAsync(ct);
+
+            await tx.CommitAsync(ct);
+            return new(true, null, MapUser(account, member));
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private async Task<string> GenerateUniqueOAuthPhoneAsync(CancellationToken ct)
+    {
+        for (int i = 0; i < 15; i++)
+        {
+            string candidate = $"09{Random.Shared.Next(10000000, 99999999)}";
+            bool used = await db.Members.AsNoTracking().AnyAsync(m => m.Phone == candidate, ct) ||
+                        await db.UserAccounts.AsNoTracking().AnyAsync(u => u.Phone == candidate, ct);
+            if (!used) return candidate;
+        }
+        return $"09{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 100000000:D8}";
+    }
+
     public async Task<CustomerUserDto?> GetUserSummaryAsync(int userAccountId, CancellationToken ct = default)
     {
         var account = await db.UserAccounts.AsNoTracking()
@@ -270,7 +415,9 @@ public sealed class CustomerAuthService(
                 {
                     op.Product.ProductName,
                     op.Quantity
-                }).ToList()
+                }).ToList(),
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
+                HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded")
             })
             .ToListAsync(ct);
 
@@ -279,11 +426,13 @@ public sealed class CustomerAuthService(
             .Select(o =>
             {
                 var local = ToLocal(o.StartsAtUtc);
-                string status = o.Tickets.All(t => t.CancelledAtUtc != null)
+                string status = (o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null))
                     ? "Đã hủy / hoàn vé"
-                    : o.Tickets.Any(t => t.CheckedInAtUtc != null)
-                        ? "Đã vào rạp"
-                        : "Hợp lệ · Chưa check-in";
+                    : o.HasPendingRefund
+                        ? "Chờ duyệt hoàn vé"
+                        : o.Tickets.Any(t => t.CheckedInAtUtc != null)
+                            ? "Đã vào rạp"
+                            : "Hợp lệ · Chưa check-in";
 
                 return new CustomerOrderTicketDto(
                     o.Tickets[0].TicketCode ?? o.OrderCode,
