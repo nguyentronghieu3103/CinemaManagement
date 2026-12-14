@@ -427,3 +427,6 @@ FodyWeavers.xsd
 
 # Nhật ký lỗi do màn hình Admin ghi ra (Cinema.Web/App_Data/logs)
 **/App_Data/logs/
+
+# Server-side customer community data (runtime)
+src/Cinema.Web/App_Data/customer-community.json*

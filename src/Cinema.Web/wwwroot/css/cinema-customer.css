@@ -745,32 +745,12 @@ body {
 .age-pill.age-c13, .age-pill.age-t13 { background: #d97706; color: #ffffff !important; }
 .age-pill.age-c16, .age-pill.age-t16 { background: #dc2626; color: #ffffff !important; }
 .age-pill.age-c18, .age-pill.age-t18 { background: #18181b; color: #ffffff !important; }
-.cinema-navbar .navbar-toggler { color: #ffffff !important; }
-.cinema-navbar .brand-name { color: #ffffff; }
-.cinema-navbar .brand-sub { color: #c084fc; -webkit-text-fill-color: #c084fc; background: none; }
-.cinema-navbar .nav-item-link { color: rgba(241, 245, 249, 0.84) !important; }
-.cinema-navbar .nav-item-link:hover,
-.cinema-navbar .nav-item-link.active {
-  color: #ffffff !important;
-  background: rgba(124, 58, 237, 0.24);
-}
-.cinema-navbar .nav-ghost-btn { color: rgba(241, 245, 249, 0.88); }
-.cinema-navbar .nav-ghost-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-.cinema-navbar .nav-search-input {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(196, 181, 253, 0.28);
-  color: #ffffff;
-}
-.cinema-navbar .nav-search-input::placeholder { color: rgba(226, 232, 240, 0.65); }
-.cinema-navbar .nav-search-input:focus {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: #c084fc;
-}
-.cinema-navbar .nav-search-icon { color: rgba(226, 232, 240, 0.72); }
-.cinema-navbar .user-pill {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(196, 181, 253, 0.3);
-  color: #ffffff;
+.form-select.form-control-theme {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  line-height: 1.5;
+  height: auto;
 }
 
 .brand-link { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; cursor: pointer; }

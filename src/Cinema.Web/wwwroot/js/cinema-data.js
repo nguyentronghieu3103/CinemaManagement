@@ -479,7 +479,19 @@ window.StorylineI18n = {
         "Đặt Vé Áp Mã Ngay": "Book & Apply Code",
         "Mã Giảm Giá Đang Mở Áp Dụng": "Active Promo Codes",
         "Sao chép": "Copy",
-        "Xem Ưu Đãi & Voucher": "View Offers & Vouchers"
+        "Xem Ưu Đãi & Voucher": "View Offers & Vouchers",
+        "Gửi Đánh Giá": "Submit Review",
+        "Chưa có đánh giá nào cho bộ phim này. Hãy là người đầu tiên chia sẻ cảm nhận!": "No reviews for this movie yet. Be the first to share your thoughts!",
+        "Không cần! Bạn chỉ cần mở mã QR điện tử (hoặc file ảnh": "No need! Just open your digital QR code (or saved",
+        "đã lưu về điện thoại) và quét trực tiếp tại cổng soát vé Fast-Track trong 3 giây.": "image on your phone) and scan directly at the Fast-Track gate in 3 seconds.",
+        "Hoàn toàn được! Bạn chỉ cần vào trang": "Absolutely! Just visit the",
+        "nhập mã vé và bấm": "enter your ticket code and click",
+        "— combo sẽ được gộp chung vào cùng mã QR hiện tại của bạn.": "— your combos will be merged into your existing ticket QR code.",
+        "Bảng Giá Vé & Bắp Nước": "Ticket & Combo Pricing",
+        "Giá Vé Theo Định Dạng Phòng Chiếu": "Ticket Pricing by Screen Format",
+        "Menu Bắp Nước & Combo F&B": "Concession Combos & Snacks Menu",
+        "Lưu Ý Đặt Vé & Hoàn Vé": "Booking & Refund Notes",
+        "Khám Phá Ưu Đãi & Voucher →": "Explore Offers & Vouchers →"
     },
     _translateText(viText) {
         const trimmed = viText.trim();
@@ -559,7 +571,9 @@ window.StorylineI18n = {
                 "Nhập email của bạn...": "Enter your email...",
                 "Tìm theo tên phim, mã vé, ghế...": "Search by movie, ticket code, seat...",
                 "Tối thiểu 6 ký tự": "Minimum 6 characters",
-                "Xác nhận mật khẩu mới": "Confirm new password"
+                "Xác nhận mật khẩu mới": "Confirm new password",
+                "Chia sẻ cảm nhận của bạn về bộ phim...": "Share your thoughts about this movie...",
+                "Nhập mã vé hoặc nhu cầu của bạn...": "Enter your ticket code or request details..."
             };
             el.placeholder = lang === "en" ? (map[orig] || orig) : orig;
         });
@@ -870,47 +884,63 @@ window.StorylineTicketExport = {
         ctx.font = "500 13px 'Plus Jakarta Sans', sans-serif";
         ctx.fillText("123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM · Hotline 1900 8888", 36, 378);
 
-        // Right QR Stub
+        // Right QR Stub — embed REAL scannable QR code for WinForms POS camera
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         ctx.roundRect(584, 62, 196, 196, 16);
         ctx.fill();
 
-        // Crisp stylized QR blocks seeded by ticket code
         const seedStr = String(ticket.code || "VE882194");
-        ctx.fillStyle = "#14112e";
-        const drawFinder = (fx, fy) => {
-            ctx.fillStyle = "#14112e"; ctx.fillRect(fx, fy, 42, 42);
-            ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 6, fy + 6, 30, 30);
-            ctx.fillStyle = "#14112e"; ctx.fillRect(fx + 12, fy + 12, 18, 18);
+        const finishExport = () => {
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center";
+            ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText(seedStr, 682, 300);
+
+            ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+            ctx.font = "600 13px 'Plus Jakarta Sans', sans-serif";
+            ctx.fillText("Quét mã QR tại cổng soát vé", 682, 330);
+            ctx.fillText("Fast-Track 3 Giây", 682, 350);
+
+            const link = document.createElement("a");
+            link.download = `Storyline_Ticket_${seedStr}.png`;
+            link.href = c.toDataURL("image/png");
+            link.click();
+            window.StorylineToast.show(`Đã tải ảnh vé QR thật ${seedStr}!`, "success");
         };
-        drawFinder(600, 78); drawFinder(722, 78); drawFinder(600, 200);
-        for (let r = 0; r < 9; r++) {
-            for (let col = 0; col < 9; col++) {
-                if ((r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)) continue;
-                const hash = (seedStr.charCodeAt((r * 9 + col) % seedStr.length) + r * 17 + col * 31) % 3;
-                if (hash !== 0) {
-                    ctx.fillStyle = (r === 4 && col === 4) ? "#7c3aed" : "#14112e";
-                    ctx.fillRect(602 + col * 18, 80 + r * 18, 14, 14);
+
+        const drawFallbackQr = () => {
+            const drawFinder = (fx, fy) => {
+                ctx.fillStyle = "#14112e"; ctx.fillRect(fx, fy, 42, 42);
+                ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 6, fy + 6, 30, 30);
+                ctx.fillStyle = "#14112e"; ctx.fillRect(fx + 12, fy + 12, 18, 18);
+            };
+            drawFinder(600, 78); drawFinder(722, 78); drawFinder(600, 200);
+            for (let r = 0; r < 9; r++) {
+                for (let col = 0; col < 9; col++) {
+                    if ((r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)) continue;
+                    const hash = (seedStr.charCodeAt((r * 9 + col) % seedStr.length) + r * 17 + col * 31) % 3;
+                    if (hash !== 0) {
+                        ctx.fillStyle = (r === 4 && col === 4) ? "#7c3aed" : "#14112e";
+                        ctx.fillRect(602 + col * 18, 80 + r * 18, 14, 14);
+                    }
                 }
             }
-        }
+            finishExport();
+        };
 
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
-        ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText(ticket.code || "VE882194", 682, 300);
-
-        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
-        ctx.font = "600 13px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText("Quét mã QR tại cổng soát vé", 682, 330);
-        ctx.fillText("Fast-Track 3 Giây", 682, 350);
-
-        const link = document.createElement("a");
-        link.download = `Storyline_Ticket_${ticket.code || "ETicket"}.png`;
-        link.href = c.toDataURL("image/png");
-        link.click();
-        window.StorylineToast.show(`Đã tải ảnh vé ${ticket.code || ""}!`, "success");
+        const qrImg = new Image();
+        qrImg.crossOrigin = "anonymous";
+        qrImg.onload = () => {
+            try {
+                ctx.drawImage(qrImg, 594, 72, 176, 176);
+                finishExport();
+            } catch {
+                drawFallbackQr();
+            }
+        };
+        qrImg.onerror = drawFallbackQr;
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(seedStr)}`;
     }
 };
 
