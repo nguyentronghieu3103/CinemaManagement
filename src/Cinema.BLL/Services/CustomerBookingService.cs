@@ -42,7 +42,9 @@ public sealed record CustomerBookingInitDto(
     int RowCount,
     int ColumnCount,
     IReadOnlyList<CustomerSeatDto> Seats,
-    IReadOnlyList<CustomerComboProductDto> Combos);
+    IReadOnlyList<CustomerComboProductDto> Combos,
+    int SeatHoldMinutes = 10,
+    int SalesCutoffMinutes = 0);
 
 public sealed record CustomerHoldRequest(
     int ShowtimeId,
@@ -103,9 +105,10 @@ public sealed record CustomerBookingResult<T>(
 public sealed class CustomerBookingService(
     CinemaDbContext db,
     PosShowtimeService posShowtimes,
-    PosConcessionService posConcessions)
+    PosConcessionService posConcessions,
+    CustomerSettingsService settingsService)
 {
-    private const int HoldMinutes = 10;
+    private const int DefaultHoldMinutes = 10;
     private static readonly Dictionary<string, decimal> WebVouchers = new(StringComparer.OrdinalIgnoreCase)
     {
         ["COUPLE110"] = 25000m,
@@ -178,6 +181,7 @@ public sealed class CustomerBookingService(
             .ThenBy(c => c.ProductId)
             .ToArray();
 
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
         var local = ToLocal(showtime.StartsAtUtc);
         return new CustomerBookingInitDto(
             showtime.ShowtimeId,
@@ -194,7 +198,9 @@ public sealed class CustomerBookingService(
             showtime.RowCount,
             showtime.ColumnCount,
             seats,
-            combos);
+            combos,
+            settings.SeatHoldMinutes,
+            settings.SalesCutoffMinutes);
     }
 
     public async Task<CustomerBookingResult<CustomerHoldResponseDto>> HoldSeatsAsync(
@@ -221,6 +227,9 @@ public sealed class CustomerBookingService(
         {
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Showtime:{req.ShowtimeId}", ct);
 
+            var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+            int holdMinutes = settings.SeatHoldMinutes > 0 ? settings.SeatHoldMinutes : DefaultHoldMinutes;
+
             DateTime nowUtc = DateTime.UtcNow;
             var showtime = await db.Showtimes.AsNoTracking()
                 .Where(s => s.ShowtimeId == req.ShowtimeId && s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive)
@@ -229,6 +238,9 @@ public sealed class CustomerBookingService(
 
             if (showtime is null)
                 return new(false, "Suất chiếu đã đóng bán hoặc không tồn tại.");
+
+            if (settings.SalesCutoffMinutes > 0 && showtime.StartsAtUtc <= nowUtc.AddMinutes(settings.SalesCutoffMinutes))
+                return new(false, $"Suất chiếu đã ngừng bán vé trực tuyến (đóng bán trước giờ chiếu {settings.SalesCutoffMinutes} phút).");
 
             // Release any prior active Draft hold by this same member on this showtime
             await ReleaseDraftHoldsForMemberAsync(member.MemberId, req.ShowtimeId, req.PreviousOrderId, ct);
@@ -268,9 +280,9 @@ public sealed class CustomerBookingService(
             var prices = await PosTicketPricing.GetAsync(db, req.ShowtimeId, showtime.FormatCode, showtime.StartsAtUtc, ct);
             decimal ticketSubtotal = seats.Sum(s => prices.TryGetValue(s.SeatType, out var p) ? p : DefaultPrice(s.SeatType));
 
-            DateTime tenMin = nowUtc.AddMinutes(HoldMinutes);
+            DateTime holdEnd = nowUtc.AddMinutes(holdMinutes);
             DateTime expiresUtc = new DateTime(
-                Math.Min(tenMin.Ticks, showtime.StartsAtUtc.Ticks) / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond,
+                Math.Min(holdEnd.Ticks, showtime.StartsAtUtc.Ticks) / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond,
                 DateTimeKind.Utc);
             if (expiresUtc <= nowUtc)
                 return new(false, "Suất chiếu sắp bắt đầu, không thể giữ ghế trực tuyến.");
@@ -581,7 +593,7 @@ public sealed class CustomerBookingService(
         var query = db.Orders
             .Where(o => o.MemberId == memberId && o.ShowtimeId == showtimeId && o.SalesChannel == "Web" && o.Status == "Draft");
         if (specificOrderId is int id && id > 0)
-            query = query.Where(o => o.OrderId == id || o.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-HoldMinutes));
+            query = query.Where(o => o.OrderId == id || o.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-DefaultHoldMinutes));
 
         var drafts = await query.ToListAsync(ct);
 
