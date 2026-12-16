@@ -1,89 +1,143 @@
+using System.Data;
+using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
-public sealed class AuditoriumService(AuditoriumRepository rooms)
+public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContext db)
 {
-    private static readonly string[] SeatTypes = { "Standard", "VIP", "Sweetbox" };
-
     public Task<List<ManagerAuditoriumRow>> ListAsync(CancellationToken ct) => rooms.ListAsync(ct);
 
     public async Task<ManagerSeatMap> SeatMapAsync(int id, CancellationToken ct) =>
         await rooms.SeatMapAsync(id, ct)
         ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
 
-    /// <summary>
-    /// Lưu loại ghế và trạng thái hỏng/khóa. Ghế đôi chiếm 2 ô: đổi ghế đơn thành ghế đôi cần ô bên phải trống,
-    /// đổi ghế đôi thành ghế đơn thì ô bên phải được để trống. Ghế khóa bị POS chặn bán ngay, kể cả suất đã lên lịch.
-    /// </summary>
     public async Task<ManagerSeatMap> SaveSeatMapAsync(int id, ManagerSeatMapInput input, CancellationToken ct)
     {
-        if (input?.Seats is not { Count: > 0 } changes || changes.Any(change => change is null))
-            throw BusinessRuleException.Invalid("invalid_seats", "Chưa có thay đổi ghế nào.");
-        if (changes.Select(change => change.SeatId).Distinct().Count() != changes.Count)
-            throw BusinessRuleException.Invalid("invalid_seats", "Danh sách ghế bị trùng.");
-        if (changes.Any(change => !SeatTypes.Contains(change.SeatType)))
-            throw BusinessRuleException.Invalid("invalid_seat_type", "Loại ghế chỉ gồm Thường, VIP hoặc Đôi.");
-        var map = await rooms.SeatMapAsync(id, ct)
-                  ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
-
-        var seats = (await rooms.TrackedSeatsAsync(id, ct)).ToDictionary(seat => seat.SeatId);
-        var finalTypes = seats.Values.ToDictionary(seat => seat.SeatId, seat => seat.SeatType);
-        foreach (var change in changes)
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await LockLayoutAsync(db, id, ct);
+        var map = await SeatMapAsync(id, ct);
+        var edits = GetEdits(input, map);
+        var layout = new ManagerSeatLayout(map);
+        foreach (var edit in edits)
         {
-            if (!seats.ContainsKey(change.SeatId))
-                throw BusinessRuleException.Invalid("seat_not_in_room", "Có ghế không thuộc phòng này.");
-            finalTypes[change.SeatId] = change.SeatType;
+            if (layout.Apply(edit) is { } error)
+                throw BusinessRuleException.Invalid("invalid_seat_layout", error);
         }
-        ValidateLayout(seats.Values, finalTypes, map.Columns);
-        var retyped = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        foreach (var change in changes)
-        {
-            if (!seats.TryGetValue(change.SeatId, out var seat))
-                throw BusinessRuleException.Invalid("seat_not_in_room", "Có ghế không thuộc phòng này.");
 
-            if (seat.SeatType != change.SeatType)
+        var before = map.Seats.ToDictionary(seat => (seat.Row, seat.Column));
+        var after = layout.Seats.ToDictionary(seat => (seat.Row, seat.Column));
+        var changed = before.Keys.Union(after.Keys).Where(position =>
+        {
+            before.TryGetValue(position, out var previous);
+            after.TryGetValue(position, out var next);
+            return previous?.SeatType != next?.SeatType || previous?.IsActive != next?.IsActive;
+        }).ToArray();
+
+        var physical = (await rooms.TrackedSeatsAsync(id, ct))
+            .ToDictionary(seat => ((int)seat.RowNumber, (int)seat.ColumnNumber));
+        var protectedIds = changed.Where(position => before.GetValueOrDefault(position)?.SeatType !=
+                after.GetValueOrDefault(position)?.SeatType && physical.ContainsKey(position))
+            .Select(position => physical[position].SeatId).ToArray();
+        var now = DateTime.UtcNow;
+        if (protectedIds.Length > 0 && await db.ShowtimeSeats.AnyAsync(seat => seat.AuditoriumId == id &&
+            protectedIds.Contains(seat.SeatId) && seat.Showtime.SalesStatus != "Cancelled" &&
+            seat.Showtime.RoomBusyUntilUtc > now && (seat.HoldUntilUtc > now ||
+                (seat.Ticket != null && seat.Ticket.CancelledAtUtc == null)), ct))
+        {
+            throw new BusinessRuleException("seat_layout_in_use",
+                "Có ghế đang được giữ hoặc đã bán cho suất chưa kết thúc. Không thể gộp, tách hoặc đổi loại ghế đó.");
+        }
+
+        foreach (var position in changed)
+        {
+            after.TryGetValue(position, out var next);
+            if (!physical.TryGetValue(position, out var seat))
             {
-                seat.SeatType = change.SeatType;
-                if (!retyped.TryGetValue(change.SeatType, out var ids))
-                    retyped[change.SeatType] = ids = new List<int>();
-                ids.Add(seat.SeatId);
+                if (next is null)
+                    continue;
+                seat = new Seat
+                {
+                    AuditoriumId = id,
+                    RowNumber = (short)next.Row,
+                    ColumnNumber = (short)next.Column,
+                    SeatCode = next.Code
+                };
+                physical.Add(position, seat);
+                db.Seats.Add(seat);
             }
 
-            seat.IsActive = change.IsActive;
+            // Giữ bản ghi ghế bị che để bảo toàn mã ghế và các vé cũ tham chiếu tới nó.
+            seat.IsActive = next?.IsActive == true;
+            if (next is not null)
+                seat.SeatType = next.SeatType;
         }
 
-        DateTime now = DateTime.UtcNow;
-        await using (var transaction = await rooms.BeginTransactionAsync(ct))
-        {
-            await rooms.SaveAsync(ct);
-            foreach (var (seatType, ids) in retyped)
-                await rooms.RetypeUpcomingShowtimeSeatsAsync(id, ids, seatType, now, ct);
-            await transaction.CommitAsync(ct);
-        }
-
+        await db.SaveChangesAsync(ct);
+        var changedSeats = changed.Select(position => physical[position]).ToDictionary(seat => seat.SeatId);
+        await SyncUpcomingSeatsAsync(id, changedSeats, now, ct);
+        await transaction.CommitAsync(ct);
         return await SeatMapAsync(id, ct);
     }
 
-    /// <summary>Không ghế nào được chồng lên nhau hoặc tràn ra ngoài số cột của phòng (ghế đôi chiếm 2 ô).</summary>
-    private static void ValidateLayout(IEnumerable<Seat> seats, IReadOnlyDictionary<int, string> types, int columns)
+    internal static Task LockLayoutAsync(CinemaDbContext db, int auditoriumId, CancellationToken ct) =>
+        PosSeatHoldService.LockResourceAsync(db, $"Cinema.Auditorium.SeatLayout:{auditoriumId}", ct);
+
+    private static IReadOnlyList<ManagerSeatEdit> GetEdits(ManagerSeatMapInput input, ManagerSeatMap map)
     {
-        foreach (var row in seats.GroupBy(seat => seat.RowNumber))
+        if (input?.Edits is { Count: > 0 } edits && edits.All(edit => edit is not null))
         {
-            var owners = new Dictionary<int, Seat>();
-            foreach (var seat in row.OrderBy(seat => seat.ColumnNumber))
+            if (input.OriginalSeats is null || !map.Seats.SequenceEqual(input.OriginalSeats))
+                throw new BusinessRuleException("seat_layout_changed", "Sơ đồ ghế vừa thay đổi. Hãy mở lại sơ đồ rồi thử lại.");
+            return edits;
+        }
+
+        if (input?.Seats is not { Count: > 0 } changes || changes.Any(change => change is null) ||
+            changes.Select(change => change.SeatId).Distinct().Count() != changes.Count)
+            throw BusinessRuleException.Invalid("invalid_seats", "Danh sách thay đổi ghế trống hoặc không hợp lệ.");
+
+        var byId = map.Seats.ToDictionary(seat => seat.SeatId);
+        return changes.Select(change =>
+        {
+            if (!byId.TryGetValue(change.SeatId, out var seat))
+                throw BusinessRuleException.Invalid("seat_not_in_room", "Có ghế không thuộc sơ đồ phòng này.");
+            return new ManagerSeatEdit(seat.Row, seat.Column, change.SeatType, change.IsActive);
+        }).ToArray();
+    }
+
+    private async Task SyncUpcomingSeatsAsync(int auditoriumId, Dictionary<int, Seat> seats, DateTime now,
+        CancellationToken ct)
+    {
+        if (seats.Count == 0)
+            return;
+
+        var showtimeIds = await db.Showtimes.Where(showtime => showtime.AuditoriumId == auditoriumId &&
+                showtime.SalesStatus != "Cancelled" && showtime.StartsAtUtc > now)
+            .Select(showtime => showtime.ShowtimeId).ToArrayAsync(ct);
+        var seatIds = seats.Keys.ToArray();
+        var existing = (await db.ShowtimeSeats.Where(seat => showtimeIds.Contains(seat.ShowtimeId) &&
+                seatIds.Contains(seat.SeatId)).ToListAsync(ct))
+            .ToDictionary(seat => (seat.ShowtimeId, seat.SeatId));
+
+        foreach (int showtimeId in showtimeIds)
+        {
+            foreach (var seat in seats.Values)
             {
-                int span = types[seat.SeatId] == "Sweetbox" ? 2 : 1;
-                if (seat.ColumnNumber + span - 1 > columns)
-                    throw BusinessRuleException.Invalid("sweetbox_layout",
-                        $"Ghế {seat.SeatCode} ở cột cuối nên không đổi thành ghế đôi được (ghế đôi cần 2 ô).");
-                for (int column = seat.ColumnNumber; column < seat.ColumnNumber + span; column++)
-                    if (!owners.TryAdd(column, seat))
-                        throw BusinessRuleException.Invalid("sweetbox_layout",
-                            $"Ghế {owners[column].SeatCode} và {seat.SeatCode} sẽ chồng lên nhau. Ghế đôi cần ô bên phải trống.");
+                if (existing.TryGetValue((showtimeId, seat.SeatId), out var showtimeSeat))
+                    showtimeSeat.SeatType = seat.SeatType;
+                else if (seat.IsActive)
+                    db.ShowtimeSeats.Add(new ShowtimeSeat
+                    {
+                        ShowtimeId = showtimeId,
+                        AuditoriumId = auditoriumId,
+                        SeatId = seat.SeatId,
+                        SeatType = seat.SeatType
+                    });
             }
         }
+        await db.SaveChangesAsync(ct);
     }
 }

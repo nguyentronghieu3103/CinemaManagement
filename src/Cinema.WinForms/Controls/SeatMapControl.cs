@@ -1,4 +1,3 @@
-using System.Drawing.Drawing2D;
 using System.Globalization;
 using Cinema.Shared.DTOs;
 
@@ -22,15 +21,16 @@ public partial class SeatMapControl : UserControl
         InitializeComponent();
         flowLegend.Controls.Add(new Label
         {
-            Text = "–  Đã khóa", BackColor = BlockedColor, TextAlign = ContentAlignment.MiddleCenter,
+            Text = "Đã khóa", BackColor = BlockedColor, TextAlign = ContentAlignment.MiddleCenter,
             Size = lblSelected.Size, Margin = lblSelected.Margin
         });
     }
 
     internal event Action<AuditoriumSeat>? SeatClicked;
 
-    internal void SetSeats(IReadOnlyList<AuditoriumSeat> seats, int rowCount, int columnCount)
+    internal void SetSeats(IReadOnlyList<AuditoriumSeat> seats, int rowCount, int columnCount, string? screenType = null)
     {
+        lblScreen.Text = UiTheme.ScreenCaption(screenType);
         seatGrid.SuspendLayout();
         try
         {
@@ -55,7 +55,7 @@ public partial class SeatMapControl : UserControl
 
             foreach (int row in seats.Select(seat => seat.Row).Distinct().Order())
             {
-                string rowName = RowCaption(row);
+                string rowName = ManagerSeatLayout.RowName(row);
                 seatGrid.Controls.Add(CreateCaption(rowName), 0, row);
                 seatGrid.Controls.Add(CreateCaption(rowName), seatGrid.ColumnCount - 1, row);
             }
@@ -78,15 +78,15 @@ public partial class SeatMapControl : UserControl
     {
         Button button = seatButtons[seat.Code];
 
-        (Color background, Color foreground, string mark) = (selected, seat.Availability, seat.Type) switch
+        (Color background, Color foreground) = (selected, seat.Availability, seat.Type) switch
         {
-            (true, _, _) => (SelectedColor, Color.White, "✓"),
-            (_, PosSeatAvailability.Sold, _) => (SoldColor, ForeColor, "×"),
-            (_, PosSeatAvailability.Held, _) => (HeldColor, HeldTextColor, "◷"),
-            (_, PosSeatAvailability.Blocked, _) => (BlockedColor, ForeColor, "–"),
-            (_, _, SeatType.Vip) => (VipColor, Color.FromArgb(91, 33, 182), "V"),
-            (_, _, SeatType.Couple) => (CoupleColor, Color.FromArgb(157, 23, 77), "2"),
-            _ => (StandardColor, ForeColor, string.Empty)
+            (true, _, _) => (SelectedColor, Color.White),
+            (_, PosSeatAvailability.Sold, _) => (SoldColor, ForeColor),
+            (_, PosSeatAvailability.Held, _) => (HeldColor, HeldTextColor),
+            (_, PosSeatAvailability.Blocked, _) => (BlockedColor, ForeColor),
+            (_, _, SeatType.Vip) => (VipColor, Color.FromArgb(91, 33, 182)),
+            (_, _, SeatType.Couple) => (CoupleColor, Color.FromArgb(157, 23, 77)),
+            _ => (StandardColor, ForeColor)
         };
 
         button.BackColor = background;
@@ -94,7 +94,6 @@ public partial class SeatMapControl : UserControl
         button.FlatAppearance.BorderColor = selected ? Color.FromArgb(29, 78, 216) : SoldColor;
         button.FlatAppearance.MouseOverBackColor = button.TabStop ? ControlPaint.Light(background, 0.1f) : background;
         button.FlatAppearance.MouseDownBackColor = background;
-        button.Text = mark;
         button.AccessibleDescription = selected ? "Đang chọn" : AvailabilityCaption(seat.Availability);
     }
 
@@ -109,6 +108,7 @@ public partial class SeatMapControl : UserControl
         var button = new Button
         {
             Name = $"seat{seat.Code}",
+            Text = seat.Code,
             AccessibleName = description,
             AutoSize = false,
             Dock = DockStyle.Fill,
@@ -153,19 +153,6 @@ public partial class SeatMapControl : UserControl
         _ => "Trống"
     };
 
-    private static string RowCaption(int row)
-    {
-        string label = string.Empty;
-        while (row > 0)
-        {
-            row--;
-            label = (char)('A' + row % 26) + label;
-            row /= 26;
-        }
-
-        return label;
-    }
-
     private static Label CreateCaption(string text) => new()
     {
         Text = text,
@@ -184,7 +171,7 @@ public partial class SeatMapControl : UserControl
         int seatHeight = LogicalToDeviceUnits(compact ? 23 : 30);
         int gridHeight = columnsHeight + (seatGrid.RowCount - 1) * seatHeight;
         int scrollbarWidth = SystemInformation.VerticalScrollBarWidth;
-        int seatsWidth = LogicalToDeviceUnits(70 + 34 * (seatGrid.ColumnCount - 2));
+        int seatsWidth = LogicalToDeviceUnits(70 + 42 * (seatGrid.ColumnCount - 2));
         int legendWidth = flowLegend.Padding.Horizontal + flowLegend.Controls.Cast<Control>()
             .Sum(label => label.Width + label.Margin.Horizontal);
         int mapWidth = Math.Max(seatsWidth,
@@ -198,6 +185,8 @@ public partial class SeatMapControl : UserControl
         seatGrid.SuspendLayout();
         try
         {
+            pnlScreen.Margin = new Padding(LogicalToDeviceUnits(34), LogicalToDeviceUnits(6),
+                LogicalToDeviceUnits(36), LogicalToDeviceUnits(4));
             seatGrid.RowStyles[0].Height = columnsHeight;
             for (int row = 1; row < seatGrid.RowCount; row++)
             {
@@ -221,16 +210,6 @@ public partial class SeatMapControl : UserControl
         }
     }
 
-    private void PnlScreen_Paint(object? sender, PaintEventArgs e)
-    {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        float inset = pnlScreen.Width * 0.10f;
-        float right = pnlScreen.Width - inset;
-        float bottom = pnlScreen.Height - LogicalToDeviceUnits(5);
-        float rise = LogicalToDeviceUnits(9);
-        using var border = new Pen(SoldColor, LogicalToDeviceUnits(3));
-        e.Graphics.DrawBezier(border, inset, bottom, inset * 2, bottom - rise, right - inset, bottom - rise, right, bottom);
-    }
 }
 
 internal enum SeatType
@@ -241,7 +220,7 @@ internal enum SeatType
 }
 
 internal sealed record AuditoriumSeat(int Id, int Row, int Column, string Code, SeatType Type, decimal Price,
-    PosSeatAvailability Availability, bool HasPrice)
+    PosSeatAvailability Availability, bool HasPrice, int? ColumnSpan = null)
 {
     internal static readonly CultureInfo MoneyCulture = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -252,7 +231,7 @@ internal sealed record AuditoriumSeat(int Id, int Row, int Column, string Code, 
         _ => "Thường"
     };
 
-    internal int Places => Type == SeatType.Couple ? 2 : 1;
+    internal int Places => ColumnSpan ?? (Type == SeatType.Couple ? 2 : 1);
 
     internal bool CanSelect => HasPrice && Availability == PosSeatAvailability.Available;
 

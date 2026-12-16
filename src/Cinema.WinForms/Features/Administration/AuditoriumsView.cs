@@ -113,6 +113,18 @@ internal sealed class AuditoriumsView : AdminView
         await ReloadAsync(room.Id);
     }
 
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // AuditoriumsView
+        // 
+        Name = "AuditoriumsView";
+        Size = new Size(1490, 605);
+        ResumeLayout(false);
+
+    }
+
     private async Task DeleteAsync()
     {
         if (Selected is not { } room)

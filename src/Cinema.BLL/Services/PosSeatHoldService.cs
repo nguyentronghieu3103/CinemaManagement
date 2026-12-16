@@ -24,7 +24,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await PosShiftService.LockEmployeeAsync(db, employeeId, ct);
-        if (products.Count > 0)
+        if (products.Count > 0 || request.PreviousDraftKey.HasValue)
             await LockResourceAsync("Cinema.Pos.Concessions", ct);
         await LockShowtimeAsync(showtimeId, ct);
 
@@ -48,6 +48,22 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
             order.ShiftId != shiftId || order.SalesChannel != "POS" || order.Status != "Draft"))
         {
             return new(PosHoldFailure.DraftUnavailable);
+        }
+
+        bool replacing = order is null && request.PreviousDraftKey.HasValue;
+        if (replacing)
+        {
+            string previousCode = OrderCode(request.PreviousDraftKey!.Value);
+            order = await db.Orders.Where(o => o.OrderCode == previousCode && o.CreatedByUserId == employeeId &&
+                    o.ShowtimeId == showtimeId && o.ShiftId == shiftId && o.SalesChannel == "POS" && o.Status == "Draft")
+                .Select(o => new { o.OrderId, o.CreatedByUserId, o.ShowtimeId, o.ShiftId, o.SalesChannel, o.Status, o.Subtotal })
+                .SingleOrDefaultAsync(ct);
+            if (order is null || (await PosCheckoutService.HasVnpaySchemaAsync(db, ct) &&
+                await db.PosVnpayPayments.AnyAsync(a => a.OrderId == order.OrderId && a.State != "Failed", ct)))
+                return new(PosHoldFailure.DraftUnavailable);
+            if (await PosCheckoutService.HasDemoSchemaAsync(db, ct) &&
+                await db.PosDemoPayments.AnyAsync(a => a.OrderId == order.OrderId && !a.Cancelled && a.ExpiresAtUtc > now, ct))
+                return new(PosHoldFailure.DraftUnavailable);
         }
 
         var seatIds = request.Seats.Select(seat => seat.SeatId).ToArray();
@@ -77,6 +93,9 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
                 TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
         }
 
+        var choicesById = request.Seats.ToDictionary(choice => choice.SeatId);
+        if (seats.Any(seat => choicesById[seat.SeatId].ExpectedSeatType is { } type && type != seat.SeatType))
+            return new(PosHoldFailure.SeatLayoutChanged);
         var unavailable = seatIds.Except(seats.Where(seat => !seat.IsBlocked && seat.Seat.IsActive &&
             !sold.Contains(seat.SeatId) && (seat.HoldUntilUtc <= now || seat.HoldUntilUtc is null ||
                 order is not null && seat.HeldByOrderId == order.OrderId)).Select(seat => seat.SeatId)).ToArray();
@@ -102,9 +121,17 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         var quoted = seats.OrderBy(seat => seat.SeatId)
             .Select(seat => new PosSeatChoice(seat.SeatId, prices[seat.SeatType])).ToArray();
         decimal ticketSubtotal = quoted.Sum(seat => seat.ExpectedPrice);
-        if (!quoted.SequenceEqual(request.Seats.OrderBy(seat => seat.SeatId)))
+        if (quoted.Any(seat => choicesById[seat.SeatId].ExpectedPrice != seat.ExpectedPrice))
         {
             return new(PosHoldFailure.PriceChanged);
+        }
+
+        // Transfer the same seats and expiry atomically. Rollback restores the old cart on any failure.
+        if (replacing && order is not null)
+        {
+            await db.Orders.Where(o => o.OrderId == order.OrderId)
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, "Cancelled"), ct);
+            order = null;
         }
 
         IReadOnlyList<PosConcessionLine> lines = [];
@@ -239,6 +266,7 @@ public enum PosHoldFailure
     DraftUnavailable,
     HoldExpired,
     SeatsUnavailable,
+    SeatLayoutChanged,
     PriceMissing,
     PriceChanged,
     SeatGap,

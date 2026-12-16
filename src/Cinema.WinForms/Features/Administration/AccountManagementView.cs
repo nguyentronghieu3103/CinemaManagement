@@ -244,5 +244,17 @@ internal sealed class AccountManagementView : AdminView
             AdminUi.Info(FindForm(), $"Đã đặt lại mật khẩu cho {row.LoginName}.");
     }
 
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // AccountManagementView
+        // 
+        Name = "AccountManagementView";
+        Size = new Size(914, 409);
+        ResumeLayout(false);
+
+    }
+
     private static string? Blank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

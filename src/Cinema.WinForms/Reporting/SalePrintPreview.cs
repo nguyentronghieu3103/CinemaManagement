@@ -8,23 +8,21 @@ namespace Cinema.WinForms.Reporting;
 
 internal static class SalePrintPreview
 {
-    internal static void ShowTickets(IWin32Window owner, CompletedSale sale, IssuedTicket? selected = null)
+    internal static void ShowTickets(IWin32Window owner, CompletedSale sale)
     {
         ShowtimeSelectedEventArgs selection = sale.Order.Selection.Showtime;
         ShowtimeOption showtime = selection.Showtime;
-        IReadOnlyList<IssuedTicket> tickets = selected is null ? sale.Tickets : [selected];
-        string[][] pages = tickets.Select(ticket => new[]
-        {
-            "VÉ XEM PHIM",
+        var tickets = sale.Tickets;
+        if (tickets.Count == 0) return;
+        string[] lines = [
+            $"VÉ XEM PHIM · {tickets.Count} vé",
             selection.MovieTitle,
             $"{showtime.StartsAt:dd/MM/yyyy HH:mm} · {SeatSelectionContext.RoomCaption(showtime.Room)}",
-            $"Ghế {ticket.Seat.Code} · {ticket.Seat.TypeName}",
-            $"Giá vé: {AuditoriumSeat.FormatPrice(ticket.Seat.Price)}",
-            $"Mã vé: {ticket.Code}",
-            sale.IsDemo ? "THANH TOÁN THỬ" : "Quét mã để soát vé"
-        }).ToArray();
-
-        Show(owner, $"Đã chọn {pages.Length} vé để in", pages, sale.IsDemo, tickets.Select(ticket => ticket.QrToken).ToArray());
+            .. tickets.Select(t => $"{t.Seat.Code} · {t.Seat.TypeName} · {AuditoriumSeat.FormatPrice(t.Seat.Price)}"),
+            sale.IsDemo ? "THANH TOÁN THỬ" : "Quét một lần cho cả đơn"
+        ];
+        Show(owner, $"In {tickets.Count} vé chung một mã", [lines], sale.IsDemo,
+            Cinema.Shared.OrderTicketQr.Create(tickets.Select(t => t.QrToken)));
     }
 
     internal static void ShowInvoice(IWin32Window owner, CompletedSale sale)
@@ -51,17 +49,15 @@ internal static class SalePrintPreview
         var tickets = detail.Tickets.Where(ticket => !ticket.Cancelled && !ticket.CheckedIn).ToArray();
         if (detail.Order.Status != "Paid" || tickets.Length == 0)
             return;
-        string[][] pages = tickets.Select(ticket => new[]
-        {
-            "VÉ XEM PHIM",
+        string[] lines = [
+            $"VÉ XEM PHIM · {tickets.Length} vé",
             detail.Order.Movie ?? string.Empty,
             $"{detail.ShowtimeStartsAt:dd/MM/yyyy HH:mm} · {detail.Auditorium}",
-            $"Ghế {ticket.Seat} · {ticket.SeatType}",
-            $"Giá vé {OrderDisplay.Money(ticket.Paid)}",
-            $"Mã vé {ticket.Code}",
-            detail.IsDemo ? "THANH TOÁN THỬ" : "Quét mã để soát vé"
-        }).ToArray();
-        Show(owner, $"In lại {pages.Length} vé", pages, detail.IsDemo, tickets.Select(ticket => ticket.Qr).ToArray());
+            .. tickets.Select(t => $"{t.Seat} · {t.SeatType} · {OrderDisplay.Money(t.Paid)}"),
+            detail.IsDemo ? "THANH TOÁN THỬ" : "Quét một lần cho cả đơn"
+        ];
+        Show(owner, $"In lại {tickets.Length} vé chung một mã", [lines], detail.IsDemo,
+            Cinema.Shared.OrderTicketQr.Create(tickets.Select(t => t.Qr)));
     }
 
     internal static void ShowInvoice(IWin32Window owner, PosOrderDetail detail)
@@ -86,7 +82,7 @@ internal static class SalePrintPreview
     }
 
     private static void Show(IWin32Window owner, string summary, IReadOnlyList<string[]> pages, bool isDemo,
-        IReadOnlyList<Guid>? tickets = null)
+        string? ticketQr = null)
     {
         string title = isDemo ? "Xem trước bản in · Thanh toán thử" : "Xem trước bản in";
         using var document = new PrintDocument { DocumentName = title };
@@ -119,6 +115,13 @@ internal static class SalePrintPreview
             top += headingFont.GetHeight(graphics) + 10;
             graphics.DrawString(title, bodyFont, Brushes.DimGray, bounds.Left, top);
             top += bodyFont.GetHeight(graphics) + 14;
+            if (ticketQr is not null && pageIndex == 0 && lineIndex == 0)
+            {
+                using var qr = QrBitmap.Create(ticketQr, 5);
+                float size = Math.Min(134, bounds.Width);
+                graphics.DrawImage(qr, bounds.Left, top, size, size);
+                top += size + 8;
+            }
             float bodyTop = top;
             string[] page = pages[pageIndex];
             while (lineIndex < page.Length)
@@ -138,13 +141,6 @@ internal static class SalePrintPreview
                 lineIndex++;
             }
 
-            if (tickets is not null)
-            {
-                using var qr = QrBitmap.Create(tickets[pageIndex].ToString("N"), 5);
-                float size = Math.Min(134, Math.Min(bounds.Width, bounds.Bottom - top));
-                if (size > 0)
-                    graphics.DrawImage(qr, bounds.Left, top, size, size);
-            }
             lineIndex = 0;
             e.HasMorePages = ++pageIndex < pages.Count;
         };

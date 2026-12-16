@@ -117,17 +117,13 @@ internal static class AdminUi
 
     /// <summary>
     /// Vùng cuộn dọc trong thẻ chi tiết dài (Dock Fill vào <paramref name="host"/>) chứa một FieldStack.
-    /// FieldStack không Dock để AutoScroll tính đúng chiều cao; bề ngang bám theo vùng cuộn.
+    /// FieldStack bám mép trên để lấp đầy chiều ngang và tự tính chiều cao theo nội dung.
     /// </summary>
     internal static TableLayoutPanel ScrollStack(Control host)
     {
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.Transparent };
         var stack = FieldStack();
-        stack.Dock = DockStyle.None;
-        stack.Location = Point.Empty;
-        stack.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         scroll.Controls.Add(stack);
-        scroll.Resize += (_, _) => stack.Width = Math.Max(100, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 2);
         host.Controls.Add(scroll);
         scroll.BringToFront();
         return stack;

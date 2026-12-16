@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -278,6 +279,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
                 (s.Movie.Genre != null && EF.Functions.Collate(s.Movie.Genre, "Vietnamese_100_CI_AI").Contains(normalizedQuery)));
         }
 
+        var visibleSeats = db.ShowtimeSeats.WithVisibleLayout();
         var rows = await query
             .OrderBy(s => s.StartsAtUtc)
             .ThenBy(s => s.Movie.Title)
@@ -293,8 +295,9 @@ public sealed class CustomerMovieService(CinemaDbContext db)
                 s.StartsAtUtc,
                 s.FormatCode,
                 Room = s.Auditorium.AuditoriumName,
-                TotalSeats = s.ShowtimeSeats.Count(),
-                SeatsLeft = s.ShowtimeSeats.Count(seat =>
+                TotalSeats = visibleSeats.Count(seat => seat.ShowtimeId == s.ShowtimeId),
+                SeatsLeft = visibleSeats.Count(seat =>
+                    seat.ShowtimeId == s.ShowtimeId &&
                     !seat.IsBlocked &&
                     seat.Seat.IsActive &&
                     (seat.HoldUntilUtc == null || seat.HoldUntilUtc <= nowUtc) &&
@@ -413,6 +416,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
     {
         if (movieIds.Length == 0) return [];
 
+        var visibleSeats = db.ShowtimeSeats.WithVisibleLayout();
         var rows = await OnSaleShowtimes(nowUtc)
             .Where(s => movieIds.Contains(s.MovieId))
             .OrderBy(s => s.StartsAtUtc)
@@ -424,8 +428,9 @@ public sealed class CustomerMovieService(CinemaDbContext db)
                 s.StartsAtUtc,
                 s.FormatCode,
                 Room = s.Auditorium.AuditoriumName,
-                TotalSeats = s.ShowtimeSeats.Count(),
-                SeatsLeft = s.ShowtimeSeats.Count(seat =>
+                TotalSeats = visibleSeats.Count(seat => seat.ShowtimeId == s.ShowtimeId),
+                SeatsLeft = visibleSeats.Count(seat =>
+                    seat.ShowtimeId == s.ShowtimeId &&
                     !seat.IsBlocked &&
                     seat.Seat.IsActive &&
                     (seat.HoldUntilUtc == null || seat.HoldUntilUtc <= nowUtc) &&

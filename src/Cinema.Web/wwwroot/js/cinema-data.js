@@ -182,6 +182,35 @@ window.StorylineData = {
 // ============================================================================
 // I18N (FULL VI / EN LANGUAGE SWITCHER ACROSS ENTIRE SITE)
 // ============================================================================
+window.StorylineCinema = {
+    name: "Storyline Cinema",
+
+    setPageTitle(title) {
+        document.querySelector("title").dataset.cinemaPageTitle = title;
+        document.title = title ? `${title} - ${this.name}` : this.name;
+        document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title);
+    },
+
+    async loadName() {
+        try {
+            const response = await fetch("/api/customer/settings", { cache: "no-store" });
+            if (!response.ok) return;
+
+            const settings = await response.json();
+            const name = typeof settings?.cinemaName === "string" ? settings.cinemaName.trim() : "";
+            if (!name) return;
+
+            this.name = name;
+            document.querySelectorAll("[data-cinema-name]").forEach(element => {
+                element.textContent = name;
+            });
+            this.setPageTitle(document.querySelector("title").dataset.cinemaPageTitle ?? "");
+        } catch {
+            // Keep the current name if the settings endpoint is unavailable.
+        }
+    }
+};
+
 window.StorylineI18n = {
     KEY: "storyline_lang",
     dict: {
@@ -209,14 +238,14 @@ window.StorylineI18n = {
             ft_now: "Phim Đang Chiếu", ft_up: "Phim Sắp Chiếu", ft_sch: "Lịch Chiếu Theo Ngày", ft_price: "Bảng Giá Vé",
             ft_lookup: "Tra Cứu Mã Vé", ft_login: "Đăng Nhập Hội Viên", ft_reg: "Đăng Ký Thành Viên", ft_pts: "Quản Lý Điểm Thưởng",
             ft_p1: "Thanh toán VietQR tự động xác nhận", ft_p2: "Vào rạp nhanh bằng mã QR điện tử", ft_p3: "Hoàn / hủy vé trước giờ chiếu 60 phút",
-            ft_copy: "© 2026 Storyline Cinema. Cổng đặt vé trực tuyến dành cho khách hàng.",
+            ft_copy: "Cổng đặt vé trực tuyến dành cho khách hàng.",
             login_title: "Đăng Nhập", login_sub: "Dành cho khách hàng & hội viên Storyline Cinema",
             login_or: "hoặc tiếp tục với", login_no_acc: "Chưa có tài khoản?",
             reg_title: "Đăng Ký Hội Viên", reg_sub: "Nhập thông tin cá nhân để tạo tài khoản Storyline Cinema",
             reg_btn: "Tạo Tài Khoản & Nhận 50 Điểm", reg_or: "hoặc đăng ký nhanh với", reg_has_acc: "Đã có tài khoản?",
             bk_step1: "1. Chọn Ghế", bk_step2: "2. Bắp Nước (6 Combo)", bk_step3: "3. Thanh Toán", bk_step4: "4. Vé Điện Tử",
             bk_hold: "Thời gian giữ ghế:", bk_screen: "MÀN HÌNH CHIẾU", bk_total: "Tổng cộng",
-            sch_title: "Lịch Chiếu Tại Rạp Storyline", price_title: "Bảng Giá Vé, Bắp Nước & Ưu Đãi", lookup_title: "Tra Cứu Vé Điện Tử",
+            sch_title: "Lịch Chiếu Tại", price_title: "Bảng Giá Vé, Bắp Nước & Ưu Đãi", lookup_title: "Tra Cứu Vé Điện Tử",
             sup_title: "Trung Tâm Hỗ Trợ & Chỉ Đường Đến Rạp", sup_faq: "Câu Hỏi Thường Gặp (FAQ)",
             news_title: "Góc Điện Ảnh & Sự Kiện Rạp", cta_book: "Đặt Vé"
         },
@@ -244,14 +273,14 @@ window.StorylineI18n = {
             ft_now: "Now Showing", ft_up: "Coming Soon", ft_sch: "Daily Showtimes", ft_price: "Ticket Pricing",
             ft_lookup: "Ticket Lookup", ft_login: "Member Sign In", ft_reg: "Join Membership", ft_pts: "Manage Rewards",
             ft_p1: "Instant VietQR payment verification", ft_p2: "Fast-Track entry via QR e-ticket", ft_p3: "Online refund requests up to 60 mins prior",
-            ft_copy: "© 2026 Storyline Cinema. Online customer ticket booking portal.",
+            ft_copy: "Online customer ticket booking portal.",
             login_title: "Sign In", login_sub: "For Storyline Cinema guests & members",
             login_or: "or continue with", login_no_acc: "Don't have an account?",
             reg_title: "Join Membership", reg_sub: "Create your Storyline Cinema member account",
             reg_btn: "Create Account & Get 50 Points", reg_or: "or sign up with", reg_has_acc: "Already have an account?",
             bk_step1: "1. Select Seats", bk_step2: "2. Concessions (6 Combos)", bk_step3: "3. Payment", bk_step4: "4. E-Ticket",
             bk_hold: "Seat hold timer:", bk_screen: "CINEMA SCREEN", bk_total: "Total",
-            sch_title: "Daily Showtimes at Storyline", price_title: "Ticket Pricing, Combos & Offers", lookup_title: "E-Ticket Lookup",
+            sch_title: "Daily Showtimes at", price_title: "Ticket Pricing, Combos & Offers", lookup_title: "E-Ticket Lookup",
             sup_title: "Support Center & Cinema Directions", sup_faq: "Frequently Asked Questions (FAQ)",
             news_title: "Cinema News & Movie Reviews", cta_book: "Book Now"
         }

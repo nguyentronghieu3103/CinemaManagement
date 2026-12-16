@@ -355,7 +355,7 @@ partial class OrderListView
         dtpTransactionDate.Name = "dtpTransactionDate";
         dtpTransactionDate.Size = new Size(213, 29);
         dtpTransactionDate.TabIndex = 1;
-        dtpTransactionDate.Value = new DateTime(2026, 11, 18, 0, 0, 0, 0);
+
         // 
         // pnlPaymentFilter
         // 
@@ -396,7 +396,7 @@ partial class OrderListView
         cmbPaymentFilter.Font = new Font("Segoe UI", 9.5F);
         cmbPaymentFilter.ForeColor = Color.FromArgb(15, 23, 42);
         cmbPaymentFilter.FormattingEnabled = true;
-        cmbPaymentFilter.Items.AddRange(new object[] { "Phương thức: Tất cả", "Tiền mặt", "VietQR" });
+        cmbPaymentFilter.Items.AddRange(new object[] { "Mọi phương thức", "Tiền mặt", "VNPAY" });
         cmbPaymentFilter.Location = new Point(7, 4);
         cmbPaymentFilter.Margin = new Padding(0);
         cmbPaymentFilter.Name = "cmbPaymentFilter";
@@ -907,7 +907,7 @@ partial class OrderListView
         lblPayment2.Name = "lblPayment2";
         lblPayment2.Size = new Size(110, 50);
         lblPayment2.TabIndex = 21;
-        lblPayment2.Text = "VietQR";
+        lblPayment2.Text = "VNPAY";
         lblPayment2.TextAlign = ContentAlignment.MiddleCenter;
         lblPayment2.UseMnemonic = false;
         // 
@@ -1215,7 +1215,7 @@ partial class OrderListView
         lblPayment4.Name = "lblPayment4";
         lblPayment4.Size = new Size(110, 50);
         lblPayment4.TabIndex = 37;
-        lblPayment4.Text = "VietQR";
+        lblPayment4.Text = "VNPAY";
         lblPayment4.TextAlign = ContentAlignment.MiddleCenter;
         lblPayment4.UseMnemonic = false;
         // 
@@ -1523,7 +1523,7 @@ partial class OrderListView
         lblPayment6.Name = "lblPayment6";
         lblPayment6.Size = new Size(110, 51);
         lblPayment6.TabIndex = 53;
-        lblPayment6.Text = "VietQR";
+        lblPayment6.Text = "VNPAY";
         lblPayment6.TextAlign = ContentAlignment.MiddleCenter;
         lblPayment6.UseMnemonic = false;
         // 

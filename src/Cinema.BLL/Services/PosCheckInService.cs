@@ -33,11 +33,21 @@ public sealed class PosCheckInService(CinemaDbContext db)
             return null;
 
         IQueryable<Ticket> tickets = db.Tickets.AsNoTracking();
-        var ticket = Guid.TryParse(code, out var token)
+        bool group = code.Length == 67 && code.StartsWith("G:", StringComparison.OrdinalIgnoreCase);
+        var ticket = Guid.TryParse(group ? code.Substring(2, 32) : code, out var token)
             ? await tickets.SingleOrDefaultAsync(ticket => ticket.QrToken == token, ct) : null;
         ticket ??= await tickets.SingleOrDefaultAsync(ticket => ticket.TicketCode == code, ct);
 
-        return await SaveScanAsync(session, employeeId, ticket, code, await EvaluateAsync(session, ticket, ct), ct);
+        var result = await EvaluateAsync(session, ticket, ct);
+        if (!group || ticket is null || result.Status != Valid)
+            return await SaveScanAsync(session, employeeId, ticket, code, result, ct);
+
+        var batch = await RemainingAsync(ticket, ct);
+        if (batch.Count < 2 || !OrderTicketQr.Create(batch.Select(t => t.QrToken)).Equals(code, StringComparison.OrdinalIgnoreCase))
+            return await SaveScanAsync(session, employeeId, ticket, code,
+                (NotFound, "Mã nhóm không khớp với các vé còn hiệu lực. Kiểm tra lại tại quầy."), ct);
+        return await SaveScanAsync(session, employeeId, ticket, code,
+            (Valid, $"Xác nhận cho cả nhóm {batch.Count} vé qua cổng."), ct, batch);
     }
 
     public async Task<PosTicketScanResult?> ConfirmAsync(int showtimeId, int employeeId, long verificationId,
@@ -64,9 +74,17 @@ public sealed class PosCheckInService(CinemaDbContext db)
             ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(item => item.TicketId == ticketId, ct);
         }
         var evaluation = await EvaluateAsync(session, ticket, ct);
+        List<Ticket>? batch = null;
+        if (evaluation.Status == Valid && verification.ScanInput.StartsWith("GROUP:", StringComparison.Ordinal))
+        {
+            batch = await RemainingAsync(ticket!, ct);
+            if (batch.Count < 2 || GroupMarker(batch) != verification.ScanInput)
+                evaluation = (AlreadyUsed, "Danh sách vé đã thay đổi. Vui lòng kiểm tra lại tại quầy.");
+        }
+        int[] ids = batch?.Select(t => t.TicketId).ToArray() ?? [ticketId];
         if (evaluation.Status == Valid)
         {
-            int updated = await db.Tickets.Where(ticket => ticket.TicketId == ticketId &&
+            int updated = await db.Tickets.Where(ticket => ids.Contains(ticket.TicketId) &&
                     ticket.ShowtimeId == showtimeId && ticket.CheckedInAtUtc == null && ticket.CancelledAtUtc == null &&
                     db.Showtimes.Any(showtime => showtime.ShowtimeId == showtimeId && showtime.SalesStatus != "Cancelled" &&
                         showtime.Auditorium.IsActive && showtime.EndsAtUtc > DateTime.UtcNow &&
@@ -75,12 +93,24 @@ public sealed class PosCheckInService(CinemaDbContext db)
                     .SetProperty(ticket => ticket.CheckedInAtUtc, ticket => (DateTime?)DateTime.UtcNow)
                     .SetProperty(ticket => ticket.CheckedInByUserId, (int?)employeeId), ct);
 
-            if (updated == 1)
+            if (updated == ids.Length)
             {
-                evaluation = (Admitted, "Đã xác nhận cho khách qua cổng.");
+                evaluation = (Admitted, $"Đã xác nhận {updated} vé qua cổng.");
+                if (batch is not null)
+                {
+                    foreach (var other in batch.Where(t => t.TicketId != ticketId))
+                        db.TicketScanLogs.Add(new TicketScanLog
+                        {
+                            GateShowtimeId = showtimeId, EmployeeUserId = employeeId, TicketId = other.TicketId,
+                            ScanInput = other.TicketCode, ResultCode = Admitted, Note = evaluation.Detail
+                        });
+                    await db.SaveChangesAsync(ct);
+                }
             }
             else
             {
+                if (updated > 0)
+                    throw new DbUpdateConcurrencyException("Group changed during check-in.");
                 ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
                 session = await FindSessionAsync(showtimeId, ct) ?? session;
                 evaluation = await EvaluateAsync(session, ticket, ct);
@@ -98,7 +128,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
         verification = await logQuery.AsNoTracking().SingleAsync(ct);
         await transaction.CommitAsync(ct);
         session = await FindSessionAsync(showtimeId, ct) ?? session;
-        return ToResult(verification, session, ticket);
+        return ToResult(verification, session, ticket, batch);
     }
 
     public async Task<PosScanHistoryPage?> GetHistoryAsync(int showtimeId, int page, PosScanHistoryFilter filter,
@@ -142,25 +172,33 @@ public sealed class PosCheckInService(CinemaDbContext db)
                 entry.Seat, entry.SeatType, entry.DisplayName, entry.ResultCode, entry.Note)).ToArray());
     }
 
+    private Task<List<Ticket>> RemainingAsync(Ticket anchor, CancellationToken ct) =>
+        db.Tickets.AsNoTracking().Where(t => t.OrderId == anchor.OrderId && t.ShowtimeId == anchor.ShowtimeId &&
+            t.CancelledAtUtc == null && t.CheckedInAtUtc == null).OrderBy(t => t.SeatCodeAtSale).ToListAsync(ct);
+
+    private static string GroupMarker(List<Ticket> batch) =>
+        "GROUP:" + OrderTicketQr.Create(batch.Select(t => t.QrToken))[^32..];
+
     private async Task<PosTicketScanResult> SaveScanAsync(SessionData session, int employeeId, Ticket? ticket,
-        string input, (string Status, string Detail) result, CancellationToken ct)
+        string input, (string Status, string Detail) result, CancellationToken ct, List<Ticket>? batch = null)
     {
         var log = new TicketScanLog
         {
             GateShowtimeId = session.ShowtimeId,
             EmployeeUserId = employeeId,
             TicketId = ticket?.TicketId,
-            ScanInput = ticket?.TicketCode ?? input,
+            ScanInput = batch is null ? ticket?.TicketCode ?? input : GroupMarker(batch),
             ResultCode = result.Status,
             Note = result.Detail
         };
         db.TicketScanLogs.Add(log);
         await db.SaveChangesAsync(ct);
-        return ToResult(log, session, ticket);
+        return ToResult(log, session, ticket, batch);
     }
 
-    private static PosTicketScanResult ToResult(TicketScanLog log, SessionData session, Ticket? ticket) =>
-        new(log.ResultCode, log.Note ?? string.Empty, ticket?.SeatCodeAtSale,
+    private static PosTicketScanResult ToResult(TicketScanLog log, SessionData session, Ticket? ticket, List<Ticket>? batch = null) =>
+        new(log.ResultCode, log.Note ?? string.Empty, batch is null ? ticket?.SeatCodeAtSale :
+            string.Join(", ", batch.Select(t => t.SeatCodeAtSale)),
             log.ResultCode == Valid ? log.TicketScanLogId : null, session.ToDto());
 
     private async Task<(string Status, string Detail)> EvaluateAsync(SessionData session, Ticket? ticket, CancellationToken ct)

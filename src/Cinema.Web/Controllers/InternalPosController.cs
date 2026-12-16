@@ -149,6 +149,8 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
         PosHoldFailure.SeatGap => HoldProblem(409, "seat_gap",
             "Không được chừa ghế trống giữa các ghế đã chọn trong cùng hàng.", result.SeatIds),
         PosHoldFailure.PriceMissing => HoldProblem(409, "price_missing", "Một hoặc nhiều ghế chưa có giá vé."),
+        PosHoldFailure.SeatLayoutChanged => HoldProblem(409, "seat_layout_changed",
+            "Sơ đồ hoặc loại ghế vừa thay đổi. Vui lòng chọn lại ghế."),
         PosHoldFailure.PriceChanged => HoldProblem(409, "price_changed", "Giá vé đã thay đổi. Vui lòng kiểm tra lại tạm tính."),
         PosHoldFailure.ProductUnavailable => HoldProblem(409, "product_unavailable",
             "Một hoặc nhiều món vừa hết hàng hoặc còn ít hơn số lượng đã chọn. Vui lòng kiểm tra lại."),

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 using Cinema.WinForms.Controls;
@@ -11,6 +12,11 @@ namespace Cinema.WinForms.Features.Administration;
 internal class AdminView : UserControl
 {
     private bool loaded;
+
+    // WinForms Designer tạo lớp cơ sở trước khi nạp giao diện kế thừa.
+    public AdminView() : this(string.Empty)
+    {
+    }
 
     protected AdminView(string title)
     {
@@ -46,7 +52,7 @@ internal class AdminView : UserControl
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        if (loaded || DesignMode)
+        if (loaded || DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime)
             return;
         loaded = true;
         await LoadDataAsync();

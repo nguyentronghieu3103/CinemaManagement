@@ -10,6 +10,7 @@ public sealed class CustomerCatalogApiController(
     CustomerSettingsService settings) : ControllerBase
 {
     [HttpGet("settings")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<CustomerCinemaSettingsDto>> GetSettings(CancellationToken ct = default)
     {
         return Ok(await settings.GetEffectiveSettingsAsync(ct));

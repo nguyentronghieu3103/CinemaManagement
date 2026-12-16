@@ -143,5 +143,17 @@ internal sealed class BackupRestoreView : AdminView
             await ReloadAsync();
     }
 
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // BackupRestoreView
+        // 
+        Name = "BackupRestoreView";
+        Size = new Size(1490, 605);
+        ResumeLayout(false);
+
+    }
+
     private static Label Value() => new() { AutoSize = true, Font = UiTheme.H3, ForeColor = UiTheme.TextMain, Text = "—", MaximumSize = new System.Drawing.Size(310, 0) };
 }
