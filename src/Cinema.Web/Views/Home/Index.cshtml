@@ -35,7 +35,7 @@
 
                 <!-- 1 HÀNG NÚT HÀNH ĐỘNG DUY NHẤT, GỌN & SANG -->
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    <a href="/Booking/SeatSelection?movieId=dm4" class="btn-brand px-4 py-2" id="stBookBtn">
+                    <a href="/Showtimes" class="btn-brand px-4 py-2" id="stBookBtn">
                         <i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Ngay
                     </a>
                     <button type="button" class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" onclick="openCurrentStageTrailer()">
@@ -400,10 +400,11 @@
         document.getElementById("stageCounter").innerText = `${stageIndex + 1} / ${n}`;
 
         const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
-        document.getElementById("stBookBtn").href = firstShow
-            ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(firstShow.dateDisplay)}`
-            : `/Movies/Details/${m.id}`;
-        document.getElementById("stDetailBtn").href = `/Movies/Details/${m.id}`;
+        const hasRealShow = firstShow && Number(firstShow.showtimeId) > 0;
+        document.getElementById("stBookBtn").href = hasRealShow
+            ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time || "")}&room=${encodeURIComponent(firstShow.room || "")}&date=${encodeURIComponent(firstShow.dateDisplay || "")}`
+            : `/Showtimes`;
+        document.getElementById("stDetailBtn").href = Number(m.id) > 0 ? `/Movies/Details/${m.id}` : `/Movies`;
 
         const favBtn = document.getElementById("stFavBtn");
         const isFav = window.StorylineAuth.getFavorites().includes(String(m.id));
@@ -691,9 +692,10 @@
 
             grid.innerHTML = list.map((m, idx) => {
                 const firstShow = m.showtimes && m.showtimes.length ? m.showtimes[0] : null;
-                const bookUrl = firstShow
-                    ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time)}&room=${encodeURIComponent(firstShow.room)}&date=${encodeURIComponent(firstShow.dateDisplay)}`
-                    : `/Movies/Details/${m.id}`;
+                const hasRealShow = firstShow && Number(firstShow.showtimeId) > 0;
+                const bookUrl = hasRealShow
+                    ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time || "")}&room=${encodeURIComponent(firstShow.room || "")}&date=${encodeURIComponent(firstShow.dateDisplay || "")}`
+                    : (Number(m.id) > 0 ? `/Movies/Details/${m.id}` : `/Showtimes`);
 
                 return `
                     <div class="col-xl-3 col-lg-3 col-sm-6 reveal-up" style="transition-delay: ${idx * 70}ms;">

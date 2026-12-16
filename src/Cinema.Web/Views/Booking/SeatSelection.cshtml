@@ -2,9 +2,15 @@
     ViewData["Title"] = "Đặt Vé & Chọn Ghế";
     var showtimeId = (int)(ViewBag.ShowtimeId ?? 0);
     var movieId = ViewBag.MovieId as string ?? "1";
-    var showtime = ViewBag.Showtime as string ?? "19:30";
-    var room = ViewBag.Room as string ?? "Phòng 01";
-    var date = ViewBag.Date as string ?? "";
+    var showtime = ViewBag.Showtime as string;
+    if (string.IsNullOrWhiteSpace(showtime) || showtime.Equals("undefined", StringComparison.OrdinalIgnoreCase) || showtime.Equals("null", StringComparison.OrdinalIgnoreCase))
+        showtime = "19:30";
+    var room = ViewBag.Room as string;
+    if (string.IsNullOrWhiteSpace(room) || room.Equals("undefined", StringComparison.OrdinalIgnoreCase) || room.Equals("null", StringComparison.OrdinalIgnoreCase))
+        room = "Phòng 01";
+    var date = ViewBag.Date as string;
+    if (string.IsNullOrWhiteSpace(date) || date.Equals("undefined", StringComparison.OrdinalIgnoreCase) || date.Equals("null", StringComparison.OrdinalIgnoreCase))
+        date = DateTime.Today.ToString("dd/MM/yyyy");
 }
 
 <div class="container-xl py-4 pb-5 mb-4">

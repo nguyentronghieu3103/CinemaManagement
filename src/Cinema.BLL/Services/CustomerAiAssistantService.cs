@@ -109,7 +109,7 @@ public sealed class CustomerAiAssistantService(
         {
             string? geminiReply = await TryAskGeminiAsync(geminiKey.Trim(), question, groupedMovies.Take(12).ToList(), liveCombos.Select(c => $"{c.ProductName}: {c.Price:N0}đ").ToList(), settings, ct);
             if (!string.IsNullOrWhiteSpace(geminiReply))
-                return new(geminiReply, "Gemini AI + SQL Server", matchedSuggestions);
+                return new(geminiReply, "Storyline AI", matchedSuggestions);
         }
 
         // Built-in SQL-grounded Smart Assistant (works 100% offline/free without API key!)
@@ -177,40 +177,53 @@ public sealed class CustomerAiAssistantService(
         if (q is "hi" or "hello" or "chào" or "xin chào" or "alo" || q.StartsWith("xin chào") || q.StartsWith("chào "))
             return $"Xin chào bạn! Mình là trợ lý {settings.CinemaName}. Bạn cần tìm phim đang chiếu, xem giá vé, bắp nước, điểm hội viên hay hỗ trợ hoàn vé ạ?";
 
+        var parts = new List<string>();
+
         if (q.Contains("quên mật khẩu") || q.Contains("đổi mật khẩu"))
-            return "Bạn có thể vào trang Đăng Nhập (/Account/Login), bấm 'Quên mật khẩu?' và nhập Email đã đăng ký để nhận mã OTP 6 số khôi phục mật khẩu ngay nhé!";
+            parts.Add("Khôi phục mật khẩu: Bạn vào trang Đăng Nhập (/Account/Login), bấm 'Quên mật khẩu?' và nhập Email đã đăng ký để nhận mã OTP 6 số ngay nhé!");
 
         if (q.Contains("hoàn") || q.Contains("hủy"))
         {
             string feeText = settings.FixedRefundFee > 0 ? $"phí xử lý {settings.FixedRefundFee:N0}đ/vé" : "miễn phí xử lý";
-            return $"Rạp hỗ trợ yêu cầu hoàn/hủy vé trực tuyến trước giờ chiếu tối thiểu {settings.RefundCutoffMinutes} phút ({feeText}). Bạn vào mục Tra Cứu Vé (/Tickets/Lookup), nhập mã vé hoặc số điện thoại để gửi yêu cầu nhé!";
+            parts.Add($"Hoàn / hủy vé: Rạp hỗ trợ gửi yêu cầu trực tuyến trước giờ chiếu tối thiểu {settings.RefundCutoffMinutes} phút ({feeText}) tại mục Tra Cứu Vé (/Tickets/Lookup).");
         }
 
         if (q.Contains("combo") || q.Contains("bắp") || q.Contains("nước"))
         {
             string comboText = combos.Count > 0 ? string.Join(", ", combos) : "Combo đôi (125.000đ), Bắp bơ lớn (69.000đ), Cola lớn (45.000đ)";
-            return $"Menu bắp nước đang mở bán tại {settings.CinemaName} gồm: {comboText}. Bạn có thể chọn ở Bước 2 khi đặt vé hoặc mua thêm trực tiếp ở trang Tra Cứu Vé!";
+            parts.Add($"Menu bắp nước đang mở bán tại {settings.CinemaName}: {comboText}. Bạn có thể chọn ở Bước 2 khi đặt vé hoặc mua thêm tại Tra Cứu Vé!");
         }
 
         if (q.Contains("giá") || q.Contains("sinh viên") || q.Contains("u22") || q.Contains("bao nhiêu") || q.Contains("điểm") || q.Contains("hội viên") || q.Contains("voucher"))
-            return $"Giá vé tại {settings.CinemaName} từ 70.000đ (Thường), 90.000đ (VIP) đến 150.000đ (Sweetbox). Hội viên tích điểm 5%–12% theo hạng Silver/Gold/Diamond và đổi 40 điểm lấy Voucher giảm 40.000đ!";
+            parts.Add($"Giá vé & Ưu đãi U22: Vé 2D từ 70.000đ (Thường), 90.000đ (VIP), 150.000đ (Sweetbox); ưu đãi Học sinh – Sinh viên U22 chỉ từ 49.000đ (xuất trình thẻ HSSV/CCCD). Hội viên tích điểm 5%–12% (Silver/Gold/Diamond) và đổi 40 điểm lấy Voucher giảm 40.000đ!");
 
         if (q.Contains("địa chỉ") || q.Contains("ở đâu") || q.Contains("hotline") || q.Contains("gửi xe") || q.Contains("bản đồ") || q.Contains("mở cửa"))
-            return $"{settings.CinemaName} tọa lạc tại {settings.Address} (mở cửa {settings.OpensAt}–{settings.ClosesAt}, hotline {settings.Hotline}). Hầm gửi xe miễn phí 3 giờ đầu khi có mã vé QR!";
+            parts.Add($"Thông tin rạp: {settings.CinemaName} tọa lạc tại {settings.Address} (mở cửa {settings.OpensAt}–{settings.ClosesAt}, hotline {settings.Hotline}). Hầm gửi xe miễn phí 3 giờ đầu khi có mã vé QR!");
 
-        if (picked.Length > 0)
+        bool asksMovies = q.Contains("phim") || q.Contains("suất") || q.Contains("lịch chiếu") || q.Contains("hôm nay") || q.Contains("3d") || q.Contains("imax") || q.Contains("gia đình") || q.Contains("trẻ em") || parts.Count == 0;
+        if (asksMovies)
         {
-            string intro = q.Contains("3d") || q.Contains("imax")
-                ? "Các suất chiếu 3D nổi bật đang mở bán trên hệ thống:"
-                : q.Contains("gia đình") || q.Contains("trẻ em")
-                    ? "Gợi ý phim phù hợp cho gia đình & trẻ em (nhãn P/K) đang mở bán:"
-                    : $"Hiện rạp có {allMovies.Count} phim đang mở bán trong 3 ngày tới. Gợi ý nổi bật cho bạn:";
+            if (picked.Length > 0)
+            {
+                string intro = q.Contains("3d") || q.Contains("imax")
+                    ? "Các suất chiếu 3D nổi bật đang mở bán:"
+                    : q.Contains("gia đình") || q.Contains("trẻ em")
+                        ? "Gợi ý phim phù hợp cho gia đình & trẻ em (nhãn P/K):"
+                        : $"Phim đang mở bán ({allMovies.Count} phim trong 3 ngày tới):";
 
-            var sb = new StringBuilder(intro);
-            foreach (var m in picked)
-                sb.Append($"\n• {m.Title} ({m.Genre} · {m.Age} · {m.Format} · Suất gần nhất: {m.NextTime} - {m.Room})");
-            return sb.ToString();
+                var sb = new StringBuilder(intro);
+                foreach (var m in picked)
+                    sb.Append($"\n• {m.Title} ({m.Genre} · {m.Age} · {m.Format} · Suất gần nhất: {m.NextTime} - {m.Room})");
+                parts.Insert(0, sb.ToString());
+            }
+            else if (parts.Count > 0)
+            {
+                parts.Insert(0, "Lịch chiếu hôm nay: Hiện rạp chưa có suất chiếu mới mở bán trong hôm nay, bạn có thể theo dõi lịch cập nhật tại mục Lịch Chiếu (/Showtimes).");
+            }
         }
+
+        if (parts.Count > 0)
+            return string.Join("\n\n", parts);
 
         return "Câu hỏi này nằm ngoài phạm vi hỗ trợ của Storyline Cinema rồi ạ. Mình có thể giúp bạn tra cứu phim đang chiếu, lịch chiếu hôm nay, giá vé, combo bắp nước, tài khoản hội viên hoặc chính sách hoàn vé nhé!";
     }
@@ -237,7 +250,7 @@ public sealed class CustomerAiAssistantService(
                              "Dữ liệu thật từ SQL Server:\n" +
                              "Phim đang chiếu: " + string.Join("; ", movies.Select(m => $"{m.Title} ({m.Genre}, {m.Age}, {m.Format}, suất {m.NextTime})")) + "\n" +
                              "Bắp nước: " + string.Join(", ", combos) + "\n" +
-                             $"Giá vé: Thường 70.000đ, VIP 90.000đ, Sweetbox 150.000đ. Giữ ghế thanh toán: {settings.SeatHoldMinutes} phút. Chính sách hoàn vé: trước giờ chiếu >= {settings.RefundCutoffMinutes} phút, {refundFeeStr}.\n" +
+                             $"Giá vé 2D: Thường 70.000đ (cuối tuần 85.000đ), VIP 90.000đ (cuối tuần 105.000đ), Sweetbox 150.000đ (cuối tuần 170.000đ). Ưu đãi Học sinh – Sinh viên U22: chỉ từ 49.000đ (xuất trình thẻ HSSV/CCCD). Thứ 3 Vui Vẻ đồng giá 55.000đ. Giữ ghế thanh toán: {settings.SeatHoldMinutes} phút. Chính sách hoàn vé: trước giờ chiếu >= {settings.RefundCutoffMinutes} phút, {refundFeeStr}.\n" +
                              "Câu hỏi của khách: " + question;
 
             var payload = new

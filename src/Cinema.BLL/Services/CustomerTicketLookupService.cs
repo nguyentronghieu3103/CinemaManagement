@@ -328,7 +328,8 @@ public sealed class CustomerTicketLookupService(
                 Combos = o.OrderProducts.Select(op => new
                 {
                     op.ProductNameAtSale,
-                    op.Quantity
+                    op.Quantity,
+                    LineTotal = op.LineAmount ?? (op.UnitPrice * op.Quantity)
                 }).ToList(),
                 LatestRefund = o.RefundRequests
                     .OrderByDescending(r => r.RequestedAtUtc)
@@ -370,7 +371,7 @@ public sealed class CustomerTicketLookupService(
             local.ToString("HH:mm"),
             local.ToString("dd/MM/yyyy"),
             order.Tickets.Select(t => t.SeatCodeAtSale).ToArray(),
-            order.Combos.Select(c => new CustomerTicketComboDto(c.ProductNameAtSale, c.Quantity)).ToArray(),
+            order.Combos.Select(c => new CustomerTicketComboDto(c.ProductNameAtSale, c.Quantity, c.LineTotal)).ToArray(),
             order.TotalAmount,
             status,
             order.LatestRefund?.RequestCode,
