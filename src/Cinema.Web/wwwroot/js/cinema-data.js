@@ -538,12 +538,22 @@ window.StorylineI18n = {
         if (/^Xem Thẻ Hội Viên & Đổi Điểm/.test(trimmed)) {
             return trimmed.replace("Xem Thẻ Hội Viên & Đổi Điểm", "View Member Card & Redeem").replace("điểm", "pts");
         }
-        if (/^\d+\s+suất$/.test(trimmed)) return trimmed.replace("suất", "shows");
-        if (/^\d+\s+vé$/.test(trimmed)) return trimmed.replace("vé", "tickets");
-        if (/^\d+\s+combo$/.test(trimmed)) return trimmed.replace("combo", "combos");
-        if (/^\d+\s+đơn đã thanh toán$/.test(trimmed)) return trimmed.replace("đơn đã thanh toán", "paid orders");
-        if (/^\d+\s+suất sắp chiếu$/.test(trimmed)) return trimmed.replace("suất sắp chiếu", "upcoming shows");
-        if (/^\d+\s+phim đã lưu$/.test(trimmed)) return trimmed.replace("phim đã lưu", "saved movies");
+        if (/^(\d+)\s+suất$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+suất$/, (_, n) => `${n} ${Number(n) === 1 ? "show" : "shows"}`);
+        if (/^(\d+)\s+vé$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+vé$/, (_, n) => `${n} ${Number(n) === 1 ? "ticket" : "tickets"}`);
+        if (/^(\d+)\s+combo$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+combo$/, (_, n) => `${n} ${Number(n) === 1 ? "combo" : "combos"}`);
+        if (/^(\d+)\s+đơn đã thanh toán$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+đơn đã thanh toán$/, (_, n) => `${n} ${Number(n) === 1 ? "paid order" : "paid orders"}`);
+        if (/^(\d+)\s+suất sắp chiếu$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+suất sắp chiếu$/, (_, n) => `${n} ${Number(n) === 1 ? "upcoming show" : "upcoming shows"}`);
+        if (/^(\d+)\s+phim đã lưu$/.test(trimmed)) return trimmed.replace(/^(\d+)\s+phim đã lưu$/, (_, n) => `${n} ${Number(n) === 1 ? "saved movie" : "saved movies"}`);
+        if (trimmed === "all") return "All";
+        if (trimmed === "Mọi khung giờ") return "All Time Slots";
+        if (trimmed === "Sáng (trước 12:00)") return "Morning (before 12:00)";
+        if (trimmed === "Chiều (12:00 - 17:59)") return "Afternoon (12:00 - 17:59)";
+        if (trimmed === "Tối (từ 18:00)") return "Evening (from 18:00)";
+        if (trimmed === "Không có suất chiếu phù hợp trong ngày này.") return "No matching showtimes available on this date.";
+        if (trimmed === "Thứ 3 Vui Vẻ đồng giá 55K") return "Happy Tuesday Flat 55K";
+        if (trimmed === "Ưu đãi Học Sinh - Sinh Viên U22 chỉ 49K") return "U22 Student Offer Only 49K";
+        if (trimmed === "Combo Bắp Nước mua online giảm đến 20%") return "Online Popcorn & Drink Combos Up to 20% Off";
+        if (trimmed === "Tích điểm hội viên 5% - 12% mỗi hóa đơn") return "Earn 5% - 12% Member Points Every Order";
         if (/^Thiếu\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Thiếu", "Need").replace("điểm", "more pts");
         if (/^Tất cả\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Tất cả", "All");
         if (/^Hợp lệ\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Hợp lệ", "Valid");

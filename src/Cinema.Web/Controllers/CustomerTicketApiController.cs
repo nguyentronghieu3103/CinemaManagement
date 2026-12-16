@@ -14,6 +14,8 @@ public sealed class CustomerTicketApiController(CustomerTicketLookupService look
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup([FromQuery] string q = "", CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(q))
+            return BadRequest(new { message = "Vui lòng nhập mã vé, mã đơn hàng hoặc số điện thoại để tra cứu." });
         var ticket = await lookupService.LookupAsync(q, ct);
         if (ticket is null)
             return NotFound(new { message = "Không tìm thấy vé khớp với mã vé hoặc số điện thoại này." });

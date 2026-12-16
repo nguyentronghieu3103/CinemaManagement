@@ -664,11 +664,39 @@ body {
 }
 @media (min-width: 1200px) {
   .cinema-navbar .nav-item-link {
-    padding: 0.4rem 0.6rem !important;
-    font-size: 0.88rem;
+    padding: 0.4rem 0.55rem !important;
+    font-size: 0.86rem;
   }
   .cinema-navbar .nav-search-input {
-    width: 155px;
+    width: 140px;
+  }
+}
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .cinema-navbar .navbar-nav {
+    gap: 0.05rem !important;
+  }
+  .cinema-navbar .nav-item-link {
+    padding: 0.34rem 0.38rem !important;
+    font-size: 0.82rem;
+  }
+  .cinema-navbar .nav-search-input {
+    width: 100px;
+    font-size: 0.8rem;
+  }
+  .cinema-navbar #navUserName {
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+  }
+  .cinema-navbar .user-pill {
+    padding: 0.25rem 0.55rem !important;
+    font-size: 0.8rem;
+  }
+  .cinema-navbar .btn-brand {
+    padding: 0.36rem 0.65rem !important;
+    font-size: 0.82rem !important;
   }
 }
 .cinema-navbar .navbar-toggler {
@@ -729,8 +757,11 @@ body {
   z-index: 1035;
 }
 .cinema-navbar .nav-link,
-.cinema-navbar .btn-brand {
+.cinema-navbar .btn-brand,
+.cinema-navbar .user-pill,
+.cinema-navbar .nav-ghost-btn {
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .modal-content.surface-box {
   background: var(--bg-surface) !important;
@@ -751,6 +782,10 @@ body {
   -moz-appearance: none;
   line-height: 1.5;
   height: auto;
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px 10px;
+  padding-right: 2.25rem !important;
 }
 
 .brand-link { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; cursor: pointer; }
@@ -864,6 +899,22 @@ body {
   box-shadow: 0 0 0 3px var(--brand-primary-soft) !important;
 }
 .form-control-theme::placeholder { color: var(--text-muted); }
+select.form-select.form-control-theme {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  padding: 7px 34px 7px 12px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.75rem center !important;
+  background-size: 14px 10px !important;
+}
 
 /* ==========================================================================
    SURFACES

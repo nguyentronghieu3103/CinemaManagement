@@ -45,7 +45,8 @@ public sealed record CustomerUserDto(
 
 public sealed record CustomerTicketComboDto(
     string Name,
-    int Qty);
+    int Qty,
+    decimal LineTotal = 0);
 
 public sealed record CustomerOrderTicketDto(
     string Code,
@@ -58,7 +59,8 @@ public sealed record CustomerOrderTicketDto(
     decimal Total,
     string Status,
     IReadOnlyList<CustomerTicketComboDto> Combos,
-    bool IsUpcoming = false);
+    bool IsUpcoming = false,
+    string? OrderCode = null);
 
 public sealed record CustomerPointHistoryDto(
     int Id,
@@ -502,7 +504,8 @@ public sealed class CustomerAuthService(
                 Combos = o.OrderProducts.Select(op => new
                 {
                     op.Product.ProductName,
-                    op.Quantity
+                    op.Quantity,
+                    LineTotal = op.LineAmount ?? (op.UnitPrice * op.Quantity)
                 }).ToList(),
                 HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
                 HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded")
@@ -538,8 +541,9 @@ public sealed class CustomerAuthService(
                     o.Tickets.Select(t => t.SeatCodeAtSale).OrderBy(s => s).ToArray(),
                     o.TotalAmount,
                     status,
-                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity)).ToArray(),
-                    isUpcoming);
+                    o.Combos.Select(c => new CustomerTicketComboDto(c.ProductName, c.Quantity, c.LineTotal)).ToArray(),
+                    isUpcoming,
+                    o.OrderCode);
             })
             .ToArray();
 
