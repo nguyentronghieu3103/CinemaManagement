@@ -461,12 +461,17 @@
             this.screenTex = new THREE.CanvasTexture(this.screenCanvas);
             this.screenTex.colorSpace = THREE.SRGBColorSpace;
 
-            this.backdropImg = new Image();
-            this.backdropImg.crossOrigin = "anonymous";
             this.backdropLoaded = false;
-            if (this.movie.backdrop) {
+            // A WebGL canvas texture can only use origin-clean pixels. For a remote
+            // poster use the screen's built-in artwork instead of requesting it as a texture.
+            const backdrop = this.movie.backdrop && URL.canParse(this.movie.backdrop, document.baseURI)
+                ? new URL(this.movie.backdrop, document.baseURI)
+                : null;
+            if (backdrop?.origin === window.location.origin) {
+                this.backdropImg = new Image();
+                this.backdropImg.crossOrigin = "anonymous";
                 this.backdropImg.onload = () => { this.backdropLoaded = true; };
-                this.backdropImg.src = this.movie.backdrop;
+                this.backdropImg.src = backdrop.href;
             }
 
             this.screenMat = new THREE.MeshBasicMaterial({ map: this.screenTex });

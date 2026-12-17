@@ -30,7 +30,7 @@
                         </div>
                         <div class="d-flex gap-2">
                             <i class="bi bi-clock-fill text-brand fs-6"></i>
-                            <div><strong class="text-primary-theme d-block">Giờ mở cửa</strong><span id="supOpenHours">08:00 – 23:00</span> hằng ngày (kể cả Thứ 7, Chủ Nhật &amp; Ngày Lễ)</div>
+                            <div><strong class="text-primary-theme d-block" data-i18n="cinema_hours_label">Giờ mở cửa</strong><span data-cinema-hours>—</span> <span data-i18n="cinema_hours_daily">(hằng ngày, kể cả ngày lễ)</span></div>
                         </div>
                         <div class="d-flex gap-2">
                             <i class="bi bi-p-circle-fill text-brand fs-6"></i>
@@ -74,7 +74,10 @@
                         </h2>
                         <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#cinemaFaqAcc">
                             <div class="accordion-body px-0 pt-0 small text-secondary-theme">
-                                Khách hàng được hỗ trợ gửi yêu cầu hoàn/hủy vé trước giờ chiếu tối thiểu <strong>60 phút</strong> tại mục <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a>. Phí xử lý cố định là 10.000đ/đơn và tiền hoàn sẽ về tài khoản trong 24 giờ làm việc.
+                                <span data-i18n="faq_refund_intro">Gửi yêu cầu hoàn vé tại mục</span>
+                                <a href="/Tickets/Lookup" class="text-brand fw-semibold" data-i18n="nav_lookup">Tra Cứu Vé</a>.
+                                <span data-i18n="faq_refund_cutoff">Số phút tối thiểu trước giờ chiếu</span> <strong data-cinema-refund-cutoff>—</strong>.
+                                <span data-i18n="faq_refund_fee">Phí xử lý mỗi vé</span> <strong data-cinema-refund-fee>—</strong>.
                             </div>
                         </div>
                     </div>

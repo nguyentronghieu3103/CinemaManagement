@@ -191,12 +191,23 @@ window.StorylineCinema = {
         document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title);
     },
 
-    async loadName() {
+    async loadSettings() {
         try {
             const response = await fetch("/api/customer/settings", { cache: "no-store" });
             if (!response.ok) return;
 
             const settings = await response.json();
+            const fields = {
+                "cinema-hours": `${settings.opensAt} – ${settings.closesAt}`,
+                "cinema-address": settings.address,
+                "cinema-refund-cutoff": settings.refundCutoffMinutes,
+                "cinema-refund-fee": new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(settings.fixedRefundFee)
+            };
+            Object.entries(fields).forEach(([field, value]) => {
+                document.querySelectorAll(`[data-${field}]`).forEach(element => {
+                    element.textContent = value;
+                });
+            });
             const name = typeof settings?.cinemaName === "string" ? settings.cinemaName.trim() : "";
             if (!name) return;
 
@@ -206,7 +217,7 @@ window.StorylineCinema = {
             });
             this.setPageTitle(document.querySelector("title").dataset.cinemaPageTitle ?? "");
         } catch {
-            // Keep the current name if the settings endpoint is unavailable.
+            // Keep the initial page content when the settings endpoint is unavailable.
         }
     }
 };
@@ -226,6 +237,12 @@ window.StorylineI18n = {
             sec_promo: "ƯU ĐÃI & COMBO ĐỘC QUYỀN", sec_tech: "TRẢI NGHIỆM CÔNG NGHỆ RẠP STORYLINE",
             tab_now: "Đang Chiếu", tab_up: "Sắp Chiếu",
             btn_buy: "Mua Vé Ngay", btn_more: "Xem Thêm", btn_details: "Chi tiết",
+            ticker_movies: "Phim Bom Tấn Đang Chiếu", ticker_u22: "Đồng Giá U22 Chỉ 65.000đ",
+            ticker_qr: "Thanh Toán VietQR & Vé Điện Tử QR", ticker_points: "Đăng Ký Hội Viên Tặng Ngay 50 Điểm",
+            cinema_hours_label: "Giờ mở cửa", cinema_hours_daily: "(hằng ngày, kể cả ngày lễ)",
+            ft_otp_qr: "Xác thực tài khoản qua email OTP · Quét vé QR khi vào rạp.",
+            faq_refund_intro: "Gửi yêu cầu hoàn vé tại mục", faq_refund_cutoff: "Số phút tối thiểu trước giờ chiếu",
+            faq_refund_fee: "Phí xử lý mỗi vé",
             link_full_schedule: "Lịch chiếu đầy đủ", link_pricing: "Xem bảng giá",
             promo1_tag: "COMBO BẮP NƯỚC", promo1_title: "Combo Couple Chỉ 110K", promo1_desc: "1 Bắp lớn + 2 Nước ngọt · Nhận nhanh tại quầy",
             promo2_tag: "ƯU ĐÃI U22", promo2_title: "Đồng Giá Học Sinh 65K", promo2_desc: "Áp dụng mọi suất chiếu 2D từ Thứ 2 đến Thứ 5",
@@ -261,6 +278,12 @@ window.StorylineI18n = {
             sec_promo: "EXCLUSIVE PROMOS & COMBOS", sec_tech: "STORYLINE CINEMA EXPERIENCE",
             tab_now: "Now Showing", tab_up: "Coming Soon",
             btn_buy: "Book Tickets", btn_more: "View All", btn_details: "Details",
+            ticker_movies: "Blockbusters Now Showing", ticker_u22: "U22 Student Tickets for VND 65,000",
+            ticker_qr: "VietQR Payments & QR E-Tickets", ticker_points: "Earn 50 Points When You Join",
+            cinema_hours_label: "Opening hours", cinema_hours_daily: "(daily, including public holidays)",
+            ft_otp_qr: "Verify your account by email and scan your e-ticket at the entrance.",
+            faq_refund_intro: "Request a refund under", faq_refund_cutoff: "Minimum minutes before showtime",
+            faq_refund_fee: "Processing fee per ticket",
             link_full_schedule: "Full schedule", link_pricing: "View pricing",
             promo1_tag: "CONCESSION DEAL", promo1_title: "Couple Combo Only 110K", promo1_desc: "1 Large Popcorn + 2 Sodas 32oz · Fast-Track pickup",
             promo2_tag: "STUDENT U22", promo2_title: "Flat 65K For Students", promo2_desc: "Valid for all 2D showtimes Monday to Thursday",
@@ -484,7 +507,6 @@ window.StorylineI18n = {
         "Giải đáp nhanh quy định rạp, hướng dẫn đặt/hoàn vé và bản đồ chỉ đường trực tiếp tới Storyline Cinema.": "Quick answers to cinema policies, booking/refund guides, and direct directions to Storyline Cinema.",
         "Địa chỉ cụm rạp": "Cinema Address",
         "Giờ mở cửa": "Opening Hours",
-        "08:00 – 24:00 hằng ngày (kể cả Thứ 7, Chủ Nhật & Ngày Lễ)": "08:00 – 24:00 daily (including Weekends & Public Holidays)",
         "Bãi giữ xe": "Parking",
         "Hầm gửi xe máy & ô tô rộng rãi (miễn phí 3 giờ đầu khi có mã vé QR)": "Spacious motorbike & car basement parking (first 3 hours free with QR ticket)",
         "Hotline CSKH": "Customer Care Hotline",
@@ -500,7 +522,6 @@ window.StorylineI18n = {
         "Nội dung chi tiết": "Message Details",
         "Gửi Yêu Cầu Hỗ Trợ": "Submit Support Request",
         "An Toàn & Bảo Mật Giao Dịch": "Safe & Secure Transactions",
-        "Xác thực tài khoản qua Email OTP · Vé QR quét nhanh tại rạp.": "Email OTP account verification · Fast-Track QR check-in at the gate.",
         "Tại Quầy POS": "At Box Office",
         "Ưu Đãi, Voucher & Đặc Quyền Hội Viên": "Offers, Vouchers & Member Perks",
         "Ưu Đãi & Khuyến Mãi": "Offers & Promotions",
@@ -861,10 +882,34 @@ window.StorylineMotion = {
 };
 
 // ============================================================================
-// E-TICKET PNG IMAGE EXPORTER (100% FRONTEND HTML5 CANVAS)
+// CUSTOMER QR IMAGE AND E-TICKET PNG EXPORT
 // ============================================================================
+window.StorylineQr = {
+    async source(payload) {
+        const response = await fetch("/api/customer/qr", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ payload })
+        });
+        if (!response.ok) throw new Error("QR image unavailable");
+        const { png } = await response.json();
+        return `data:image/png;base64,${png}`;
+    },
+
+    async show(image, payload) {
+        image.removeAttribute("src");
+        if (!payload) return;
+        try {
+            image.src = await this.source(payload);
+        } catch {
+            image.alt = "Chưa tải được mã QR";
+            image.src = "data:,";
+        }
+    }
+};
+
 window.StorylineTicketExport = {
-    downloadPng(ticket) {
+    async downloadPng(ticket) {
         if (!ticket) return;
         const c = document.createElement("canvas");
         c.width = 820; c.height = 420;
@@ -929,12 +974,12 @@ window.StorylineTicketExport = {
         ctx.roundRect(584, 62, 196, 196, 16);
         ctx.fill();
 
-        const seedStr = String(ticket.code || "VE882194");
+        const ticketCode = String(ticket.code || "");
         const finishExport = () => {
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
             ctx.font = "800 22px 'Plus Jakarta Sans', sans-serif";
-            ctx.fillText(seedStr, 682, 300);
+            ctx.fillText(ticketCode, 682, 300);
 
             ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
             ctx.font = "600 13px 'Plus Jakarta Sans', sans-serif";
@@ -942,44 +987,22 @@ window.StorylineTicketExport = {
             ctx.fillText("Fast-Track 3 Giây", 682, 350);
 
             const link = document.createElement("a");
-            link.download = `Storyline_Ticket_${seedStr}.png`;
+            link.download = `Storyline_Ticket_${ticketCode}.png`;
             link.href = c.toDataURL("image/png");
             link.click();
-            window.StorylineToast.show(`Đã tải ảnh vé QR thật ${seedStr}!`, "success");
+            window.StorylineToast.show(`Đã tải ảnh vé ${ticketCode}!`, "success");
         };
 
-        const drawFallbackQr = () => {
-            const drawFinder = (fx, fy) => {
-                ctx.fillStyle = "#14112e"; ctx.fillRect(fx, fy, 42, 42);
-                ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 6, fy + 6, 30, 30);
-                ctx.fillStyle = "#14112e"; ctx.fillRect(fx + 12, fy + 12, 18, 18);
-            };
-            drawFinder(600, 78); drawFinder(722, 78); drawFinder(600, 200);
-            for (let r = 0; r < 9; r++) {
-                for (let col = 0; col < 9; col++) {
-                    if ((r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3)) continue;
-                    const hash = (seedStr.charCodeAt((r * 9 + col) % seedStr.length) + r * 17 + col * 31) % 3;
-                    if (hash !== 0) {
-                        ctx.fillStyle = (r === 4 && col === 4) ? "#7c3aed" : "#14112e";
-                        ctx.fillRect(602 + col * 18, 80 + r * 18, 14, 14);
-                    }
-                }
-            }
+        try {
+            const qrImg = new Image();
+            qrImg.src = await window.StorylineQr.source(ticket.qrToken || ticketCode);
+            await qrImg.decode();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(qrImg, 594, 72, 176, 176);
             finishExport();
-        };
-
-        const qrImg = new Image();
-        qrImg.crossOrigin = "anonymous";
-        qrImg.onload = () => {
-            try {
-                ctx.drawImage(qrImg, 594, 72, 176, 176);
-                finishExport();
-            } catch {
-                drawFallbackQr();
-            }
-        };
-        qrImg.onerror = drawFallbackQr;
-        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(seedStr)}`;
+        } catch {
+            window.StorylineToast.show("Chưa tạo được mã QR. Vui lòng thử tải ảnh vé lại.", "error");
+        }
     }
 };
 

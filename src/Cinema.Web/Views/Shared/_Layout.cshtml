@@ -170,10 +170,11 @@
                             </div>
                         </div>
                         <p class="small text-secondary-theme mb-2">
-                            <i class="bi bi-geo-alt-fill me-1 text-brand"></i>123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM
+                            <i class="bi bi-geo-alt-fill me-1 text-brand"></i><span data-cinema-address>123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM</span>
                         </p>
                         <p class="small text-secondary-theme mb-2">
-                            <i class="bi bi-clock me-1 text-brand"></i>Giờ mở cửa: 08:00 – 23:00 (Tất cả các ngày kể cả Lễ, Tết)
+                            <i class="bi bi-clock me-1 text-brand"></i><span data-i18n="cinema_hours_label">Giờ mở cửa</span>
+                            <span data-cinema-hours>—</span> <span data-i18n="cinema_hours_daily">(hằng ngày, kể cả ngày lễ)</span>
                         </p>
                         <p class="small text-secondary-theme mb-3">
                             <i class="bi bi-telephone-fill me-1 text-brand"></i>Hotline: <strong class="text-primary-theme">1900 8888</strong> · <i class="bi bi-envelope-fill ms-2 me-1 text-brand"></i>cskh&#64;storylinecinema.vn
@@ -218,7 +219,7 @@
                         </div>
                         <div class="subtle-box p-2 px-3 small text-secondary-theme">
                             <div class="fw-semibold text-primary-theme mb-1"><i class="bi bi-shield-check me-1 text-success"></i>An Toàn &amp; Bảo Mật Giao Dịch</div>
-                            <div style="font-size: 0.74rem;">Xác thực tài khoản qua Email OTP · Vé QR quét nhanh tại rạp.</div>
+                            <div style="font-size: 0.74rem;" data-i18n="ft_otp_qr">Xác thực tài khoản qua email OTP · Quét vé QR khi vào rạp.</div>
                         </div>
                     </div>
                 </div>
@@ -241,7 +242,7 @@
     <script src="~/js/cinema-data.js" asp-append-version="true"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            window.StorylineCinema.loadName();
+            window.StorylineCinema.loadSettings();
             window.StorylineTheme.init();
             window.StorylineI18n.init();
             window.StorylineAuth.syncNavbar();

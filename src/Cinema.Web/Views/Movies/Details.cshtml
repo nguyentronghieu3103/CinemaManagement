@@ -3,7 +3,7 @@
     var movieId = ViewBag.MovieId as string ?? "dm4";
 }
 
-<div class="container-xl py-4">
+<div id="movieDetailsPage" class="container-xl py-4 d-none">
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb small mb-0">
             <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
@@ -356,37 +356,43 @@
     }
 
     async function loadMovieDetails() {
-        const numericId = parseInt(rawMovieId, 10);
-        if (!Number.isNaN(numericId) && numericId > 0) {
-            try {
-                const res = await fetch(`/api/customer/movies/${numericId}`);
-                if (res.status === 404) {
-                    const container = document.querySelector(".container-xl");
-                    if (container) {
-                        container.innerHTML = `
-                            <div class="surface-box p-5 text-center my-4">
-                                <i class="bi bi-film fs-1 text-muted-theme d-block mb-3"></i>
-                                <h4 class="fw-bold text-primary-theme mb-2">Không tìm thấy bộ phim này</h4>
-                                <p class="small text-secondary-theme mb-4">Bộ phim có thể đã ngừng chiếu hoặc đường dẫn không tồn tại.</p>
-                                <a href="/Movies" class="btn-brand text-decoration-none">Xem Danh Sách Phim</a>
-                            </div>`;
-                    }
-                    return;
-                }
-                if (res.ok) {
-                    const data = await res.json();
-                    movie = data.movie;
-                    detailDates = data.dates || [];
-                    detailShowtimesByDate = data.showtimesByDate || {};
-                    selectedDateIso = detailDates.length ? detailDates[0].dateIso : "";
-                    renderDetails();
-                    return;
-                }
-            } catch (e) { /* fallback below */ }
+        const page = document.getElementById("movieDetailsPage");
+        function showDetailsError(notFound) {
+            page.innerHTML = `
+                <div class="surface-box p-5 text-center my-4" role="alert">
+                    <i class="bi bi-film fs-1 text-muted-theme d-block mb-3"></i>
+                    <h4 class="fw-bold text-primary-theme mb-2">${notFound ? "Không tìm thấy bộ phim này" : "Chưa tải được chi tiết phim"}</h4>
+                    <a href="/Movies" class="btn-brand text-decoration-none">Xem Danh Sách Phim</a>
+                </div>`;
+            page.classList.remove("d-none");
         }
 
-        // Graceful fallback for legacy string IDs (e.g. "dm4")
-        movie = window.StorylineData.getMovie(rawMovieId);
+        if (/^\d+$/.test(rawMovieId)) {
+            try {
+                const res = await fetch(`/api/customer/movies/${rawMovieId}`);
+                if (!res.ok) {
+                    showDetailsError(res.status === 404);
+                    return;
+                }
+                const data = await res.json();
+                movie = data.movie;
+                detailDates = data.dates || [];
+                detailShowtimesByDate = data.showtimesByDate || {};
+                selectedDateIso = detailDates.length ? detailDates[0].dateIso : "";
+                renderDetails();
+                page.classList.remove("d-none");
+            } catch {
+                showDetailsError(false);
+            }
+            return;
+        }
+
+        // Keep legacy demo links without substituting a different movie for an unknown ID.
+        movie = window.StorylineData.movies.find(item => item.id === rawMovieId);
+        if (!movie) {
+            showDetailsError(true);
+            return;
+        }
         detailDates = window.StorylineData.dates.map(d => ({ dateIso: d.key, key: d.key, dow: d.dow, showtimeCount: movie.showtimes.length }));
         selectedDateIso = detailDates[0].dateIso;
         detailShowtimesByDate = {};
@@ -403,6 +409,7 @@
             }));
         });
         renderDetails();
+        page.classList.remove("d-none");
     }
 
     document.addEventListener("DOMContentLoaded", loadMovieDetails);
