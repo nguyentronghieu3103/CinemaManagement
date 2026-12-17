@@ -7,7 +7,7 @@ namespace Cinema.WinForms.Features.Shifts;
 
 /// <summary>
 /// Quản lý tạo danh sách ca làm mẫu (tên, giờ bắt đầu, giờ kết thúc) và quầy bán (mã, tên).
-/// Nhân viên chọn trong hai danh sách này khi mở ca. Thêm dòng ở cuối bảng, chọn dòng rồi bấm Delete để xóa.
+/// Nhân viên chọn trong hai danh sách này khi mở ca. Có nút Thêm / Xóa rõ ràng và cho phép sửa trực tiếp trên lưới.
 /// </summary>
 internal sealed class ShiftOptionsDialog : Form
 {
@@ -24,7 +24,7 @@ internal sealed class ShiftOptionsDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = ShowInTaskbar = false;
-        ClientSize = new Size(760, 520);
+        ClientSize = new Size(780, 560);
         Padding = new Padding(16);
 
         templates.Columns.Add(new DataGridViewTextBoxColumn { Name = "label", HeaderText = "Tên ca", FillWeight = 140, MaxInputLength = 50 });
@@ -43,28 +43,88 @@ internal sealed class ShiftOptionsDialog : Form
             terminals.Rows[terminals.Rows.Add(t.Code, t.Name, t.IsActive)].Tag = t.Id;
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.Controls.Add(Title("Ca làm mẫu"), 0, 0);
+
+        layout.Controls.Add(SectionHeader("Ca làm mẫu", "+ Thêm ca", "Xóa ca",
+            () => AddRow(templates, ["Ca mới", "08:00", "14:00", true]),
+            () => DeleteSelectedRow(templates, "ca làm")), 0, 0);
         layout.Controls.Add(templates, 0, 1);
-        layout.Controls.Add(Title("Quầy bán"), 0, 2);
+        layout.Controls.Add(SectionHeader("Quầy bán", "+ Thêm quầy", "Xóa quầy",
+            () => AddRow(terminals, [$"QUAY-{terminals.Rows.Count:D2}", $"Quầy vé {terminals.Rows.Count}", true]),
+            () => DeleteSelectedRow(terminals, "quầy bán")), 0, 2);
         layout.Controls.Add(terminals, 0, 3);
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 8, 0, 0) };
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var hint = new Label
+        {
+            Text = "Nhấp vào ô để sửa trực tiếp · Dùng nút Thêm / Xóa rồi bấm Lưu.",
+            ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft
+        };
+        var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
         var save = UiTheme.PrimaryButton("Lưu");
         save.Width = 110;
         var cancel = UiTheme.SecondaryButton("Đóng");
         cancel.Width = 90;
         cancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([save, cancel]);
-        layout.Controls.Add(buttons, 0, 4);
+        footer.Controls.Add(hint, 0, 0);
+        footer.Controls.Add(buttons, 1, 0);
+        layout.Controls.Add(footer, 0, 4);
         Controls.Add(layout);
         CancelButton = cancel;
 
         save.Click += async (_, _) => await SaveAsync(save);
+    }
+
+    private static Control SectionHeader(string title, string addText, string deleteText, Action onAdd, Action onDelete)
+    {
+        var bar = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 2) };
+        var lbl = new Label
+        {
+            Text = title.ToUpperInvariant(), Font = UiTheme.H3, ForeColor = UiTheme.TextMain,
+            Dock = DockStyle.Left, AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(0, 4, 0, 0)
+        };
+        var actions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty
+        };
+        var btnAdd = UiTheme.SecondaryButton(addText);
+        btnAdd.Size = new Size(106, 28);
+        btnAdd.Click += (_, _) => onAdd();
+        var btnDel = UiTheme.DangerOutlineButton(deleteText);
+        btnDel.Size = new Size(92, 28);
+        btnDel.Click += (_, _) => onDelete();
+        actions.Controls.AddRange([btnAdd, btnDel]);
+        bar.Controls.Add(lbl);
+        bar.Controls.Add(actions);
+        return bar;
+    }
+
+    private static void AddRow(DataGridView grid, object[] values)
+    {
+        grid.EndEdit();
+        int idx = grid.Rows.Add(values);
+        grid.ClearSelection();
+        grid.CurrentCell = grid.Rows[idx].Cells[0];
+        grid.BeginEdit(true);
+    }
+
+    private void DeleteSelectedRow(DataGridView grid, string itemLabel)
+    {
+        grid.EndEdit();
+        var row = grid.CurrentRow;
+        if (row is null || row.IsNewRow)
+        {
+            MessageBox.Show(this, $"Hãy chọn một dòng {itemLabel} cần xóa.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        grid.Rows.Remove(row);
     }
 
     private async Task SaveAsync(Button save)
@@ -72,6 +132,7 @@ internal sealed class ShiftOptionsDialog : Form
         templates.EndEdit();
         terminals.EndEdit();
         var shiftRows = new List<PosShiftTemplate>();
+        var seenShifts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (DataGridViewRow row in templates.Rows)
         {
             if (row.IsNewRow)
@@ -79,21 +140,45 @@ internal sealed class ShiftOptionsDialog : Form
             string label = CellText(row, "label");
             if (label.Length == 0)
                 continue;
+            if (!seenShifts.Add(label))
+            {
+                MessageBox.Show(this, $"Tên ca \"{label}\" bị trùng. Vui lòng đặt tên khác nhau.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             if (!TryTime(CellText(row, "start"), out var start) || !TryTime(CellText(row, "end"), out var end))
             {
                 MessageBox.Show(this, $"Ca \"{label}\": nhập giờ theo dạng HH:mm, ví dụ 08:00.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (start == end)
+            {
+                MessageBox.Show(this, $"Ca \"{label}\": giờ bắt đầu và kết thúc không được trùng nhau.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             shiftRows.Add(new PosShiftTemplate(row.Tag as int? ?? 0, label, start, end, row.Cells["active"].Value is true));
         }
 
         var terminalRows = new List<PosTerminal>();
+        var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (DataGridViewRow row in terminals.Rows)
         {
-            if (row.IsNewRow || CellText(row, "code").Length == 0)
+            if (row.IsNewRow)
                 continue;
-            terminalRows.Add(new PosTerminal(row.Tag as int? ?? 0, CellText(row, "code").ToUpperInvariant(), CellText(row, "name"),
-                row.Cells["active"].Value is true));
+            string code = CellText(row, "code").ToUpperInvariant();
+            string name = CellText(row, "name");
+            if (code.Length == 0 && name.Length == 0)
+                continue;
+            if (code.Length == 0 || name.Length == 0)
+            {
+                MessageBox.Show(this, "Mỗi quầy bán cần nhập đầy đủ cả Mã quầy và Tên quầy.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!seenCodes.Add(code))
+            {
+                MessageBox.Show(this, $"Mã quầy \"{code}\" bị trùng.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            terminalRows.Add(new PosTerminal(row.Tag as int? ?? 0, code, name, row.Cells["active"].Value is true));
         }
 
         save.Enabled = false;
@@ -110,12 +195,6 @@ internal sealed class ShiftOptionsDialog : Form
 
     private static bool TryTime(string value, out TimeOnly time) =>
         TimeOnly.TryParseExact(value, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
-
-    private static Label Title(string text) => new()
-    {
-        Text = text.ToUpperInvariant(), Font = UiTheme.H3, ForeColor = UiTheme.TextMain, Dock = DockStyle.Fill,
-        TextAlign = ContentAlignment.BottomLeft
-    };
 
     private static DataGridView Grid()
     {

@@ -51,18 +51,45 @@ public partial class ShiftManagementView : UserControl
             result is not null ? "Mở ca" : "Tải lại";
         btnCloseShift.Enabled = !loading;
 
+        bool emptyHistory = result is not null && result.History.Count == 0;
         for (int index = 0; index < historyLabels.Length; index++)
         {
             var labels = historyLabels[index];
             var row = result?.History.ElementAtOrDefault(index);
-            labels[0].Text = row?.WorkDate.ToString("dd/MM/yyyy") ?? "—";
-            labels[1].Text = row is null ? "—" : $"{row.Label} · {row.Terminal}";
-            labels[2].Text = row?.Difference is decimal difference ? AuditoriumSeat.FormatPrice(difference) : "—";
-            labels[3].Text = row is null ? "—" : StatusText(row);
+            if (row is null)
+            {
+                if (emptyHistory && index == 0)
+                {
+                    labels[0].Visible = false;
+                    labels[1].Text = "Chưa có lịch sử ca làm.";
+                    labels[1].ForeColor = UiTheme.TextMuted;
+                    labels[1].Visible = true;
+                    labels[2].Visible = false;
+                    labels[3].Visible = false;
+                }
+                else
+                {
+                    foreach (var label in labels)
+                        label.Visible = false;
+                }
+                foreach (var label in labels)
+                {
+                    label.Tag = null;
+                    label.Cursor = Cursors.Default;
+                }
+                continue;
+            }
+
+            labels[0].Text = row.WorkDate.ToString("dd/MM/yyyy");
+            labels[1].Text = $"{row.Label} · {row.Terminal}";
+            labels[1].ForeColor = UiTheme.TextMain;
+            labels[2].Text = row.Difference is decimal difference ? AuditoriumSeat.FormatPrice(difference) : "—";
+            labels[3].Text = StatusText(row);
             foreach (var label in labels)
             {
-                label.Tag = row is { NeedsRecount: true } ? row.Id : null;
-                label.Cursor = row is { NeedsRecount: true } ? Cursors.Hand : Cursors.Default;
+                label.Visible = true;
+                label.Tag = row.NeedsRecount ? row.Id : null;
+                label.Cursor = row.NeedsRecount ? Cursors.Hand : Cursors.Default;
             }
         }
     }

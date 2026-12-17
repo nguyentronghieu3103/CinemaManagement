@@ -17,6 +17,7 @@ internal sealed class AuditLogView : AdminView
         ("AccountUpdated", "Sửa tài khoản"),
         ("AccountEnabled", "Mở khóa tài khoản"),
         ("AccountDisabled", "Khóa tài khoản"),
+        ("AccountDeleted", "Xóa tài khoản"),
         ("PasswordReset", "Đặt lại mật khẩu"),
         ("PermissionsUpdated", "Cập nhật phân quyền"),
         ("SettingsUpdated", "Sửa cấu hình rạp"),
@@ -52,6 +53,7 @@ internal sealed class AuditLogView : AdminView
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Top, Height = 160,
         Font = new Font("Consolas", 9F), BackColor = UiTheme.MainBg, BorderStyle = BorderStyle.None
     };
+    private readonly Label refreshStatus = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0) };
     private int page = 1;
     private int totalPages = 1;
 
@@ -63,8 +65,8 @@ internal sealed class AuditLogView : AdminView
         var toolbar = AdminUi.Toolbar();
         action.Margin = new Padding(0, 4, 8, 0);
         var filter = AdminUi.Sized(UiTheme.PrimaryButton("Lọc"), 70);
-        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 90);
-        toolbar.Controls.AddRange([action, filter, refresh]);
+        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 95);
+        toolbar.Controls.AddRange([action, filter, refresh, refreshStatus]);
         var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
         pager.Controls.AddRange([next, pageLabel, prev]);
         list.Controls.Add(grid);
@@ -102,6 +104,7 @@ internal sealed class AuditLogView : AdminView
 
         totalPages = Math.Max(1, (int)Math.Ceiling(result.Total / (double)PageSize));
         pageLabel.Text = $"Trang {page}/{totalPages} · {result.Total} thao tác";
+        refreshStatus.Text = $"Đã cập nhật lúc {DateTime.Now:HH:mm:ss}";
         prev.Enabled = page > 1;
         next.Enabled = page < totalPages;
 

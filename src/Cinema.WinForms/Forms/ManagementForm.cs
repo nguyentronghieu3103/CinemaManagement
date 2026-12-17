@@ -119,7 +119,7 @@ namespace Cinema.WinForms.Forms
                 2 => managerApi is null ? new UcScheduleCoordinator() : new UcScheduleCoordinator(managerApi),
                 3 => managerApi is null ? new UcFnBConcession() : new UcFnBConcession(managerApi),
                 4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
-                5 => new UcCustomerLoyalty(),
+                5 => managerApi is null ? new UcCustomerLoyalty() : new UcCustomerLoyalty(managerApi, posApi),
                 _ => new UcDashboard()
             };
             ShowView(view, menuButtons[index]);
@@ -128,7 +128,14 @@ namespace Cinema.WinForms.Forms
         private void ShowView(UserControl view, Button menuBtn)
         {
             if (view is UcDashboard dashboard)
+            {
                 dashboard.RefundQueueRequested += OpenApprovalQueue;
+                dashboard.PendingRefundsChanged += count =>
+                {
+                    lblBadge.Text = count > 99 ? "99+" : count.ToString();
+                    lblBadge.Visible = count > 0;
+                };
+            }
             if (contentHost.Controls.Count > 0)
             {
                 contentHost.Controls[0].Dispose();

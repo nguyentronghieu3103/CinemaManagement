@@ -1611,7 +1611,7 @@ partial class OrderListView
         layoutPagination.ColumnCount = 7;
         layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 39F));
-        layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 39F));
+        layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60F));
         layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 39F));
         layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
         layoutPagination.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 39F));

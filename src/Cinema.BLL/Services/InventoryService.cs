@@ -267,8 +267,8 @@ public sealed class InventoryService(ProductRepository products)
 
     private static void ValidatePrice(decimal listPrice, decimal? salePrice)
     {
-        if (listPrice < 0 || listPrice > MaxPrice || listPrice != decimal.Truncate(listPrice))
-            throw BusinessRuleException.Invalid("invalid_price", "Giá niêm yết phải là số nguyên không âm.");
+        if (listPrice <= 0 || listPrice > MaxPrice || listPrice != decimal.Truncate(listPrice))
+            throw BusinessRuleException.Invalid("invalid_price", "Giá niêm yết phải là số nguyên lớn hơn 0 đ.");
         if (salePrice is { } sale && (sale < 0 || sale > listPrice || sale != decimal.Truncate(sale)))
             throw BusinessRuleException.Invalid("invalid_price", "Giá khuyến mãi phải từ 0 đến giá niêm yết.");
     }

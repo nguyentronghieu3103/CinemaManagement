@@ -15,7 +15,7 @@ namespace Cinema.WinForms.Features.Shifts
         private readonly Button reload = new() { Text = "Tải lại", Size = new Size(82, 28), Anchor = AnchorStyles.Top | AnchorStyles.Right };
         private readonly Button btnShiftOptions = new()
         {
-            Text = "⚙ Ca làm & quầy", Size = new Size(140, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right, Cursor = Cursors.Hand
+            Text = "⚙ Ca làm & quầy", UseMnemonic = false, Size = new Size(175, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right, Cursor = Cursors.Hand
         };
         private const string AllEmployees = "Tất cả nhân viên";
         private readonly ComboBox cboStatusFilter = ManagerUi.FilterBox(150, "Tất cả trạng thái", "Chờ duyệt", "Kiểm đếm lại", "Đã đối soát");

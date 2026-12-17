@@ -18,7 +18,7 @@
                 <p class="small text-secondary-theme mb-3">Nhập mã vé (VD: <code>VE-...</code>), mã đơn (<code>WEB-...</code>) hoặc số điện thoại đặt vé để kiểm tra trạng thái và mở mã QR vào rạp.</p>
 
                 <div class="d-flex gap-2 mb-2">
-                    <input type="text" id="lookupInput" class="form-control form-control-theme" placeholder="Nhập mã vé, mã đơn hoặc số điện thoại..." value="@initCode" onkeydown="if(event.key==='Enter') runLookup()" />
+                    <input type="text" id="lookupInput" aria-label="Mã vé, mã đơn hoặc số điện thoại" class="form-control form-control-theme" placeholder="Nhập mã vé, mã đơn hoặc số điện thoại..." value="@initCode" onkeydown="if(event.key==='Enter') runLookup()" />
                     <button type="button" class="btn-brand px-4 flex-shrink-0" onclick="runLookup()">
                         <i class="bi bi-search"></i>Tra Cứu
                     </button>
@@ -28,7 +28,7 @@
                 </div>
             </div>
 
-            <div id="lookupResult"></div>
+            <div id="lookupResult" style="overflow-wrap: anywhere; word-break: break-word;"></div>
         </div>
     </div>
 </div>
@@ -42,7 +42,7 @@
                     <h5 class="modal-title fw-bold text-primary-theme mb-0">
                         <i class="bi bi-cup-straw me-2 text-brand"></i>Mua Thêm Combo Bắp Nước — <span id="addComboTicketCode">VE882194</span>
                     </h5>
-                    <div class="small text-secondary-theme">Combo sẽ được gắn trực tiếp vào cùng mã QR vé của bạn để nhận nhanh tại quầy Fast-Track.</div>
+                    <div class="small text-secondary-theme">Combo sẽ được gắn trực tiếp vào cùng mã QR vé của bạn để nhận nhanh tại quầy bắp nước.</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>

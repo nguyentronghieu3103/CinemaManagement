@@ -13,7 +13,7 @@ internal sealed class AccountManagementView : AdminView
 
     private readonly InternalAdminApiClient api;
     private readonly TextBox search = AdminUi.Text("Tìm tên, tài khoản, email…", 100);
-    private readonly ComboBox roleFilter = ManagerUi.FilterBox(140, "Mọi vai trò", "Admin", "Quản lý", "Nhân viên");
+    private readonly ComboBox roleFilter = ManagerUi.FilterBox(145, "Mọi vai trò", "Admin", "Quản lý", "Nhân viên", "Khách hàng");
     private readonly ComboBox statusFilter = ManagerUi.FilterBox(150, "Mọi trạng thái", "Đang hoạt động", "Đã khóa");
     private readonly DataGridView grid = AdminUi.Grid(("login", "Tên đăng nhập", 90), ("name", "Họ tên", 120),
         ("role", "Vai trò", 70), ("email", "Email", 120), ("status", "Trạng thái", 80));
@@ -31,8 +31,24 @@ internal sealed class AccountManagementView : AdminView
     private readonly TextBox initialPassword = new() { PlaceholderText = "≥ 12 ký tự, có hoa, thường, số" };
     private readonly Panel initialPasswordHost;
     private readonly Label initialPasswordLabel = new() { Text = "Mật khẩu ban đầu", AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small };
-    private readonly Button resetPassword = AdminUi.Sized(UiTheme.SecondaryButton("Đặt lại MK"), 110);
-    private readonly Button toggleStatus = AdminUi.Sized(UiTheme.DangerOutlineButton("Khóa"), 100);
+    private readonly Label errLogin;
+    private readonly Label errDisplayName;
+    private readonly Label errEmail;
+    private readonly Label errPhone;
+    private readonly Label errInitialPassword = AdminUi.ErrorLabel();
+    private readonly Label customerNote = new()
+    {
+        Text = "Tài khoản khách hàng — không đổi vai trò hay đặt lại mật khẩu nội bộ tại đây.",
+        AutoSize = true,
+        MaximumSize = new Size(310, 0),
+        ForeColor = UiTheme.Amber,
+        Font = UiTheme.Small,
+        Margin = new Padding(0, 6, 0, 2),
+        Visible = false
+    };
+    private readonly Button resetPassword = AdminUi.Sized(UiTheme.SecondaryButton("Đặt lại MK"), 102);
+    private readonly Button toggleStatus = AdminUi.Sized(UiTheme.DangerOutlineButton("Khóa"), 92);
+    private readonly Button deleteAccount = AdminUi.Sized(UiTheme.DangerOutlineButton("Xóa"), 78);
     private readonly Button save = AdminUi.SaveButton();
 
     private List<AdminAccountRow> rows = [];
@@ -63,24 +79,26 @@ internal sealed class AccountManagementView : AdminView
         list.Controls.Add(toolbar);
 
         // ---- Chi tiết bên phải ----
-        var detail = AdminUi.Card(dock: DockStyle.Right, size: 340);
+        var detail = AdminUi.Card(dock: DockStyle.Right, size: 360);
         detail.Padding = new Padding(18, 50, 18, 16);
         detail.Controls.Add(detailTitle);
         var fields = AdminUi.FieldStack();
-        AdminUi.AddField(fields, "Tên đăng nhập", login);
-        AdminUi.AddField(fields, "Họ tên", displayName);
-        AdminUi.AddField(fields, "Email", email);
-        AdminUi.AddField(fields, "Số điện thoại", phone);
+        errLogin = AdminUi.AddFieldWithError(fields, "Tên đăng nhập *", login);
+        errDisplayName = AdminUi.AddFieldWithError(fields, "Họ tên *", displayName);
+        errEmail = AdminUi.AddFieldWithError(fields, "Email *", email);
+        errPhone = AdminUi.AddFieldWithError(fields, "Số điện thoại", phone);
         AdminUi.AddField(fields, "Mã nhân viên", employeeCode);
-        AdminUi.AddField(fields, "Vai trò", role);
+        AdminUi.AddField(fields, "Vai trò *", role);
+        fields.Controls.Add(customerNote);
         initialPasswordLabel.Margin = new Padding(0, 8, 0, 2);
         fields.Controls.Add(initialPasswordLabel);
         initialPasswordHost = AdminUi.WithReveal(initialPassword);
         initialPasswordHost.Dock = DockStyle.Top;
         fields.Controls.Add(initialPasswordHost);
+        fields.Controls.Add(errInitialPassword);
 
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 12, 0, 0) };
-        actions.Controls.AddRange([resetPassword, toggleStatus]);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(0, 12, 0, 0), WrapContents = false };
+        actions.Controls.AddRange([resetPassword, toggleStatus, deleteAccount]);
 
         detail.Controls.Add(save);
         detail.Controls.Add(actions);
@@ -95,6 +113,11 @@ internal sealed class AccountManagementView : AdminView
         roleFilter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
         statusFilter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
         phone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
+        login.TextChanged += (_, _) => AdminUi.SetError(errLogin, null);
+        displayName.TextChanged += (_, _) => AdminUi.SetError(errDisplayName, null);
+        email.TextChanged += (_, _) => AdminUi.SetError(errEmail, null);
+        phone.TextChanged += (_, _) => AdminUi.SetError(errPhone, null);
+        initialPassword.TextChanged += (_, _) => AdminUi.SetError(errInitialPassword, null);
         prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
         next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
         add.Click += (_, _) => StartCreate();
@@ -102,6 +125,7 @@ internal sealed class AccountManagementView : AdminView
         save.Click += async (_, _) => await SaveAsync();
         toggleStatus.Click += async (_, _) => await ToggleStatusAsync();
         resetPassword.Click += async (_, _) => await ResetPasswordAsync();
+        deleteAccount.Click += async (_, _) => await DeleteAccountAsync();
 
         StartCreate();
     }
@@ -151,12 +175,22 @@ internal sealed class AccountManagementView : AdminView
             StartCreate();
     }
 
+    private void ClearErrors()
+    {
+        AdminUi.SetError(errLogin, null);
+        AdminUi.SetError(errDisplayName, null);
+        AdminUi.SetError(errEmail, null);
+        AdminUi.SetError(errPhone, null);
+        AdminUi.SetError(errInitialPassword, null);
+    }
+
     private void ShowSelected()
     {
         if (grid.SelectedRows.Count == 0 || grid.SelectedRows[0].Tag is not AdminAccountRow row)
             return;
         creating = false;
         selected = row;
+        ClearErrors();
         detailTitle.Text = "CHI TIẾT TÀI KHOẢN";
         login.Text = row.LoginName;
         displayName.Text = row.DisplayName;
@@ -165,48 +199,99 @@ internal sealed class AccountManagementView : AdminView
         employeeCode.Text = row.EmployeeCode ?? "";
 
         bool internalRole = AdminUi.Roles.Any(r => r.Code == row.Role);
-        role.SelectedItem = AdminUi.RoleLabel(row.Role);
+        role.Enabled = internalRole;
+        if (internalRole)
+            role.SelectedItem = AdminUi.RoleLabel(row.Role);
+        else
+            role.SelectedIndex = -1;
+        customerNote.Visible = !internalRole;
         initialPasswordHost.Visible = initialPasswordLabel.Visible = false;
         resetPassword.Enabled = toggleStatus.Enabled = save.Enabled = internalRole;
+        deleteAccount.Enabled = true;
         toggleStatus.Text = row.IsActive ? "Khóa" : "Mở khóa";
         toggleStatus.Visible = true;
         resetPassword.Visible = true;
+        deleteAccount.Visible = true;
+        save.Text = "LƯU THAY ĐỔI (F2)";
     }
 
     private void StartCreate()
     {
         creating = true;
         selected = null;
+        ClearErrors();
         grid.ClearSelection();
         detailTitle.Text = "THÊM TÀI KHOẢN";
         foreach (var box in new[] { login, displayName, email, phone, employeeCode, initialPassword })
             box.Clear();
+        role.Enabled = true;
         role.SelectedIndex = 0;
+        customerNote.Visible = false;
         initialPasswordHost.Visible = initialPasswordLabel.Visible = true;
-        resetPassword.Visible = toggleStatus.Visible = false;
+        resetPassword.Visible = toggleStatus.Visible = deleteAccount.Visible = false;
         save.Enabled = true;
+        save.Text = "TẠO TÀI KHOẢN (F2)";
         login.Focus();
     }
 
     private async Task SaveAsync()
     {
+        ClearErrors();
         string? roleCode = AdminUi.RoleCode(role.Text);
-        if (string.IsNullOrWhiteSpace(login.Text) || string.IsNullOrWhiteSpace(displayName.Text) || roleCode is null)
+        bool valid = true;
+
+        if (string.IsNullOrWhiteSpace(login.Text) || login.Text.Trim().Length < 3)
         {
-            AdminUi.Info(FindForm(), "Cần nhập tên đăng nhập, họ tên và chọn vai trò.");
-            return;
+            AdminUi.SetError(errLogin, "Vui lòng nhập tên đăng nhập (tối thiểu 3 ký tự).");
+            valid = false;
         }
+        if (string.IsNullOrWhiteSpace(displayName.Text))
+        {
+            AdminUi.SetError(errDisplayName, "Vui lòng nhập họ tên đầy đủ.");
+            valid = false;
+        }
+        string trimmedEmail = email.Text.Trim();
+        if (creating && trimmedEmail.Length == 0)
+        {
+            AdminUi.SetError(errEmail, "Vui lòng nhập email.");
+            valid = false;
+        }
+        else if (trimmedEmail.Length > 0 && !AdminUi.IsValidEmail(trimmedEmail))
+        {
+            AdminUi.SetError(errEmail, "Email không đúng định dạng (vd: ten@domain.com).");
+            valid = false;
+        }
+        string trimmedPhone = phone.Text.Trim();
+        if (trimmedPhone.Length > 0 && !AdminUi.IsValidPhone(trimmedPhone))
+        {
+            AdminUi.SetError(errPhone, "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+            valid = false;
+        }
+        if (creating)
+        {
+            string pwd = initialPassword.Text;
+            bool strong = pwd.Length is >= 12 and <= 128 && pwd.Any(char.IsUpper) && pwd.Any(char.IsLower) && pwd.Any(char.IsDigit);
+            if (string.IsNullOrEmpty(pwd))
+            {
+                AdminUi.SetError(errInitialPassword, "Vui lòng nhập mật khẩu ban đầu.");
+                valid = false;
+            }
+            else if (!strong)
+            {
+                AdminUi.SetError(errInitialPassword, "Mật khẩu phải từ 12–128 ký tự, có chữ hoa, chữ thường và chữ số.");
+                valid = false;
+            }
+        }
+        if (roleCode is null)
+            valid = false;
+
+        if (!valid)
+            return;
         if (!creating && selected is null)
             return;
-        if (phone.Text.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(phone.Text.Trim(), "^0[0-9]{9}$"))
-        {
-            AdminUi.Info(FindForm(), "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
-            phone.Focus();
-            return;
-        }
 
         var input = new AdminAccountInput(login.Text.Trim(), displayName.Text.Trim(), Blank(email.Text), Blank(phone.Text),
-            Blank(employeeCode.Text), roleCode, creating ? initialPassword.Text : null);
+            Blank(employeeCode.Text), roleCode!, creating ? initialPassword.Text : null);
         AdminAccountRow? saved = null;
         bool ok = await RunAsync(async () => saved = creating
             ? await api.CreateAccountAsync(input, CancellationToken.None)
@@ -219,6 +304,19 @@ internal sealed class AccountManagementView : AdminView
             : $"Đã lưu tài khoản {saved.LoginName}.");
         creating = false;
         await ReloadAsync(saved.Id);
+    }
+
+    private async Task DeleteAccountAsync()
+    {
+        if (selected is not { } row)
+            return;
+        if (!AdminUi.Confirm(FindForm(), $"Xóa hẳn tài khoản \"{row.LoginName}\" ({row.DisplayName})?\nThao tác này không hoàn tác được. Nếu tài khoản đã phát sinh hóa đơn/ca làm, hãy dùng chức năng Khóa thay thế."))
+            return;
+        if (await RunAsync(() => api.DeleteAccountAsync(row.Id, CancellationToken.None)))
+        {
+            AdminUi.Info(FindForm(), $"Đã xóa tài khoản {row.LoginName}.");
+            await ReloadAsync();
+        }
     }
 
     private async Task ToggleStatusAsync()

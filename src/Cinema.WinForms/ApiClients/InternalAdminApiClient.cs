@@ -37,6 +37,9 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task ResetPasswordAsync(int id, AdminPasswordResetInput input, CancellationToken ct) =>
         SendNoContentAsync(HttpMethod.Post, $"{Root}/accounts/{id}/reset-password", input, ct);
 
+    internal Task DeleteAccountAsync(int id, CancellationToken ct) =>
+        SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/accounts/{id}", null, ct);
+
     // ---- Phân quyền ----
     internal Task<AdminPermissions> GetPermissionsAsync(string role, CancellationToken ct) =>
         GetAsync<AdminPermissions>($"{Root}/permissions/{Escape(role)}", ct);

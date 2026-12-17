@@ -62,7 +62,13 @@ internal sealed class RolePermissionsView : AdminView
                 ApplyViewRule(grid.Rows[e.RowIndex]);
         };
 
+        var hint = AdminUi.Note("Admin luôn có toàn quyền. Các ô hiển thị dấu gạch ngang (—) là thao tác không tồn tại ở chức năng đó; bỏ tick \"Xem\" sẽ tự khóa các quyền còn lại của dòng.");
+        hint.Height = 42;
+        hint.Margin = new Padding(0, 0, 0, 8);
+
         card.Controls.Add(grid);
+        card.Controls.Add(AdminUi.Gap(DockStyle.Top, 8));
+        card.Controls.Add(hint);
         card.Controls.Add(toolbar);
         card.Controls.Add(AdminUi.Gap(DockStyle.Bottom, 12));
         card.Controls.Add(save);
@@ -94,14 +100,20 @@ internal sealed class RolePermissionsView : AdminView
             row.Cells["feature"].Value = feature.Label;
             foreach (var (action, _) in Actions)
             {
-                var cell = row.Cells[action];
                 bool applicable = feature.Actions.Contains(action);
-                cell.Value = applicable && granted.Contains((feature.Code, action));
                 if (!applicable)
                 {
-                    cell.ReadOnly = true;
-                    cell.Style.BackColor = cell.Style.SelectionBackColor = UiTheme.MainBg;
-                    cell.Style.ForeColor = UiTheme.Border;
+                    var naCell = new DataGridViewTextBoxCell { Value = "—" };
+                    row.Cells[action] = naCell;
+                    naCell.ReadOnly = true;
+                    naCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                    naCell.Style.BackColor = naCell.Style.SelectionBackColor = UiTheme.MainBg;
+                    naCell.Style.ForeColor = naCell.Style.SelectionForeColor = UiTheme.TextMuted;
+                    naCell.ToolTipText = "Chức năng này không có thao tác này.";
+                }
+                else
+                {
+                    row.Cells[action].Value = granted.Contains((feature.Code, action));
                 }
             }
             ApplyViewRule(row);

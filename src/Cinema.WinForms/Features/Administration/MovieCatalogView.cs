@@ -25,9 +25,9 @@ internal sealed class MovieCatalogView : AdminView
 
     // Danh sách
     private readonly TextBox search = AdminUi.Text("Tìm tên phim, thể loại…", 100);
-    private readonly ComboBox licenseFilter = ManagerUi.FilterBox(160, ["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
+    private readonly ComboBox licenseFilter = ManagerUi.FilterBox(195, ["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
     private readonly DataGridView grid = AdminUi.Grid(("title", "Tên phim", 150), ("genre", "Thể loại", 75),
-        ("minutes", "Phút", 40), ("age", "Tuổi", 40), ("distributor", "Nhà phát hành", 100), ("license", "Bản quyền", 115),
+        ("minutes", "Phút", 40), ("age", "Tuổi", 40), ("distributor", "Nhà phát hành", 100), ("license", "Bản quyền", 130),
         ("licenseStatus", "Cấp phép", 85), ("release", "Trạng thái chiếu", 75), ("showtimes", "Suất (sắp/tổng)", 65));
     private readonly Label pageLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 8, 0) };
     private readonly Button prev = AdminUi.Sized(UiTheme.SecondaryButton("‹"), 40);
@@ -44,6 +44,10 @@ internal sealed class MovieCatalogView : AdminView
     private readonly TextBox trailerUrl = UrlBox("https://youtu.be/…");
     private readonly TextBox castText = new() { Multiline = true, Height = 48, MaxLength = 600, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox synopsis = new() { Multiline = true, Height = 80, ScrollBars = ScrollBars.Vertical };
+    private readonly Label errTitle;
+    private readonly Label errGenre;
+    private readonly Label errReleaseDate;
+    private readonly Label errLicenseDates = AdminUi.ErrorLabel();
     private readonly Button saveInfo = UiTheme.SuccessButton("LƯU THÔNG TIN PHIM (F2)");
 
     private readonly Label licenseSection = AdminUi.Section("Cấp phép bản quyền");
@@ -85,11 +89,11 @@ internal sealed class MovieCatalogView : AdminView
         detail.Padding = new Padding(18, 50, 8, 12);
         detail.Controls.Add(detailTitle);
         var stack = AdminUi.ScrollStack(detail);
-        AdminUi.AddField(stack, "Tên phim", title);
-        AdminUi.AddField(stack, "Thể loại", genre);
-        AdminUi.AddField(stack, "Thời lượng (phút)", duration);
+        errTitle = AdminUi.AddFieldWithError(stack, "Tên phim *", title);
+        errGenre = AdminUi.AddFieldWithError(stack, "Thể loại *", genre);
+        AdminUi.AddField(stack, "Thời lượng (phút) *", duration);
         AdminUi.AddField(stack, "Phân loại độ tuổi", ageRating);
-        AdminUi.AddField(stack, "Ngày khởi chiếu (bỏ tick nếu chưa có)", releaseDate);
+        errReleaseDate = AdminUi.AddFieldWithError(stack, "Ngày khởi chiếu (bỏ tick nếu chưa có)", releaseDate);
         AdminUi.AddField(stack, "Poster (URL)", posterUrl);
         AdminUi.AddField(stack, "Trailer (URL)", trailerUrl);
         AdminUi.AddField(stack, "Diễn viên", castText);
@@ -102,6 +106,7 @@ internal sealed class MovieCatalogView : AdminView
         AdminUi.AddField(stack, "Số hợp đồng", contractNumber);
         AdminUi.AddField(stack, "Bản quyền từ ngày", licenseStart);
         AdminUi.AddField(stack, "Đến ngày", licenseEnd);
+        stack.Controls.Add(errLicenseDates);
         AdminUi.AddField(stack, "Trạng thái cấp phép", licenseStatus);
         licenseInfo.Margin = new Padding(0, 8, 0, 0);
         stack.Controls.Add(licenseInfo);
@@ -124,6 +129,11 @@ internal sealed class MovieCatalogView : AdminView
         saveInfo.Click += async (_, _) => await SaveInfoAsync();
         saveLicense.Click += async (_, _) => await SaveLicenseAsync();
         deleteMovie.Click += async (_, _) => await DeleteAsync();
+        title.TextChanged += (_, _) => AdminUi.SetError(errTitle, null);
+        genre.TextChanged += (_, _) => AdminUi.SetError(errGenre, null);
+        releaseDate.ValueChanged += (_, _) => AdminUi.SetError(errReleaseDate, null);
+        licenseStart.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
+        licenseEnd.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
 
         StartCreate();
     }
@@ -254,18 +264,35 @@ internal sealed class MovieCatalogView : AdminView
         title.Focus();
     }
 
+    private void ClearErrors()
+    {
+        AdminUi.SetError(errTitle, null);
+        AdminUi.SetError(errGenre, null);
+        AdminUi.SetError(errReleaseDate, null);
+        AdminUi.SetError(errLicenseDates, null);
+    }
+
     private AdminMovieInput? ReadInfo()
     {
-        if (string.IsNullOrWhiteSpace(title.Text) || string.IsNullOrWhiteSpace(genre.Text))
+        ClearErrors();
+        bool valid = true;
+        if (string.IsNullOrWhiteSpace(title.Text))
         {
-            AdminUi.Info(FindForm(), "Cần nhập tên phim và thể loại.");
-            return null;
+            AdminUi.SetError(errTitle, "Vui lòng nhập tên phim.");
+            valid = false;
+        }
+        if (string.IsNullOrWhiteSpace(genre.Text))
+        {
+            AdminUi.SetError(errGenre, "Vui lòng nhập thể loại phim.");
+            valid = false;
         }
         if (AdminUi.DateValue(releaseDate) is { } release && release < Today && release != current?.ReleaseDate)
         {
-            AdminUi.Info(FindForm(), "Ngày khởi chiếu không được trước hôm nay.");
-            return null;
+            AdminUi.SetError(errReleaseDate, "Ngày khởi chiếu không được trước hôm nay.");
+            valid = false;
         }
+        if (!valid)
+            return null;
         return new AdminMovieInput(title.Text.Trim(), genre.Text.Trim(), Blank(synopsis.Text), Blank(castText.Text),
             (short)duration.Value, ageRating.Text, Blank(posterUrl.Text), Blank(trailerUrl.Text), AdminUi.DateValue(releaseDate));
     }
@@ -303,9 +330,10 @@ internal sealed class MovieCatalogView : AdminView
             : null;
         if (problem is not null)
         {
-            AdminUi.Info(FindForm(), problem);
+            AdminUi.SetError(errLicenseDates, problem);
             return;
         }
+        AdminUi.SetError(errLicenseDates, null);
         var input = new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text), from, to, status);
         AdminMovieDetail? saved = null;
         if (!await RunAsync(async () => saved = await api.UpdateLicenseAsync(movie.Id, input, CancellationToken.None)) || saved is null)

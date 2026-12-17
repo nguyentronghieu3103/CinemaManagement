@@ -29,8 +29,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
     public async Task<List<ManagerShowtimeRow>> ListAsync(DateOnly date, CancellationToken ct)
     {
-        if (date == DateOnly.MaxValue)
-            throw BusinessRuleException.Invalid("invalid_date", "Ngày không hợp lệ.");
+        if (date == DateOnly.MinValue || date == DateOnly.MaxValue)
+            throw BusinessRuleException.Invalid("invalid_date", "Ngày chiếu không hợp lệ.");
         var facts = await showtimes.ListAsync(ReportService.ToUtc(date), ReportService.ToUtc(date.AddDays(1)), ct);
         return await RowsAsync(facts, ct);
     }
@@ -46,6 +46,9 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim.");
         var room = await showtimes.RoomAsync(input.AuditoriumId, ct)
             ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
+
+        if (input.StartsAtLocal.Year < 2000 || input.StartsAtLocal.Year > 2100)
+            throw BusinessRuleException.Invalid("invalid_start_time", "Ngày và giờ bắt đầu không hợp lệ.");
 
         DateTime now = DateTime.UtcNow;
         DateTime startsAt = new DateTimeOffset(DateTime.SpecifyKind(input.StartsAtLocal, DateTimeKind.Unspecified),

@@ -20,6 +20,9 @@ internal sealed class DistributorsView : AdminView
     private readonly TextBox phone = AdminUi.Text("10 chữ số, bắt đầu bằng 0", 10);
     private readonly TextBox email = AdminUi.Text(maxLength: 254);
     private readonly TextBox note = new() { Multiline = true, Height = 56, MaxLength = 500, ScrollBars = ScrollBars.Vertical };
+    private readonly Label errName;
+    private readonly Label errPhone;
+    private readonly Label errEmail;
     private readonly Button save = UiTheme.SuccessButton("LƯU (F2)");
     private readonly Button delete = UiTheme.DangerOutlineButton("Xóa nhà phát hành");
     private AdminDistributorRow[] rows = [];
@@ -43,10 +46,10 @@ internal sealed class DistributorsView : AdminView
         detail.Padding = new Padding(18, 50, 18, 16);
         detail.Controls.Add(detailTitle);
         var fields = AdminUi.FieldStack();
-        AdminUi.AddField(fields, "Tên nhà phát hành", name);
+        errName = AdminUi.AddFieldWithError(fields, "Tên nhà phát hành *", name);
         AdminUi.AddField(fields, "Người liên hệ", contact);
-        AdminUi.AddField(fields, "Điện thoại", phone);
-        AdminUi.AddField(fields, "Email", email);
+        errPhone = AdminUi.AddFieldWithError(fields, "Điện thoại", phone);
+        errEmail = AdminUi.AddFieldWithError(fields, "Email", email);
         AdminUi.AddField(fields, "Ghi chú hợp đồng", note);
         var actions = new TableLayoutPanel { Dock = DockStyle.Top, Height = 50, ColumnCount = 2, Padding = new Padding(0, 10, 0, 0) };
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
@@ -68,6 +71,9 @@ internal sealed class DistributorsView : AdminView
         grid.CellClick += async (_, e) => { if (e.RowIndex >= 0) await ShowSelectedAsync(); };
         grid.KeyUp += async (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) await ShowSelectedAsync(); };
         phone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
+        name.TextChanged += (_, _) => AdminUi.SetError(errName, null);
+        phone.TextChanged += (_, _) => AdminUi.SetError(errPhone, null);
+        email.TextChanged += (_, _) => AdminUi.SetError(errEmail, null);
         save.Click += async (_, _) => await SaveAsync();
         delete.Click += async (_, _) => await DeleteAsync();
         StartCreate();
@@ -105,11 +111,19 @@ internal sealed class DistributorsView : AdminView
         }
     }
 
+    private void ClearErrors()
+    {
+        AdminUi.SetError(errName, null);
+        AdminUi.SetError(errPhone, null);
+        AdminUi.SetError(errEmail, null);
+    }
+
     private async Task ShowSelectedAsync()
     {
         if (grid.SelectedRows.Count == 0 || grid.SelectedRows[0].Tag is not AdminDistributorRow row)
             return;
         current = row;
+        ClearErrors();
         detailTitle.Text = "THÔNG TIN NHÀ PHÁT HÀNH";
         name.Text = row.Name;
         contact.Text = row.ContactName ?? "";
@@ -136,6 +150,7 @@ internal sealed class DistributorsView : AdminView
     private void StartCreate()
     {
         current = null;
+        ClearErrors();
         grid.ClearSelection();
         movies.Rows.Clear();
         detailTitle.Text = "THÊM NHÀ PHÁT HÀNH";
@@ -147,16 +162,25 @@ internal sealed class DistributorsView : AdminView
 
     private async Task SaveAsync()
     {
+        ClearErrors();
+        bool valid = true;
         if (string.IsNullOrWhiteSpace(name.Text))
         {
-            AdminUi.Info(FindForm(), "Cần nhập tên nhà phát hành.");
-            return;
+            AdminUi.SetError(errName, "Vui lòng nhập tên nhà phát hành.");
+            valid = false;
         }
-        if (phone.Text.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(phone.Text, "^0[0-9]{9}$"))
+        if (phone.Text.Trim().Length > 0 && !AdminUi.IsValidPhone(phone.Text))
         {
-            AdminUi.Info(FindForm(), "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
-            return;
+            AdminUi.SetError(errPhone, "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+            valid = false;
         }
+        if (email.Text.Trim().Length > 0 && !AdminUi.IsValidEmail(email.Text))
+        {
+            AdminUi.SetError(errEmail, "Email không đúng định dạng (vd: contact@domain.com).");
+            valid = false;
+        }
+        if (!valid)
+            return;
         var editing = current;
         if (editing is not null && editing.Name != name.Text.Trim() && editing.Movies > 0 &&
             !AdminUi.Confirm(FindForm(), $"Đổi tên \"{editing.Name}\" thành \"{name.Text.Trim()}\" trên {editing.Movies} phim?"))
