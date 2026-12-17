@@ -1,6 +1,7 @@
 @{
     ViewData["Title"] = "Đặt Vé & Chọn Ghế";
     var showtimeId = (int)(ViewBag.ShowtimeId ?? 0);
+    var requiresShowtime = Context.Request.Query.ContainsKey("showtimeId");
     var movieId = ViewBag.MovieId as string ?? "1";
     var showtime = ViewBag.Showtime as string;
     if (string.IsNullOrWhiteSpace(showtime) || showtime.Equals("undefined", StringComparison.OrdinalIgnoreCase) || showtime.Equals("null", StringComparison.OrdinalIgnoreCase))
@@ -13,7 +14,14 @@
         date = DateTime.Today.ToString("dd/MM/yyyy");
 }
 
-<div class="container-xl py-4 pb-5 mb-4">
+<div id="bookingLoadError" class="container-xl py-4 d-none">
+    <div class="surface-box p-5 text-center" role="alert">
+        <i class="bi bi-calendar-x fs-1 text-muted-theme d-block mb-3"></i>
+        <h5 id="bookingLoadErrorTitle" class="fw-bold text-primary-theme mb-3"></h5>
+        <a href="/Showtimes" class="btn-brand">Xem Lịch Chiếu</a>
+    </div>
+</div>
+<div id="bookingPage" class="container-xl py-4 pb-5 mb-4 @(requiresShowtime ? "d-none" : "")">
     <!-- Stepper + Countdown -->
     <div class="surface-box p-3 mb-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2">
@@ -165,7 +173,7 @@
                     <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
                     <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
                     <div class="text-center p-3 bg-white rounded-3 mb-3">
-                        <img id="doneQrImg" src="" alt="QR Check-in Vé Điện Tử" width="150" height="150" class="rounded-2" />
+                        <img id="doneQrImg" alt="Mã QR vé điện tử" width="150" height="150" class="rounded-2" />
                         <div class="small text-muted mt-1">Quét mã QR thật tại cổng soát vé POS</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
@@ -181,7 +189,7 @@
 
         <!-- CỘT PHẢI: TÓM TẮT + THẺ XEM GÓC NHÌN 3D 360° TỪ GHẾ ĐÃ CHỌN -->
         <div class="col-lg-4">
-            <div class="surface-box p-4 sticky-top" style="top: 84px;">
+            <div class="surface-box p-4 booking-summary">
                 <div class="d-flex gap-3 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
                     <img id="sumPoster" src="" alt="Poster" class="rounded-3" style="width: 66px; height: 96px; object-fit: cover;" />
                     <div>
@@ -314,8 +322,8 @@
 <script src="~/js/cinema-3d-hall.js" asp-append-version="true"></script>
 <script>
     const SHOWTIME_ID = @showtimeId;
-    let isRealBooking = SHOWTIME_ID > 0;
-    let bkMovie = window.StorylineData.getMovie("@movieId");
+    const isRealBooking = @Json.Serialize(requiresShowtime);
+    let bkMovie = isRealBooking ? {} : window.StorylineData.getMovie("@movieId");
     let bkDate = "@date", bkTime = "@showtime", bkRoom = "@room";
     let SOLD_SEATS = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
     let HELD_SEATS = ["F09", "F10"];
@@ -1158,6 +1166,7 @@
                     }
                     lastBookedTicket = {
                         code: data.primaryTicketCode,
+                        qrToken: data.tickets?.[0]?.qrToken,
                         orderCode: data.orderCode,
                         movie: data.movie,
                         room: data.room,
@@ -1174,7 +1183,7 @@
                     document.getElementById("doneCode").innerText = data.primaryTicketCode;
                     document.getElementById("doneMovie").innerText = data.movie;
                     document.getElementById("doneInfo").innerText = `${data.room} · ${data.time} (${data.date}) · Ghế: ${data.seats.join(", ")}`;
-                    document.getElementById("doneQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(data.tickets?.[0]?.qrToken || data.primaryTicketCode)}`;
+                    window.StorylineQr.show(document.getElementById("doneQrImg"), lastBookedTicket.qrToken || lastBookedTicket.code);
                     document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${encodeURIComponent(data.primaryTicketCode)}`;
                     window.StorylineToast.show(`Đặt vé thành công! Mã vé ${data.primaryTicketCode} (+${data.earnedPoints} điểm)`, "success");
                     // Refresh navbar points from SQL Server
@@ -1207,6 +1216,7 @@
                 };
                 window.StorylineAuth.addTicket(lastBookedTicket);
                 document.getElementById("doneCode").innerText = newCode;
+                window.StorylineQr.show(document.getElementById("doneQrImg"), newCode);
                 document.getElementById("doneMovie").innerText = bkMovie.title;
                 document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
                 document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
@@ -1216,22 +1226,21 @@
         if (curStep < 4) goStep(curStep + 1);
     }
 
+    function showBookingLoadError(notFound) {
+        document.getElementById("bookingPage").classList.add("d-none");
+        document.getElementById("bookingLoadErrorTitle").textContent = notFound
+            ? "Suất chiếu không tồn tại hoặc đã kết thúc"
+            : "Chưa tải được suất chiếu. Vui lòng thử lại.";
+        document.getElementById("bookingLoadError").classList.remove("d-none");
+    }
+
     async function loadRealBookingInit(keepSelection) {
         if (!isRealBooking) return;
         try {
             const res = await fetch(`/api/customer/booking/showtimes/${SHOWTIME_ID}`);
             if (!res.ok) {
-                isRealBooking = false;
-                document.getElementById("bkStep1").innerHTML = `
-                    <div class="text-center py-5">
-                        <i class="bi bi-calendar-x fs-1 text-muted-theme d-block mb-3"></i>
-                        <h5 class="fw-bold text-primary-theme mb-2">Suất chiếu không tồn tại hoặc đã kết thúc</h5>
-                        <p class="small text-secondary-theme mb-4">Vui lòng chọn suất chiếu khác đang mở bán tại Storyline Cinema.</p>
-                        <a href="/Showtimes" class="btn-brand">Xem Lịch Chiếu</a>
-                    </div>`;
-                const btnNext = document.getElementById("btnNext");
-                if (btnNext) btnNext.style.display = "none";
-                return;
+                showBookingLoadError(res.status === 404);
+                return false;
             }
             const data = await res.json();
             if (data.seatHoldMinutes && data.seatHoldMinutes > 0) {
@@ -1300,12 +1309,17 @@
 
             renderCombos();
             syncAllUI();
+            document.getElementById("bookingLoadError").classList.add("d-none");
+            document.getElementById("bookingPage").classList.remove("d-none");
+            return true;
         } catch {
-            isRealBooking = false;
+            showBookingLoadError(false);
+            return false;
         }
     }
 
     document.addEventListener("DOMContentLoaded", async function () {
+        if (isRealBooking && !await loadRealBookingInit(false)) return;
         document.getElementById("sumPoster").src = bkMovie.poster;
         document.getElementById("sumAge").innerText = bkMovie.age;
         document.getElementById("sumTitle").innerText = bkMovie.title;
@@ -1331,11 +1345,15 @@
             });
         }
 
-        const p = getFormatTier();
-        document.getElementById("legStd").innerText = `Thường ${p.std / 1000}k`;
-        document.getElementById("legVip").innerText = `VIP ${p.vip / 1000}k`;
-        document.getElementById("legPair").innerText = `Sweetbox ${p.pair / 1000}k`;
-        document.getElementById("legAcc").innerText = `Xe lăn ${p.std / 1000}k`;
+        if (!isRealBooking) {
+            const p = getFormatTier();
+            document.getElementById("legStd").innerText = `Thường ${p.std / 1000}k`;
+            document.getElementById("legVip").innerText = `VIP ${p.vip / 1000}k`;
+            document.getElementById("legPair").innerText = `Sweetbox ${p.pair / 1000}k`;
+            document.getElementById("legAcc").innerText = `Xe lăn ${p.std / 1000}k`;
+            renderCombos();
+            syncAllUI();
+        }
 
         // Sync member points checkbox from server session
         let memberUser = window.StorylineAuth.getUser();
@@ -1361,12 +1379,6 @@
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         }
 
-        if (isRealBooking) {
-            await loadRealBookingInit(false);
-        } else {
-            renderCombos();
-            syncAllUI();
-        }
     });
 </script>
 }

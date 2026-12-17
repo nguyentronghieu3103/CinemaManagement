@@ -30,7 +30,7 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
                 Address: "123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM",
                 Hotline: "1900 8888",
                 OpensAt: "08:00",
-                ClosesAt: "24:00",
+                ClosesAt: "23:00",
                 SeatHoldMinutes: 10,
                 SalesCutoffMinutes: 0,
                 RefundCutoffMinutes: 60,

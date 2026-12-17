@@ -78,12 +78,12 @@
 </section>
 
 <!-- MODAL QUÊN MẬT KHẨU (3 BƯỚC RIÊNG BIỆT: TÀI KHOẢN -> OTP -> MẬT KHẨU MỚI) -->
-<div class="modal fade" id="forgotPassModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="forgotPassModal" tabindex="-1" aria-labelledby="forgotPassTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color) !important; border-radius: 16px;">
+        <div class="modal-content surface-box shadow-lg" style="color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 16px;">
             <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
                 <div>
-                    <h5 class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>Khôi Phục Mật Khẩu</h5>
+                    <h5 id="forgotPassTitle" class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-shield-lock-fill me-2 text-brand"></i>Khôi Phục Mật Khẩu</h5>
                     <div class="small text-secondary-theme" id="fpSubtitle">Nhập Email đã đăng ký để nhận mã xác thực OTP</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -249,7 +249,9 @@
         fpCurrentIdentity = "";
         fpResetToken = "";
         setFpStep(1);
-        bootstrap.Modal.getOrCreateInstance(document.getElementById("forgotPassModal")).show();
+        const modal = document.getElementById("forgotPassModal");
+        if (modal.parentElement !== document.body) document.body.append(modal);
+        bootstrap.Modal.getOrCreateInstance(modal).show();
     }
     function applyFpOtpResponse(data) {
         const target = document.getElementById("fpOtpTargetText");
