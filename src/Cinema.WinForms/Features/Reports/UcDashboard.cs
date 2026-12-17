@@ -51,6 +51,7 @@ namespace Cinema.WinForms.Features.Reports
         }
 
         internal event Action? RefundQueueRequested;
+        internal event Action<int>? PendingRefundsChanged;
 
         private DateOnly RangeFrom => DateOnly.FromDateTime(dtpFrom.Value);
 
@@ -254,7 +255,10 @@ namespace Cinema.WinForms.Features.Reports
             }
 
             if (trend is { } t)
+            {
                 lblKpi4Value.Text = $"{t.PendingRefunds} chờ duyệt";
+                PendingRefundsChanged?.Invoke(t.PendingRefunds);
+            }
 
             chartArea.Invalidate();
             genreCard.Invalidate();

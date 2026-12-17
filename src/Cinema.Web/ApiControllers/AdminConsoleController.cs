@@ -18,6 +18,7 @@ public sealed class AdminConsoleController(AdminConsoleService service, ILogger<
     [HttpPost("accounts")] public Task<IActionResult> Create(AdminAccountInput input,CancellationToken ct)=>Run(()=>service.CreateAsync(Actor,input,ct));
     [HttpPut("accounts/{id:int}")] public Task<IActionResult> Update(int id,AdminAccountInput input,CancellationToken ct)=>Run(()=>service.UpdateAsync(Actor,id,input,ct));
     [HttpPut("accounts/{id:int}/status")] public Task<IActionResult> Status(int id,AdminAccountStatusInput input,CancellationToken ct)=>Run(()=>service.StatusAsync(Actor,id,input.IsActive,ct));
+    [HttpDelete("accounts/{id:int}")] public async Task<IActionResult> DeleteAccount(int id,CancellationToken ct){var r=await Run(async()=>{await service.DeleteAccountAsync(Actor,id,ct);return true;});return r is OkObjectResult?NoContent():r;}
     [HttpPost("accounts/{id:int}/reset-password")] public async Task<IActionResult> Reset(int id,AdminPasswordResetInput input,CancellationToken ct){var r=await Run(async()=>{await service.ResetPasswordAsync(Actor,id,input,ct);return true;});return r is OkObjectResult?NoContent():r;}
     [HttpGet("permissions/{role}")] public Task<IActionResult> Permissions(string role,CancellationToken ct)=>Run(()=>service.PermissionsAsync(role,ct));
     [HttpPut("permissions/{role}")] public async Task<IActionResult> PutPermissions(string role,AdminPermissionsInput input,CancellationToken ct){var r=await Run(async()=>{await service.ReplacePermissionsAsync(Actor,role,input,ct);return true;});return r is OkObjectResult?NoContent():r;}

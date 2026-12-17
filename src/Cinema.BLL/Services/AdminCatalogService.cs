@@ -191,7 +191,7 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         var rows = await db.Database.SqlQueryRaw<DistributorSqlRow>("""
             SELECT d.DistributorId AS Id, d.Name, d.ContactName, d.Phone, d.Email, d.Note,
                    (SELECT COUNT(*) FROM dbo.Movies AS m WHERE m.DistributorName = d.Name) AS Movies,
-                   (SELECT COUNT(*) FROM dbo.Movies AS m WHERE m.DistributorName = d.Name AND m.LicenseStatus = 'Approved') AS ApprovedMovies,
+                   (SELECT COUNT(*) FROM dbo.Movies AS m WHERE m.DistributorName = d.Name AND m.LicenseStatus = 'Approved' AND (m.LicenseEndDate IS NULL OR m.LicenseEndDate >= CAST(GETDATE() AS date))) AS ApprovedMovies,
                    (SELECT MAX(m.LicenseEndDate) FROM dbo.Movies AS m WHERE m.DistributorName = d.Name) AS LatestLicenseEnd
             FROM dbo.Distributors AS d
             """).ToListAsync(ct);

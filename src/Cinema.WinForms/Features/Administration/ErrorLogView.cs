@@ -20,7 +20,7 @@ internal sealed class ErrorLogView : AdminView
     private readonly Label countLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 0, 0) };
     private readonly TextBox details = new()
     {
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, Dock = DockStyle.Fill,
         Font = new Font("Consolas", 9F), BackColor = UiTheme.MainBg, BorderStyle = BorderStyle.None,
         Text = "Chọn một dòng để xem chi tiết và stack trace."
     };

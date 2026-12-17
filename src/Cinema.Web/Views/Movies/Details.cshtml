@@ -67,17 +67,23 @@
 
         <div class="row g-4">
             <div class="col-lg-5">
-                <div class="subtle-box p-3">
+                <div class="subtle-box p-3" id="reviewFormCard">
                     <div class="fw-bold text-primary-theme small mb-2">Viết đánh giá của bạn</div>
-                    <div class="mb-2" id="starPicker">
-                        <button type="button" class="star-pick-btn active" onclick="pickStars(1)"><i class="bi bi-star-fill"></i></button>
-                        <button type="button" class="star-pick-btn active" onclick="pickStars(2)"><i class="bi bi-star-fill"></i></button>
-                        <button type="button" class="star-pick-btn active" onclick="pickStars(3)"><i class="bi bi-star-fill"></i></button>
-                        <button type="button" class="star-pick-btn active" onclick="pickStars(4)"><i class="bi bi-star-fill"></i></button>
-                        <button type="button" class="star-pick-btn active" onclick="pickStars(5)"><i class="bi bi-star-fill"></i></button>
+                    <div id="reviewGuestNotice" class="d-none text-center py-2">
+                        <p class="small text-secondary-theme mb-2">Đăng nhập hội viên để chia sẻ cảm nhận và chấm điểm cho bộ phim này.</p>
+                        <a href="/Account/Login" class="btn-brand btn-sm text-decoration-none px-4">Đăng Nhập Để Đánh Giá</a>
                     </div>
-                    <textarea id="txtReviewContent" rows="3" class="form-control form-control-theme mb-2" placeholder="Chia sẻ cảm nhận của bạn về bộ phim..."></textarea>
-                    <button type="button" class="btn-brand btn-sm w-100" onclick="submitMovieReview()">Gửi Đánh Giá</button>
+                    <div id="reviewMemberForm">
+                        <div class="mb-2" id="starPicker">
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(1)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(2)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(3)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(4)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(5)"><i class="bi bi-star-fill"></i></button>
+                        </div>
+                        <textarea id="txtReviewContent" rows="3" class="form-control form-control-theme mb-2" placeholder="Chia sẻ cảm nhận của bạn về bộ phim..."></textarea>
+                        <button type="button" class="btn-brand btn-sm w-100" onclick="submitMovieReview()">Gửi Đánh Giá</button>
+                    </div>
                 </div>
             </div>
 
@@ -184,6 +190,12 @@
         const esc = window.StorylineValidator.escapeHtml;
         const box = document.getElementById("reviewsListBox");
         const curUser = window.StorylineAuth.getUser();
+        const guestBox = document.getElementById("reviewGuestNotice");
+        const memberForm = document.getElementById("reviewMemberForm");
+        if (guestBox && memberForm) {
+            guestBox.classList.toggle("d-none", !!curUser);
+            memberForm.classList.toggle("d-none", !curUser);
+        }
         let list = [];
         try {
             const res = await fetch(`/api/customer/community/reviews/${movie.id}`);
@@ -307,12 +319,15 @@
         const dateLabel = pickedDateObj ? pickedDateObj.key : selectedDateIso;
 
         if (!movie.showtimes || !movie.showtimes.length) {
+            const parts = String(movie.releaseDate || "").split("/");
+            const relDate = parts.length === 3 ? new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])) : null;
+            const isFuture = relDate && !Number.isNaN(relDate.getTime()) && relDate > new Date();
             box.innerHTML = `
                 <div class="subtle-box p-4 text-center">
-                    <div class="fw-bold text-primary-theme mb-1">Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}</div>
-                    <div class="small text-secondary-theme mb-3">Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu 3 ngày.</div>
+                    <div class="fw-bold text-primary-theme mb-1">${isFuture ? `Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}` : "Hiện chưa có suất chiếu mới cho bộ phim này"}</div>
+                    <div class="small text-secondary-theme mb-3">${isFuture ? "Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu." : "Lịch chiếu sẽ được cập nhật sớm. Bạn có thể đăng ký nhận thông báo hoặc xem các phim khác."}</div>
                     <button type="button" class="btn-brand btn-sm px-4" onclick="notifyUpcomingMovie()">
-                        <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Mở Bán Vé
+                        <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Có Suất Chiếu
                     </button>
                 </div>`;
             document.getElementById("btnJumpShowtime").classList.add("d-none");
@@ -345,6 +360,19 @@
         if (!Number.isNaN(numericId) && numericId > 0) {
             try {
                 const res = await fetch(`/api/customer/movies/${numericId}`);
+                if (res.status === 404) {
+                    const container = document.querySelector(".container-xl");
+                    if (container) {
+                        container.innerHTML = `
+                            <div class="surface-box p-5 text-center my-4">
+                                <i class="bi bi-film fs-1 text-muted-theme d-block mb-3"></i>
+                                <h4 class="fw-bold text-primary-theme mb-2">Không tìm thấy bộ phim này</h4>
+                                <p class="small text-secondary-theme mb-4">Bộ phim có thể đã ngừng chiếu hoặc đường dẫn không tồn tại.</p>
+                                <a href="/Movies" class="btn-brand text-decoration-none">Xem Danh Sách Phim</a>
+                            </div>`;
+                    }
+                    return;
+                }
                 if (res.ok) {
                     const data = await res.json();
                     movie = data.movie;

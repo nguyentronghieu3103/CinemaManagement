@@ -21,6 +21,7 @@ internal sealed class BackupRestoreView : AdminView
     private readonly Label databaseSize = Value();
     private readonly Label directory = Value();
     private readonly Label selected = Value();
+    private readonly Label refreshStatus = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0) };
     private readonly Button backup = AdminUi.SaveButton("SAO LƯU .BAK NGAY (F2)");
     private readonly Button restore = UiTheme.DangerOutlineButton("Phục hồi từ bản đã chọn");
     private readonly Button deleteFile = UiTheme.DangerOutlineButton("Xóa file sao lưu");
@@ -32,8 +33,8 @@ internal sealed class BackupRestoreView : AdminView
 
         var list = AdminUi.Card();
         var toolbar = AdminUi.Toolbar();
-        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 90);
-        toolbar.Controls.Add(refresh);
+        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 95);
+        toolbar.Controls.AddRange([refresh, refreshStatus]);
         list.Controls.Add(grid);
         list.Controls.Add(toolbar);
         var right = AdminUi.Card("Sao lưu mới", DockStyle.Right, 360);
@@ -80,6 +81,7 @@ internal sealed class BackupRestoreView : AdminView
             grid.Rows[index].Tag = row;
             grid.Rows[index].Cells["exists"].Style.ForeColor = row.FileExists ? UiTheme.Success : UiTheme.TextMuted;
         }
+        refreshStatus.Text = $"Đã cập nhật lúc {DateTime.Now:HH:mm:ss} ({overview.Items.Count} bản sao lưu)";
         if (grid.Rows.Count == 0)
         {
             selected.Text = "Chưa có bản sao lưu nào.";
@@ -94,7 +96,7 @@ internal sealed class BackupRestoreView : AdminView
         if (Selected is not { } row)
             return;
         selected.Text = $"{row.FileName}\n{AdminUi.LocalTime(row.FinishedAt)}";
-        restore.Enabled = true;
+        restore.Enabled = row.FileExists;
         deleteFile.Enabled = row.FileExists;
     }
 

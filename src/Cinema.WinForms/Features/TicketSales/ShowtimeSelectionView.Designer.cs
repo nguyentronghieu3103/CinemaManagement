@@ -149,7 +149,7 @@ partial class ShowtimeSelectionView
         cboFormat.Location = new Point(562, 15);
         cboFormat.Margin = new Padding(0, 6, 8, 8);
         cboFormat.Name = "cboFormat";
-        cboFormat.Size = new Size(148, 31);
+        cboFormat.Size = new Size(180, 31);
         cboFormat.TabIndex = 4;
         cboFormat.SelectedIndexChanged += Filters_Changed;
         // 
@@ -159,10 +159,10 @@ partial class ShowtimeSelectionView
         cboRoom.DropDownStyle = ComboBoxStyle.DropDownList;
         cboRoom.FormattingEnabled = true;
         cboRoom.Items.AddRange(new object[] { "Tất cả phòng" });
-        cboRoom.Location = new Point(718, 15);
+        cboRoom.Location = new Point(750, 15);
         cboRoom.Margin = new Padding(0, 6, 8, 8);
         cboRoom.Name = "cboRoom";
-        cboRoom.Size = new Size(146, 31);
+        cboRoom.Size = new Size(170, 31);
         cboRoom.TabIndex = 5;
         cboRoom.SelectedIndexChanged += Filters_Changed;
         // 

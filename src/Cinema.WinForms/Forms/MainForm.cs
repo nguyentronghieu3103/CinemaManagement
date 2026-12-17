@@ -29,6 +29,8 @@ public partial class MainForm : Form
         InitializeComponent();
         activeTicketSalesView = showtimeSelectionView;
         menuNavigation.Renderer = new PosNavigationRenderer();
+        menuNavigation.ShowItemToolTips = false;
+        navInvoices.ToolTipText = "Hóa đơn & Hủy vé";
         SelectNavigationItem(navTicketSales);
         showtimeSelectionView.DateChanged += async (_, _) => await LoadShowtimesAsync();
         showtimeSelectionView.ShowtimeSelected += ShowtimeSelectionView_ShowtimeSelected;
@@ -602,12 +604,19 @@ public partial class MainForm : Form
     }
 }
 
-internal sealed class PosNavigationRenderer : ToolStripSystemRenderer
+internal sealed class PosNavigationRenderer : ToolStripProfessionalRenderer
 {
-    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) =>
+        PaintNavigationItem(e);
+
+    protected override void OnRenderItemBackground(ToolStripItemRenderEventArgs e) =>
+        PaintNavigationItem(e);
+
+    private static void PaintNavigationItem(ToolStripItemRenderEventArgs e)
     {
-        Color background = e.Item.BackColor;
-        if (e.Item.Enabled && background != UiTheme.SidebarActive)
+        bool isActive = e.Item.BackColor.ToArgb() == UiTheme.SidebarActive.ToArgb();
+        Color background = isActive ? UiTheme.SidebarActive : UiTheme.SidebarBg;
+        if (e.Item.Enabled && !isActive)
         {
             if (e.Item.Pressed)
                 background = UiTheme.SidebarActive;
@@ -626,13 +635,7 @@ internal sealed class PosNavigationRenderer : ToolStripSystemRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        if (!e.Item.Enabled)
-        {
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle,
-                Color.FromArgb(148, 163, 184), e.TextFormat);
-            return;
-        }
-
-        base.OnRenderItemText(e);
+        Color color = e.Item.Enabled ? e.Item.ForeColor : Color.FromArgb(148, 163, 184);
+        TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, color, e.TextFormat);
     }
 }

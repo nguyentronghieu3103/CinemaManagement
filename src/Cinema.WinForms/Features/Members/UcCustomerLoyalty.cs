@@ -10,6 +10,7 @@ namespace Cinema.WinForms.Features.Members
     {
         private const int PageSize = 100;
         private readonly InternalManagerApiClient? api;
+        private readonly InternalPosApiClient? posApi;
         private readonly CancellationTokenSource lifetime = new();
         private readonly System.Windows.Forms.Timer searchDelay = new() { Interval = 400 };
         private static readonly string?[] TierFilterCodes = { null, "Silver", "Gold", "Diamond" };
@@ -23,9 +24,10 @@ namespace Cinema.WinForms.Features.Members
             SetupRuntime();
         }
 
-        internal UcCustomerLoyalty(InternalManagerApiClient api) : this()
+        internal UcCustomerLoyalty(InternalManagerApiClient api, InternalPosApiClient? posApi = null) : this()
         {
             this.api = api;
+            this.posApi = posApi;
             Load += async (_, _) =>
             {
                 await LoadRulesAsync();
@@ -68,7 +70,12 @@ namespace Cinema.WinForms.Features.Members
             pnlHeader.Controls.Add(cboTier);
             cboTier.SelectedIndexChanged += async (_, _) => await LoadMembersAsync();
 
-            btnAdd.Click += (_, __) => new RegisterCustomerModal().ShowDialog(FindForm());
+            btnAdd.Click += async (_, __) =>
+            {
+                using var modal = new RegisterCustomerModal(posApi);
+                if (modal.ShowDialog(FindForm()) == DialogResult.OK)
+                    await LoadMembersAsync();
+            };
             grid.CellContentClick += async (_, e) =>
             {
                 if (e.RowIndex >= 0 && e.ColumnIndex == colView.Index && grid.Rows[e.RowIndex].Tag is ManagerMemberRow member)

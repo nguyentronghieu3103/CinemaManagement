@@ -19,6 +19,8 @@ internal sealed class AuditoriumsView : AdminView
         ("rows", "Hàng", 45), ("cols", "Cột", 45), ("seats", "Số ghế", 55), ("mix", "Thường / VIP / Đôi / Khóa", 120),
         ("status", "Trạng thái", 70));
 
+    private readonly Label refreshStatus = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0) };
+
     internal AuditoriumsView(InternalAdminApiClient api, InternalManagerApiClient managerApi) : base("Quản lý phòng chiếu")
     {
         this.api = api;
@@ -26,12 +28,12 @@ internal sealed class AuditoriumsView : AdminView
 
         var card = AdminUi.Card();
         var toolbar = AdminUi.Toolbar();
-        var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm phòng"), 120);
-        var edit = AdminUi.Sized(UiTheme.SecondaryButton("Sửa thông tin"), 120);
+        var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm phòng"), 140);
+        var edit = AdminUi.Sized(UiTheme.SecondaryButton("Sửa thông tin"), 125);
         var seatMap = AdminUi.Sized(UiTheme.SecondaryButton("Sơ đồ ghế"), 110);
         var remove = AdminUi.Sized(UiTheme.DangerOutlineButton("Xóa phòng"), 110);
-        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 90);
-        toolbar.Controls.AddRange([add, edit, seatMap, remove, refresh]);
+        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 95);
+        toolbar.Controls.AddRange([add, edit, seatMap, remove, refresh, refreshStatus]);
 
         card.Controls.Add(grid);
         card.Controls.Add(toolbar);
@@ -64,6 +66,7 @@ internal sealed class AuditoriumsView : AdminView
             grid.Rows[index].Tag = r;
             grid.Rows[index].Cells["status"].Style.ForeColor = r.IsActive ? UiTheme.Success : UiTheme.Amber;
         }
+        refreshStatus.Text = $"Đã cập nhật lúc {DateTime.Now:HH:mm:ss} ({rooms.Length} phòng)";
         if (selectId is { } id && grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => ((ManagerAuditoriumRow)row.Tag!).Id == id) is { } match)
         {
             grid.ClearSelection();

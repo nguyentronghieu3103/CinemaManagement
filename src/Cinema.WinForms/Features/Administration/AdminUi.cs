@@ -15,7 +15,37 @@ internal static class AdminUi
         Roles.FirstOrDefault(r => r.Code == code).Label ?? (code == "Customer" ? "Khách hàng" : code);
 
     internal static string? RoleCode(string label) =>
-        Roles.FirstOrDefault(r => r.Label == label).Code;
+        label == "Khách hàng" ? "Customer" : Roles.FirstOrDefault(r => r.Label == label).Code;
+
+    internal static bool IsValidEmail(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+
+    internal static bool IsValidPhone(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), @"^0[0-9]{9}$");
+
+    internal static Label ErrorLabel() => new()
+    {
+        AutoSize = true,
+        ForeColor = UiTheme.Danger,
+        Font = UiTheme.Small,
+        Margin = new Padding(0, 0, 0, 4),
+        Visible = false,
+        UseMnemonic = false
+    };
+
+    internal static void SetError(Label errorLabel, string? message)
+    {
+        errorLabel.Text = message ?? "";
+        errorLabel.Visible = !string.IsNullOrEmpty(message);
+    }
+
+    internal static Label AddFieldWithError(TableLayoutPanel table, string label, Control input)
+    {
+        AddField(table, label, input);
+        var err = ErrorLabel();
+        table.Controls.Add(err);
+        return err;
+    }
 
     internal static string LocalTime(DateTimeOffset value) => value.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
 

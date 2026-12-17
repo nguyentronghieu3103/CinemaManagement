@@ -2352,3 +2352,37 @@ select.form-select.form-control-theme {
     color: #000000 !important;
   }
 }
+
+
+/* ==========================================================================
+   FINAL UX & SOFT POLISH (NATURAL FLOW, NO OVERLAP, CLEAN FOCUS)
+   ========================================================================== */
+.navbar-brand {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.nav-search-dropdown {
+  overflow-x: hidden;
+  word-break: break-word;
+}
+.toast-wrap {
+  top: 84px;
+  bottom: auto;
+  right: 20px;
+}
+.ai-chat-panel, #aiChatPanel {
+  max-width: calc(100vw - 24px) !important;
+}
+.form-select, select.form-control-theme {
+  background-position: right 0.75rem center !important;
+  background-repeat: no-repeat !important;
+}
+.form-control-theme:focus, .form-select:focus {
+  outline: none;
+  border-color: var(--brand-primary) !important;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25) !important;
+}
+.surface-box, .subtle-box, .movie-card, .combo-photo-card {
+  border-radius: 16px;
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}

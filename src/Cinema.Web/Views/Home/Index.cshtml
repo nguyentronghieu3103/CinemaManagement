@@ -81,15 +81,15 @@
 <!-- ======================================================================== -->
 <div class="galaxy-ticker" aria-hidden="true">
     <div class="galaxy-ticker-track">
-        <span class="ticker-chip"><i class="bi bi-film"></i>6 Phim Bom Tấn Đang Chiếu</span>
+        <span class="ticker-chip"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
         <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
         <span class="ticker-chip"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
-        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Soát Vé 3 Giây</span>
+        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
-        <span class="ticker-chip"><i class="bi bi-film"></i>6 Phim Bom Tấn Đang Chiếu</span>
+        <span class="ticker-chip"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
         <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
         <span class="ticker-chip"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
-        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Soát Vé 3 Giây</span>
+        <span class="ticker-chip"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
     </div>
 </div>
@@ -157,7 +157,7 @@
                     </div>
                     <div class="my-3">
                         <h3 class="fw-extrabold mb-2">Combo Couple Ngân Hà Chỉ 110K</h3>
-                        <p class="small text-white-50 mb-0" style="max-width: 420px;">1 Bắp lớn vị Phô mai/Caramel + 2 Nước 32oz. Nhận nhanh tại quầy Fast-Track không cần xếp hàng.</p>
+                        <p class="small text-white-50 mb-0" style="max-width: 420px;">1 Bắp lớn vị Phô mai/Caramel + 2 Nước ngọt mát lạnh. Nhận nhanh tại quầy bắp nước bằng mã QR.</p>
                     </div>
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <button type="button" class="voucher-code-pill" onclick="copyVoucher('COUPLE110')">
@@ -249,11 +249,11 @@
             <div class="col-lg-3 col-sm-6">
                 <div class="tech-visual-card" style="background-image: url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&auto=format&fit=crop&q=80');" onclick="openTech3D('qr')">
                     <div class="d-flex justify-content-between align-items-center">
-                        <span class="tech-num">04 / FAST-TRACK</span>
+                        <span class="tech-num">04 / VÉ ĐIỆN TỬ QR</span>
                         <i class="bi bi-qr-code-scan fs-5 text-info"></i>
                     </div>
                     <div>
-                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech4_title">Soát Vé QR 3 Giây</div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech4_title">Vào Rạp Bằng Mã QR</div>
                         <div class="small text-white-50" style="font-size: 0.78rem;">Thanh toán VietQR tức thì — quét mã điện tử vào thẳng phòng chiếu.</div>
                         <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Toàn cảnh rạp 3D →</span>
                     </div>
@@ -686,7 +686,7 @@
             homeGridMovies = list;
 
             if (!list.length) {
-                grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">Không có phim phù hợp định dạng ${esc(homeFmt)}.</div>`;
+                grid.innerHTML = `<div class="col-12 text-center py-5 text-muted-theme">${homeFmt === "all" ? "Hiện chưa có suất chiếu mới trong mục này. Mời bạn xem lịch chiếu hoặc các phim sắp khởi chiếu!" : `Hiện chưa có phim định dạng ${esc(homeFmt)}.`}</div>`;
                 return;
             }
 

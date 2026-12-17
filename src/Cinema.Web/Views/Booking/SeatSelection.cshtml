@@ -27,7 +27,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="small text-secondary-theme" data-i18n="bk_hold">Thời gian giữ ghế:</span>
-            <span class="badge bg-secondary fs-6 tabular-nums px-3 py-2" id="bkCountdown" title="Chọn ghế để bắt đầu giữ ghế 5 phút">--:--</span>
+            <span class="badge bg-secondary fs-6 tabular-nums px-3 py-2" id="bkCountdown" title="Thời gian giữ ghế được áp dụng theo cấu hình của rạp">--:--</span>
         </div>
     </div>
 
@@ -81,21 +81,21 @@
                 </div>
             </div>
 
-            <!-- BƯỚC 2: 6 COMBO & BẮP NƯỚC ĐA DẠNG -->
+            <!-- BƯỚC 2: COMBO BẮP NƯỚC & ĐỒ ĂN NHẸ -->
             <div id="bkStep2" class="surface-box p-4 d-none">
-                <h5 class="fw-bold text-primary-theme mb-1">Chọn Combo Bắp Nước &amp; Đồ Ăn Nhẹ</h5>
-                <p class="small text-secondary-theme mb-4">Đặt online nhận nhanh tại quầy Fast-Track bằng mã QR.</p>
+                <h5 class="fw-bold text-primary-theme mb-1">Chọn Bắp Nước &amp; Đồ Ăn Nhẹ</h5>
+                <p class="small text-secondary-theme mb-4">Đặt trước để nhận nhanh tại quầy bắp nước bằng mã QR vé của bạn.</p>
                 <div class="row g-3" id="combosGrid"></div>
             </div>
 
             <!-- BƯỚC 3: THANH TOÁN TRỰC TUYẾN + VOUCHER + ĐIỂM HỘI VIÊN -->
             <div id="bkStep3" class="surface-box p-4 d-none">
-                <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến &amp; Áp Dụng Ưu Đãi</h5>
+                <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến &amp; Ưu Đãi</h5>
                 <div class="row g-4 align-items-start">
                     <div class="col-md-6">
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-secondary-theme" for="guestPhone">Số điện thoại nhận vé</label>
-                            <input type="tel" id="guestPhone" class="form-control form-control-theme" value="0912345678" />
+                            <input type="tel" id="guestPhone" class="form-control form-control-theme" value="" placeholder="Nhập số điện thoại (VD: 0912345678)" />
                         </div>
 
                         <!-- Chọn phương thức thanh toán -->
@@ -540,6 +540,8 @@
         }
 
         let shouldOpenModal = false;
+        const seatWeight = c => (dbSeatsByCode[c]?.seatType === "Sweetbox" || (!isRealBooking && c.startsWith("H"))) ? 2 : 1;
+        const currentSeatCount = pickedSeats.reduce((sum, c) => sum + seatWeight(c), 0);
         if (pickedSeats.includes(code)) {
             pickedSeats = pickedSeats.filter(x => x !== code);
             activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
@@ -548,8 +550,8 @@
                 else hall3d.flyToOverview();
             }
         } else {
-            if (pickedSeats.length >= 8) {
-                window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế.", "error");
+            if (currentSeatCount + seatWeight(code) > 8) {
+                window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế (ghế đôi Sweetbox tính là 2 ghế).", "error");
                 return;
             }
             const wasEmpty = pickedSeats.length === 0;
@@ -864,7 +866,7 @@
         if (!code || !VOUCHERS[code]) {
             appliedVoucher = null;
             st.classList.add("text-danger");
-            st.innerText = "Mã ưu đãi không hợp lệ. Thử: COUPLE110, U22GALAXY hoặc NEWMEM50.";
+            st.innerText = "Mã ưu đãi không hợp lệ hoặc đã hết hạn.";
             recalcTotals();
             return;
         }
@@ -906,6 +908,8 @@
         try { await fetch(`/api/customer/booking/release/${oid}`, { method: "POST" }); } catch {}
     }
 
+    let lastStepChangeAt = 0;
+
     function goStep(s) {
         // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
         if (curStep === 4 && s < 4) return;
@@ -913,6 +917,7 @@
             releaseActiveHoldIfAny().then(() => loadRealBookingInit(true));
         }
         curStep = s;
+        lastStepChangeAt = Date.now();
         for (let i = 1; i <= 4; i++) {
             document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
             const c = document.getElementById(`st${i}`);
@@ -920,6 +925,7 @@
             if (i === s) c.classList.add("active");
             else if (i < s) c.classList.add("done");
         }
+        if (s === 2) renderCombos();
         document.getElementById("btnPrev").style.display = (s > 1 && s < 4) ? "inline-flex" : "none";
         const btnNext = document.getElementById("btnNext");
         if (s === 1) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Bắp Nước"; }
@@ -1056,6 +1062,7 @@
     }
 
     async function nextStep() {
+        if (Date.now() - lastStepChangeAt < 500) return;
         const btnNext = document.getElementById("btnNext");
 
         if (curStep === 1) {
@@ -1215,7 +1222,15 @@
             const res = await fetch(`/api/customer/booking/showtimes/${SHOWTIME_ID}`);
             if (!res.ok) {
                 isRealBooking = false;
-                window.StorylineToast.show("Suất chiếu không khả dụng — chuyển sang chế độ xem thử.", "info");
+                document.getElementById("bkStep1").innerHTML = `
+                    <div class="text-center py-5">
+                        <i class="bi bi-calendar-x fs-1 text-muted-theme d-block mb-3"></i>
+                        <h5 class="fw-bold text-primary-theme mb-2">Suất chiếu không tồn tại hoặc đã kết thúc</h5>
+                        <p class="small text-secondary-theme mb-4">Vui lòng chọn suất chiếu khác đang mở bán tại Storyline Cinema.</p>
+                        <a href="/Showtimes" class="btn-brand">Xem Lịch Chiếu</a>
+                    </div>`;
+                const btnNext = document.getElementById("btnNext");
+                if (btnNext) btnNext.style.display = "none";
                 return;
             }
             const data = await res.json();

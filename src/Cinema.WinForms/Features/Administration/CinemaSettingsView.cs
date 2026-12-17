@@ -15,6 +15,9 @@ internal sealed class CinemaSettingsView : AdminView
     private readonly TextBox address = AdminUi.Text("Địa chỉ", 250);
     private readonly DateTimePicker opens = AdminUi.TimePicker();
     private readonly DateTimePicker closes = AdminUi.TimePicker();
+    private readonly Label errName = AdminUi.ErrorLabel();
+    private readonly Label errAddress = AdminUi.ErrorLabel();
+    private readonly Label errHours = AdminUi.ErrorLabel();
     private readonly Label preview = new()
     {
         Dock = DockStyle.Top,
@@ -44,11 +47,11 @@ internal sealed class CinemaSettingsView : AdminView
         this.api = api;
         SaveShortcut = save;
 
-        var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 245);
+        var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 285);
         var infoFields = AdminUi.FieldGrid();
-        AdminUi.AddRow(infoFields, "Tên rạp", cinemaName);
+        AdminUi.AddRow(infoFields, "Tên rạp *", WrapWithError(cinemaName, errName));
         AdminUi.AddRow(infoFields, "Hotline in trên vé", hotline);
-        AdminUi.AddRow(infoFields, "Địa chỉ", address);
+        AdminUi.AddRow(infoFields, "Địa chỉ *", WrapWithError(address, errAddress));
         var chooseLogo = AdminUi.Sized(UiTheme.SecondaryButton("Chọn logo…"), 120);
         var logoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 4), BackColor = Color.Transparent };
         logoRow.Controls.AddRange([chooseLogo, logoFile]);
@@ -56,10 +59,10 @@ internal sealed class CinemaSettingsView : AdminView
         infoFields.Controls.Add(logoRow);
         info.Controls.Add(infoFields);
 
-        var hours = AdminUi.Card("Giờ hoạt động", DockStyle.Top, 150);
+        var hours = AdminUi.Card("Giờ hoạt động", DockStyle.Top, 175);
         var hourFields = AdminUi.FieldGrid();
         AdminUi.AddRow(hourFields, "Mở cửa", opens);
-        AdminUi.AddRow(hourFields, "Đóng cửa", closes, "(đóng sau 0:00 thì chọn giờ của ngày hôm sau)");
+        AdminUi.AddRow(hourFields, "Đóng cửa", WrapWithError(closes, errHours), "(đóng sau 0:00 thì chọn giờ của ngày hôm sau)");
         hours.Controls.Add(hourFields);
 
         var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
@@ -76,8 +79,11 @@ internal sealed class CinemaSettingsView : AdminView
         Body.Controls.Add(AdminUi.Splitter());
         Body.Controls.Add(right);
 
-        foreach (var box in new Control[] { cinemaName, hotline, address })
-            box.TextChanged += (_, _) => UpdatePreview();
+        cinemaName.TextChanged += (_, _) => { AdminUi.SetError(errName, null); UpdatePreview(); };
+        hotline.TextChanged += (_, _) => UpdatePreview();
+        address.TextChanged += (_, _) => { AdminUi.SetError(errAddress, null); UpdatePreview(); };
+        opens.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
+        closes.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
         save.Click += async (_, _) => await SaveAsync();
         chooseLogo.Click += (_, _) => ChooseLogo();
     }
@@ -140,6 +146,24 @@ internal sealed class CinemaSettingsView : AdminView
         old?.Dispose();
     }
 
+    private static Panel WrapWithError(Control input, Label errorLabel)
+    {
+        var panel = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = Padding.Empty,
+            BackColor = Color.Transparent
+        };
+        input.Width = input is NumericUpDown or DateTimePicker ? 140 : 360;
+        input.Margin = new Padding(0, 0, 0, 2);
+        panel.Controls.Add(input);
+        panel.Controls.Add(errorLabel);
+        return panel;
+    }
+
     private void UpdatePreview() =>
         preview.Text = $"{cinemaName.Text}\n{address.Text}\nHotline: {(hotline.Text.Length > 0 ? hotline.Text : "—")}\nCảm ơn quý khách!";
 
@@ -157,18 +181,30 @@ internal sealed class CinemaSettingsView : AdminView
 
     private async Task SaveAsync()
     {
-        if (string.IsNullOrWhiteSpace(cinemaName.Text) || string.IsNullOrWhiteSpace(address.Text))
+        AdminUi.SetError(errName, null);
+        AdminUi.SetError(errAddress, null);
+        AdminUi.SetError(errHours, null);
+        bool valid = true;
+
+        if (string.IsNullOrWhiteSpace(cinemaName.Text))
         {
-            AdminUi.Info(FindForm(), "Tên rạp và địa chỉ không được để trống.");
-            return;
+            AdminUi.SetError(errName, "Vui lòng nhập tên rạp.");
+            valid = false;
+        }
+        if (string.IsNullOrWhiteSpace(address.Text))
+        {
+            AdminUi.SetError(errAddress, "Vui lòng nhập địa chỉ rạp.");
+            valid = false;
         }
         var opensAt = TimeOnly.FromDateTime(opens.Value);
         var closesAt = TimeOnly.FromDateTime(closes.Value);
         if (opensAt == closesAt)
         {
-            AdminUi.Info(FindForm(), "Giờ mở cửa và đóng cửa phải khác nhau.");
-            return;
+            AdminUi.SetError(errHours, "Giờ mở cửa và đóng cửa phải khác nhau.");
+            valid = false;
         }
+        if (!valid)
+            return;
 
         AdminCinemaSettings? saved = null;
         bool ok = await RunAsync(async () =>

@@ -28,9 +28,15 @@ namespace Cinema.WinForms.Features.Reports
             foreach (Control control in topCard.Controls)
                 control.Visible = control == lblTopTitle;
 
-            // Vùng vẽ lấp đầy thẻ (dưới tiêu đề) để không bị che khi Windows scale 125%/150%.
-            chartCard.Padding = new Padding(14, lblChartTitle.Bottom + 8, 14, 12);
+            // Đặt tiêu đề cố định trên cùng, vùng vẽ biểu đồ lấp đầy phần bên dưới để không bao giờ bị đè chữ.
+            chartCard.Padding = new Padding(14, 10, 14, 12);
+            lblChartTitle.Dock = DockStyle.Top;
+            lblChartTitle.AutoSize = false;
+            lblChartTitle.Height = 32;
+            lblChartTitle.TextAlign = ContentAlignment.MiddleLeft;
             chartArea.Dock = DockStyle.Fill;
+            chartCard.Controls.SetChildIndex(lblChartTitle, 1);
+            chartCard.Controls.SetChildIndex(chartArea, 0);
 
             lblGenreTitle.Font = lblTopTitle.Font;
             lblGenreTitle.ForeColor = lblTopTitle.ForeColor;
