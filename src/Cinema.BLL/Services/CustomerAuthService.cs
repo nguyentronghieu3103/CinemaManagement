@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.Shared;
@@ -15,7 +16,8 @@ public sealed record CustomerRegisterRequest(
     string Password,
     string? Cccd,
     bool TermsAccepted,
-    string? OtpCode = null);
+    string? OtpCode = null,
+    DateOnly? BirthDate = null);
 
 public sealed record CustomerLoginRequest(
     string Identity,
@@ -26,7 +28,8 @@ public sealed record CustomerUpdateProfileRequest(
     string Name,
     string Email,
     string Phone,
-    string? NewPassword);
+    string? NewPassword,
+    DateOnly? BirthDate = null);
 
 public sealed record CustomerRedeemRequest(
     string RewardCode);
@@ -41,7 +44,9 @@ public sealed record CustomerUserDto(
     string Tier,
     long TierPoints,
     long Points,
-    string JoinedAt);
+    string JoinedAt,
+    DateOnly? BirthDate = null,
+    [property: JsonIgnore] int CredentialVersion = 0);
 
 public sealed record CustomerTicketComboDto(
     string Name,
@@ -135,26 +140,19 @@ public sealed class CustomerAuthService(
         if (!EmailRegex.IsMatch(normalizedEmail))
             return new(false, "Địa chỉ email không đúng định dạng.");
 
-        bool emailTaken = await db.UserAccounts.AsNoTracking().AnyAsync(
-            u => u.Email == normalizedEmail || u.LoginName == normalizedEmail, ct)
-            || await db.Members.AsNoTracking().AnyAsync(
-                m => m.Email != null && m.Email == normalizedEmail, ct);
-        if (emailTaken)
-            return new(false, "Email này đã được đăng ký tài khoản trên hệ thống.");
+        string cleanedPhone = CleanPhone(phone);
+        if (!string.IsNullOrEmpty(cleanedPhone) && !VnPhoneRegex.IsMatch(cleanedPhone))
+            return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
 
-        if (!string.IsNullOrWhiteSpace(phone))
-        {
-            string cleanedPhone = CleanPhone(phone);
-            if (!VnPhoneRegex.IsMatch(cleanedPhone))
-                return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
+        bool accountExists = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
+            u.Email == normalizedEmail || u.LoginName == normalizedEmail ||
+            (cleanedPhone != "" && (u.Phone == cleanedPhone || u.LoginName == cleanedPhone)), ct);
+        if (accountExists)
+            return new(false, "Email hoặc số điện thoại đã thuộc một tài khoản Web.");
 
-            bool phoneTaken = await db.UserAccounts.AsNoTracking().AnyAsync(
-                u => u.Phone == cleanedPhone || u.LoginName == cleanedPhone, ct)
-                || await db.Members.AsNoTracking().AnyAsync(
-                    m => m.Phone == cleanedPhone, ct);
-            if (phoneTaken)
-                return new(false, "Số điện thoại này đã được đăng ký hội viên trên hệ thống.");
-        }
+        var matches = await MatchingMembers(normalizedEmail, cleanedPhone).AsNoTracking().ToListAsync(ct);
+        if (matches.Count > 0 && !CanLink(matches, normalizedEmail, cleanedPhone))
+            return new(false, "Hồ sơ tại quầy cần đúng cả email và số điện thoại. Liên hệ rạp nếu thiếu hoặc cần đổi thông tin.");
 
         return new(true, null, true);
     }
@@ -171,6 +169,7 @@ public sealed class CustomerAuthService(
         if (!EmailRegex.IsMatch(email)) return "Địa chỉ email không đúng định dạng.";
         if (!IsStrongPassword(password)) return StrongPasswordErrorMessage;
         if (!req.TermsAccepted) return "Vui lòng đồng ý điều khoản thành viên.";
+        if (!IsBirthDateValid(req.BirthDate)) return "Ngày sinh không hợp lệ.";
         return null;
     }
 
@@ -219,6 +218,7 @@ public sealed class CustomerAuthService(
 
         account.PasswordHash = passwordHasher.HashPassword(account, newPassword);
         account.MustChangePassword = false;
+        account.CredentialVersion++;
         await db.SaveChangesAsync(ct);
         return new(true, null, true);
     }
@@ -227,37 +227,22 @@ public sealed class CustomerAuthService(
         CustomerRegisterRequest req,
         CancellationToken ct = default)
     {
-        string name = (req.Name ?? string.Empty).Trim();
+        if (ValidateRegistrationInput(req) is { } error)
+            return new(false, error);
+
+        string name = req.Name.Trim();
         string phone = CleanPhone(req.Phone);
-        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
-        string password = req.Password ?? string.Empty;
-
-        if (name.Length < 2)
-            return new(false, "Họ và tên cần ít nhất 2 ký tự.");
-        if (!VnPhoneRegex.IsMatch(phone))
-            return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
-        if (!EmailRegex.IsMatch(email))
-            return new(false, "Địa chỉ email không đúng định dạng.");
-        if (!IsStrongPassword(password))
-            return new(false, StrongPasswordErrorMessage);
-        if (!req.TermsAccepted)
-            return new(false, "Vui lòng đồng ý điều khoản thành viên.");
-
-        bool duplicateAccount = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
-            u.Phone == phone || u.Email == email || u.LoginName == phone || u.LoginName == email, ct);
-        if (duplicateAccount)
-            return new(false, "Số điện thoại hoặc Email này đã được đăng ký tài khoản.");
-
-        bool duplicateMember = await db.Members.AsNoTracking()
-            .AnyAsync(m => m.Phone == phone || (m.Email != null && m.Email == email), ct);
-        if (duplicateMember)
-            return new(false, "Số điện thoại hoặc Email này đã tồn tại trên hệ thống hội viên. Nếu bạn từng đăng ký tại quầy, vui lòng liên hệ CSKH để xác minh liên kết tài khoản.");
-
+        string email = req.Email.Trim().ToLowerInvariant();
         DateTime nowUtc = DateTime.UtcNow;
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
+            var availability = await CheckRegistrationAvailabilityAsync(email, phone, ct);
+            if (!availability.Ok)
+                return new(false, availability.Error);
+            var matched = await MatchingMembers(email, phone).SingleOrDefaultAsync(ct);
+
             var account = new UserAccount
             {
                 LoginName = phone,
@@ -270,41 +255,49 @@ public sealed class CustomerAuthService(
                 MustChangePassword = false,
                 CreatedAtUtc = nowUtc
             };
-            account.PasswordHash = passwordHasher.HashPassword(account, password);
+            account.PasswordHash = passwordHasher.HashPassword(account, req.Password);
             db.UserAccounts.Add(account);
             await db.SaveChangesAsync(ct);
 
-            string memberCode = await GenerateUniqueMemberCodeAsync(ct);
-            var member = new Member
+            Member member;
+            if (matched is not null)
             {
-                MemberCode = memberCode,
-                UserAccountId = account.UserAccountId,
-                FullName = name,
-                Phone = phone,
-                Email = email,
-                TermsAcceptedAtUtc = nowUtc,
-                TermsVersion = "1",
-                TierCode = "Silver",
-                TierPoints = 0,
-                SpendablePoints = 0,
-                IsActive = true,
-                JoinedAtUtc = nowUtc
-            };
-            db.Members.Add(member);
-            await db.SaveChangesAsync(ct);
-
-            db.PointTransactions.Add(new PointTransaction
+                member = matched;
+                member.UserAccountId = account.UserAccountId;
+                member.BirthDate ??= req.BirthDate;
+                await db.SaveChangesAsync(ct);
+            }
+            else
             {
-                MemberId = member.MemberId,
-                EntryType = "Adjust",
-                TierPointsDelta = 50,
-                SpendablePointsDelta = 50,
-                Note = "Điểm chào mừng hội viên mới đăng ký trực tuyến",
-                CreatedByUserId = account.UserAccountId,
-                CreatedAtUtc = nowUtc
-            });
-            await db.SaveChangesAsync(ct);
-            await db.Entry(member).ReloadAsync(ct);
+                member = new Member
+                {
+                    MemberCode = await GenerateUniqueMemberCodeAsync(ct),
+                    UserAccountId = account.UserAccountId,
+                    FullName = name,
+                    Phone = phone,
+                    Email = email,
+                    BirthDate = req.BirthDate,
+                    TermsAcceptedAtUtc = nowUtc,
+                    TermsVersion = "1",
+                    TierCode = "Silver",
+                    IsActive = true,
+                    JoinedAtUtc = nowUtc
+                };
+                db.Members.Add(member);
+                await db.SaveChangesAsync(ct);
+                db.PointTransactions.Add(new PointTransaction
+                {
+                    MemberId = member.MemberId,
+                    EntryType = "Adjust",
+                    TierPointsDelta = 50,
+                    SpendablePointsDelta = 50,
+                    Note = "Điểm chào mừng hội viên mới đăng ký trực tuyến",
+                    CreatedByUserId = account.UserAccountId,
+                    CreatedAtUtc = nowUtc
+                });
+                await db.SaveChangesAsync(ct);
+                await db.Entry(member).ReloadAsync(ct);
+            }
 
             await tx.CommitAsync(ct);
             return new(true, null, MapUser(account, member));
@@ -459,6 +452,10 @@ public sealed class CustomerAuthService(
         return $"09{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 100000000:D8}";
     }
 
+    public Task<bool> IsSessionValidAsync(int id, int credentialVersion, CancellationToken ct) =>
+        db.UserAccounts.AsNoTracking().AnyAsync(u => u.UserAccountId == id && u.RoleCode == "Customer" &&
+            u.IsActive && u.CredentialVersion == credentialVersion, ct);
+
     public async Task<CustomerUserDto?> GetUserSummaryAsync(int userAccountId, CancellationToken ct = default)
     {
         var account = await db.UserAccounts.AsNoTracking()
@@ -479,7 +476,7 @@ public sealed class CustomerAuthService(
         var member = account.Member;
 
         var orders = await db.Orders.AsNoTracking()
-            .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null)
+            .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null && !o.PaymentNeedsReview)
             .OrderByDescending(o => o.CreatedAtUtc)
             .Take(25)
             .Select(o => new
@@ -549,7 +546,7 @@ public sealed class CustomerAuthService(
 
         // Aggregate real dashboard KPIs across paid member orders in SQL Server
         var memberOrdersSummary = await db.Orders.AsNoTracking()
-            .Where(o => o.MemberId == member.MemberId && o.Status == "Paid")
+            .Where(o => o.MemberId == member.MemberId && o.Status == "Paid" && !o.PaymentNeedsReview)
             .Select(o => new
             {
                 o.OrderId,
@@ -635,6 +632,9 @@ public sealed class CustomerAuthService(
         if (!string.IsNullOrEmpty(newPass) && !IsStrongPassword(newPass))
             return new(false, StrongPasswordErrorMessage);
 
+        if (!IsBirthDateValid(req.BirthDate))
+            return new(false, "Ngày sinh không hợp lệ.");
+
         var account = await db.UserAccounts
             .Include(u => u.Member)
             .FirstOrDefaultAsync(u => u.UserAccountId == userAccountId && u.RoleCode == "Customer" && u.IsActive, ct);
@@ -650,6 +650,16 @@ public sealed class CustomerAuthService(
             (m.Phone == phone || (m.Email != null && m.Email == email)), ct);
         if (conflictAccount || conflictMember)
             return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản hội viên khác.");
+
+        if (req.BirthDate is { } birth && account.Member.BirthDate is { } previousBirth && birth != previousBirth)
+            return new(false, "Ngày sinh đã được lưu. Liên hệ rạp nếu cần điều chỉnh.");
+
+        if (!string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase))
+            account.EmailVerifiedAtUtc = null;
+        if (!string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase) ||
+            account.Phone != phone || !string.IsNullOrEmpty(newPass))
+            account.CredentialVersion++;
+        account.Member.BirthDate ??= req.BirthDate;
 
         account.DisplayName = name;
         account.Email = email;
@@ -698,7 +708,12 @@ public sealed class CustomerAuthService(
             if (member.SpendablePoints < reward.Cost)
                 return new(false, $"Bạn cần {reward.Cost} điểm để đổi \"{reward.Title}\" nhưng hiện chỉ còn {member.SpendablePoints} điểm.");
 
-            string voucher = $"SL-{Guid.NewGuid():N}"[..11].ToUpperInvariant();
+            string voucher = $"SL-{Guid.NewGuid():N}"[..19].ToUpperInvariant();
+
+            db.CustomerVouchers.Add(new CustomerVoucher
+            {
+                Code = voucher, MemberId = member.MemberId, RewardCode = code.ToUpperInvariant()
+            });
 
             db.PointTransactions.Add(new PointTransaction
             {
@@ -738,6 +753,19 @@ public sealed class CustomerAuthService(
         return $"SL-{DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 1000000:D6}";
     }
 
+    private IQueryable<Member> MatchingMembers(string email, string phone) =>
+        db.Members.Where(m => m.Email == email || (phone != "" && m.Phone == phone));
+
+    private static bool CanLink(IReadOnlyList<Member> matches, string email, string phone) =>
+        matches.Count == 1 && matches[0].IsActive && matches[0].UserAccountId is null &&
+        matches[0].Phone == phone && string.Equals(matches[0].Email, email, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsBirthDateValid(DateOnly? date)
+    {
+        var today = DateOnly.FromDateTime(ToLocal(DateTime.UtcNow).DateTime);
+        return date is null || (date <= today && date >= today.AddYears(-120));
+    }
+
     private static string CleanPhone(string? raw) =>
         Regex.Replace(raw ?? string.Empty, @"[\s.\-]", string.Empty);
 
@@ -754,5 +782,6 @@ public sealed class CustomerAuthService(
         member.TierCode,
         member.TierPoints,
         member.SpendablePoints,
-        ToLocal(member.JoinedAtUtc).ToString("dd/MM/yyyy"));
+        ToLocal(member.JoinedAtUtc).ToString("dd/MM/yyyy"),
+        member.BirthDate, account.CredentialVersion);
 }

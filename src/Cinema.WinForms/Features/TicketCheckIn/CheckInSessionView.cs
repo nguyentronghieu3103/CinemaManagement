@@ -78,10 +78,10 @@ public partial class CheckInSessionView : UserControl
         int? room = (cmbRoomFilter.SelectedItem as RoomChoice)?.Id;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         nextGateChange = sessions.SelectMany(item => new[]
-            { item.StartsAt.AddMinutes(-PosCheckInGate.OpensBeforeMinutes), item.EndsAt })
+            { item.GateOpensAt, item.GateClosesAt })
             .Where(time => time > now).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
         var cards = sessions.Where(item => item.EndsAt > now && (room is null || room == item.AuditoriumId))
-            .Select(item => (Session: item, IsOpen: PosCheckInGate.IsOpen(now, item.StartsAt, item.EndsAt)))
+            .Select(item => (Session: item, IsOpen: PosCheckInGate.IsOpen(now, item)))
             .OrderBy(item => item.IsOpen == preferUpcoming).ThenBy(item => item.Session.StartsAt).ToArray();
         StylePriority(btnOpenGates, !preferUpcoming);
         StylePriority(btnUpcoming, preferUpcoming);
@@ -152,9 +152,9 @@ public partial class CheckInSessionView : UserControl
         card.Controls.Add(count, 1, 3);
 
         var start = CreateButton(isOpen ? "Bắt đầu soát vé suất này  ›" :
-            $"Mở cổng lúc {session.StartsAt.AddMinutes(-PosCheckInGate.OpensBeforeMinutes):HH:mm}", (_, _) =>
+            $"Cổng soát vé {session.GateOpensAt:HH:mm}–{session.GateClosesAt:HH:mm}", (_, _) =>
         {
-            if (PosCheckInGate.IsOpen(DateTimeOffset.UtcNow, session.StartsAt, session.EndsAt))
+            if (PosCheckInGate.IsOpen(DateTimeOffset.UtcNow, session))
                 ScannerRequested?.Invoke(session);
             else
                 RefreshRequested?.Invoke(this, EventArgs.Empty);

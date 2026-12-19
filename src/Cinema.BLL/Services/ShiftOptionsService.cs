@@ -24,7 +24,7 @@ public sealed class ShiftOptionsService(CinemaDbContext db)
                 .ToList(),
             terminals.Where(t => includeInactive || t.IsActive).OrderBy(t => t.Code)
                 .Select(t => new PosTerminal(t.Id, t.Code, t.Name, t.IsActive))
-                .ToList());
+                .ToList(), templates.Count > 0, terminals.Count > 0);
     }
 
     /// <summary>Ghi đè toàn bộ danh mục: dòng Id = 0 thêm mới, dòng có Id thì sửa, dòng không còn trong danh sách thì xóa.</summary>
@@ -54,6 +54,7 @@ public sealed class ShiftOptionsService(CinemaDbContext db)
             throw new PosPaymentException("invalid_shift", "Mã quầy bị trùng.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.ShiftOptions", ct);
         string keepTemplates = string.Join(",", templates.Where(t => t.Id > 0).Select(t => t.Id).Append(0));
         string keepTerminals = string.Join(",", terminals.Where(t => t.Id > 0).Select(t => t.Id).Append(0));
         // Danh sách Id chỉ gồm số nguyên do server tạo nên ghép trực tiếp được.
@@ -94,10 +95,10 @@ public sealed class ShiftOptionsService(CinemaDbContext db)
     internal async Task<(TimeOnly? Start, TimeOnly? End)> ValidateOpeningAsync(string terminal, string label, CancellationToken ct)
     {
         var options = await OptionsAsync(false, ct);
-        if (options.Terminals.Count > 0 && options.Terminals.All(t => t.Code != terminal))
+        if (options.TerminalsConfigured && options.Terminals.All(t => t.Code != terminal))
             throw new PosPaymentException("invalid_shift", "Quầy này không có trong danh sách quầy Quản lý đã tạo.");
         var template = options.Templates.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));
-        if (options.Templates.Count > 0 && template is null)
+        if (options.TemplatesConfigured && template is null)
             throw new PosPaymentException("invalid_shift", "Ca này không có trong danh sách ca Quản lý đã tạo.");
         return (template?.StartLocal, template?.EndLocal);
     }

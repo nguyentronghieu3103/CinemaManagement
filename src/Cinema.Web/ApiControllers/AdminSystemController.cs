@@ -8,7 +8,7 @@ namespace Cinema.Web.ApiControllers;
 /// <summary>Hệ thống &amp; API ngoài, nhật ký lỗi, bảo trì dữ liệu, sao lưu &amp; phục hồi CSDL (chỉ Admin).</summary>
 [Route(AdminApiControllerBase.Prefix)]
 public sealed class AdminSystemController(AdminSystemService system, AdminSystemStatusService status,
-    AdminErrorLogStore errorLog, BrandingStore branding) : AdminApiControllerBase
+    AdminErrorLogStore errorLog, BrandingStore branding, VnpayReconciliationService reconciliation) : AdminApiControllerBase
 {
     [HttpPost("settings/logo")]
     [RequestSizeLimit(BrandingStore.MaxBytes + 64 * 1024)]
@@ -21,6 +21,20 @@ public sealed class AdminSystemController(AdminSystemService system, AdminSystem
 
     [HttpGet("system/status")]
     public Task<IActionResult> Status(CancellationToken ct) => RunAsync(_ => status.CheckAsync(ct));
+
+    [HttpGet("vnpay/reviews")]
+    public Task<IActionResult> VnpayReviews(CancellationToken ct) => RunAsync(_ => reconciliation.ListAsync(ct));
+
+    [HttpPost("vnpay/reviews/{id:guid}/resolve")]
+    public Task<IActionResult> ResolveVnpay(Guid id, VnpayReviewResolution input, CancellationToken ct) =>
+        RunNoContentAsync(actor => reconciliation.ResolveAsync(id, actor, input, ct));
+
+    [HttpGet("legacy-web-payments")]
+    public Task<IActionResult> LegacyWebPayments(CancellationToken ct) => RunAsync(_ => reconciliation.ListLegacyAsync(ct));
+
+    [HttpPost("legacy-web-payments/{id:int}/resolve")]
+    public Task<IActionResult> ResolveLegacyWebPayment(int id, LegacyWebPaymentResolution input, CancellationToken ct) =>
+        RunNoContentAsync(actor => reconciliation.ResolveLegacyAsync(id, actor, input, ct));
 
     /// <summary>date (yyyy-MM-dd, giờ máy chủ) bỏ trống = các lỗi gần nhất kể từ lần khởi động server.</summary>
     [HttpGet("error-logs")]

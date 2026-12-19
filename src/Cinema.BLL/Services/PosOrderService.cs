@@ -14,6 +14,7 @@ public sealed class PosOrderService(CinemaDbContext db)
 
     public async Task<PosOrderPage> ListAsync(PosOrderQuery filter, CancellationToken ct)
     {
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct);
         var orders = Invoices();
         if (filter.Search?.Trim() is { Length: > 0 } search)
         {
@@ -47,6 +48,7 @@ public sealed class PosOrderService(CinemaDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockRefundAsync(db, id, ct);
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var row = await Invoices().SingleOrDefaultAsync(item => item.Id == id, ct)
             ?? throw new PosPaymentException("invoice_not_found", "Không tìm thấy hóa đơn.");
         var tickets = await db.Tickets.AsNoTracking().Where(ticket => ticket.OrderId == id)
@@ -67,7 +69,8 @@ public sealed class PosOrderService(CinemaDbContext db)
         if (refund?.Request.Status == Approved)
         {
             var payout = await QuoteAsync(row, now, true, tickets.Count > 0,
-                tickets.Any(ticket => ticket.CheckedIn || ticket.Cancelled), products.Any(product => product.Fulfilled), ct);
+                tickets.Any(ticket => ticket.CheckedIn || ticket.Cancelled), products.Any(product => product.Fulfilled), ct,
+                disruption: refund.Request.IsDisruption);
             if (!payout.Allowed)
                 settlementBlock = payout.Detail;
             else if (refund.Request.RefundAmount > 0 && row.Payment == "Cash" &&
@@ -86,6 +89,7 @@ public sealed class PosOrderService(CinemaDbContext db)
 
     public async Task<PosRefundQueue> QueueAsync(int page, CancellationToken ct)
     {
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct);
         var requests = Refunds().Where(item => item.Request.Status == Pending || item.Request.Status == Approved);
         int count = await requests.CountAsync(ct);
         int pages = Pages(count);
@@ -105,7 +109,8 @@ public sealed class PosOrderService(CinemaDbContext db)
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockRefundAsync(db, id, ct);
         var row = await RequireInvoiceAsync(id, ct);
-        var active = await db.RefundRequests.AsNoTracking().Where(item => item.OrderId == id && item.Status != Rejected)
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
+        var active = await db.RefundRequests.AsNoTracking().Active().Where(item => item.OrderId == id)
             .SingleOrDefaultAsync(ct);
         if (active is not null)
         {
@@ -139,7 +144,13 @@ public sealed class PosOrderService(CinemaDbContext db)
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockRefundAsync(db, id, ct);
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var request = await FindRequestAsync(id, refundId, ct);
+        if (request.Status == Expired)
+        {
+            await transaction.CommitAsync(ct);
+            throw new PosPaymentException("refund_expired", "Yêu cầu đã hết hạn khi suất chiếu bắt đầu.");
+        }
         if (request.RequestedByUserId == actor)
             throw new PosPaymentException("self_review", "Người gửi yêu cầu cần một quản lý khác duyệt.");
         if (request.Status == Rejected && !input.Approve || request.Status == Approved && input.Approve)
@@ -151,7 +162,8 @@ public sealed class PosOrderService(CinemaDbContext db)
 
         DateTime now = DateTime.UtcNow;
         if (input.Approve)
-            await RequireEligibleAsync(await RequireInvoiceAsync(id, ct), now, false, ct);
+            await RequireEligibleAsync(await RequireInvoiceAsync(id, ct), now, false, ct,
+                alreadyRequested: true, disruption: request.IsDisruption);
         request.Status = input.Approve ? Approved : Rejected;
         request.ApprovedOrRejectedByUserId = actor;
         request.ReviewedAtUtc = now;
@@ -166,7 +178,13 @@ public sealed class PosOrderService(CinemaDbContext db)
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await PosShiftService.LockEmployeeAsync(db, actor, ct);
         await LockRefundAsync(db, id, ct);
+        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var request = await FindRequestAsync(id, input.RefundId, ct);
+        if (request.Status == Expired)
+        {
+            await transaction.CommitAsync(ct);
+            throw new PosPaymentException("refund_expired", "Yêu cầu đã hết hạn khi suất chiếu bắt đầu.");
+        }
         if (request.Status == Refunded)
             return;
         if (request.Status != Approved)
@@ -181,7 +199,7 @@ public sealed class PosOrderService(CinemaDbContext db)
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Member:{memberId}", ct);
 
         DateTime now = DateTime.UtcNow;
-        await RequireEligibleAsync(row, now, true, ct);
+        await RequireEligibleAsync(row, now, true, ct, disruption: request.IsDisruption);
         string? reference = Clean(input.BankReference, 100);
         if (request.RefundAmount > 0)
         {
@@ -211,7 +229,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         await db.SaveChangesAsync(ct);
         await db.Orders.Where(order => order.OrderId == id)
             .ExecuteUpdateAsync(update => update.SetProperty(order => order.Status, Refunded), ct);
-        await db.Tickets.Where(ticket => ticket.OrderId == id && ticket.CancelledAtUtc == null)
+        await db.Tickets.Where(ticket => ticket.OrderId == id && ticket.CancelledAtUtc == null && ticket.CheckedInAtUtc == null)
             .ExecuteUpdateAsync(update => update.SetProperty(ticket => ticket.CancelledAtUtc, (DateTime?)now), ct);
 
         await RestoreInventoryAndPointsAsync(id, row.MemberId, request.RequestCode, actor, now, ct);
@@ -234,9 +252,9 @@ public sealed class PosOrderService(CinemaDbContext db)
         PosSeatHoldService.LockResourceAsync(database, $"Cinema.Pos.Refund:{id}", ct);
 
     private static bool CanDeliver(Invoice row, string? refundStatus, DateTime now) =>
-        row.Status == "Paid" && !(refundStatus == Approved && row.StartsAt > now);
+        row.Status == "Paid" && !row.ShowtimeCancelled && !(refundStatus == Approved && row.StartsAt > now);
 
-    private async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
+    internal async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
         int actor, DateTime now, CancellationToken ct)
     {
         // The stock ledger only returns quantities previously debited by a sale.
@@ -245,7 +263,7 @@ public sealed class PosOrderService(CinemaDbContext db)
             SELECT sale.ProductId, sale.OrderProductId, 'Return', -sale.QuantityDelta, {requestCode}, {actor}
             FROM dbo.StockMovements AS sale
             JOIN dbo.OrderProducts AS line ON line.OrderProductId = sale.OrderProductId
-            WHERE line.OrderId = {id} AND sale.MovementType = 'Sale'
+            WHERE line.OrderId = {id} AND line.FulfilledAtUtc IS NULL AND sale.MovementType = 'Sale'
               AND NOT EXISTS (SELECT 1 FROM dbo.StockMovements AS refunded
                   WHERE refunded.OrderProductId = sale.OrderProductId AND refunded.MovementType = 'Return');
             """, ct);
@@ -280,31 +298,35 @@ public sealed class PosOrderService(CinemaDbContext db)
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.TierCode, PosMemberPolicy.TierFor(tierPoints)), ct);
     }
 
-    private async Task<PosRefundQuote> RequireEligibleAsync(Invoice row, DateTime now, bool settling, CancellationToken ct)
+    private async Task<PosRefundQuote> RequireEligibleAsync(Invoice row, DateTime now, bool settling, CancellationToken ct,
+        bool alreadyRequested = false, bool disruption = false)
     {
         int id = row.Id;
         var tickets = db.Tickets.Where(ticket => ticket.OrderId == id);
         var quote = await QuoteAsync(row, now, settling, row.TicketCount > 0,
             await tickets.AnyAsync(ticket => ticket.CheckedInAtUtc != null || ticket.CancelledAtUtc != null, ct),
-            await db.OrderProducts.AnyAsync(product => product.OrderId == id && product.FulfilledAtUtc != null, ct), ct);
+            await db.OrderProducts.AnyAsync(product => product.OrderId == id && product.FulfilledAtUtc != null, ct), ct,
+            alreadyRequested, disruption);
         if (!quote.Allowed)
             throw new PosPaymentException("refund_ineligible", quote.Detail);
         return quote;
     }
 
     private async Task<PosRefundQuote> QuoteAsync(Invoice row, DateTime now, bool settling,
-        bool hasTickets, bool hasUsedTickets, bool hasDeliveredProducts, CancellationToken ct)
+        bool hasTickets, bool hasUsedTickets, bool hasDeliveredProducts, CancellationToken ct,
+        bool alreadyRequested = false, bool disruption = false)
     {
         var setting = await db.CinemaSettings.AsNoTracking().SingleOrDefaultAsync(ct);
         decimal paid = row.Total ?? 0;
-        decimal fee = Math.Min(paid, setting?.FixedRefundFee ?? 0);
-        DateTime? deadline = row.StartsAt?.AddMinutes(settling ? 0 : -(setting?.RefundCutoffMinutes ?? 30));
+        decimal fee = disruption || row.IsAddOn ? 0 : RefundPolicy.Fee(paid, row.TicketCount, setting?.FixedRefundFee ?? 10_000);
+        DateTime? deadline = row.StartsAt?.AddMinutes(settling || alreadyRequested ? 0 : -(setting?.RefundCutoffMinutes ?? 60));
         string? block = row.Status != "Paid" ? "Chỉ hoàn cho hóa đơn đã thanh toán." :
-            !hasTickets || deadline is null ? "Hóa đơn không có vé thuộc suất chiếu." :
-            hasUsedTickets ? "Hóa đơn có vé đã qua cổng hoặc đã hủy." :
-            hasDeliveredProducts ? "Hóa đơn có bắp nước đã giao." :
-            now >= deadline ? settling ? "Suất chiếu đã bắt đầu. Không thể xác nhận thực chi."
-                : $"Đã qua hạn yêu cầu và duyệt hoàn ({Local(deadline):HH:mm dd/MM/yyyy})." :
+            (!hasTickets && !row.IsAddOn) || deadline is null ? "Hóa đơn không có vé hoặc giao dịch bắp nước thuộc suất chiếu." :
+            !disruption && row.ShowtimeCancelled ? "Suất chiếu đã hủy. Quản lý xử lý hoàn theo luồng sự cố." :
+            !disruption && hasUsedTickets ? "Hóa đơn có vé đã qua cổng hoặc đã hủy." :
+            !disruption && hasDeliveredProducts ? "Hóa đơn có bắp nước đã giao." :
+            !disruption && now >= deadline ? settling || alreadyRequested ? "Suất chiếu đã bắt đầu. Yêu cầu hoàn thường đã hết hạn."
+                : $"Đã qua hạn gửi yêu cầu hoàn ({Local(deadline):HH:mm dd/MM/yyyy})." :
             paid > fee && row.Payment is not ("Cash" or "VietQR" or "VNPAY")
                 ? "Phương thức thanh toán gốc chưa hỗ trợ hoàn tiền." : null;
         return new(block is null, block ?? "Đủ điều kiện hoàn toàn bộ hóa đơn.", Local(deadline), fee, paid - fee);
@@ -324,7 +346,7 @@ public sealed class PosOrderService(CinemaDbContext db)
 
     private IQueryable<Invoice> Invoices() =>
         from order in db.Orders.AsNoTracking()
-        where order.Status == "Paid" || order.Status == Refunded
+        where !order.PaymentNeedsReview && (order.Status == "Paid" || order.Status == Refunded)
         join member in db.Members on order.MemberId equals (int?)member.MemberId into members
         from member in members.DefaultIfEmpty()
         join showtime in db.Showtimes on order.ShowtimeId equals (int?)showtime.ShowtimeId into showtimes
@@ -342,7 +364,9 @@ public sealed class PosOrderService(CinemaDbContext db)
             Movie = showtime == null ? null : showtime.Movie.Title,
             Auditorium = showtime == null ? null : showtime.Auditorium.AuditoriumName,
             StartsAt = showtime == null ? null : showtime.StartsAtUtc,
+            ShowtimeCancelled = showtime != null && showtime.SalesStatus == "Cancelled",
             TicketCount = db.Tickets.Count(ticket => ticket.OrderId == order.OrderId),
+            IsAddOn = db.WebVnpayPayments.Any(payment => payment.AddOnOrderId == order.OrderId && payment.State == "Paid"),
             RefundStatus = db.RefundRequests.Where(item => item.OrderId == order.OrderId)
                 .OrderByDescending(item => item.RefundRequestId).Select(item => item.Status).FirstOrDefault()
         };
@@ -351,6 +375,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         from item in db.RefundRequests.AsNoTracking()
         join showtime in db.Showtimes on item.Order.ShowtimeId equals (int?)showtime.ShowtimeId into showtimes
         from showtime in showtimes.DefaultIfEmpty()
+        where !item.Order.PaymentNeedsReview
         select new RefundRow
         {
             Request = item, OrderCode = item.Order.OrderCode, Payment = item.Order.PaymentMethod,
@@ -408,6 +433,8 @@ public sealed class PosOrderService(CinemaDbContext db)
         public string? Auditorium { get; init; }
         public DateTime? StartsAt { get; init; }
         public int TicketCount { get; init; }
+        public bool IsAddOn { get; init; }
+        public bool ShowtimeCancelled { get; init; }
         public string? RefundStatus { get; init; }
     }
 

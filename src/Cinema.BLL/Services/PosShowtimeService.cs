@@ -132,8 +132,7 @@ public sealed class PosShowtimeService(CinemaDbContext db)
             ? PosHoldFailure.PriceChanged : PosHoldFailure.None);
     }
 
-    private IQueryable<Showtime> OnSaleShowtimes(DateTime now) => db.Showtimes.AsNoTracking()
-        .Where(showtime => showtime.SalesStatus == "OnSale" && showtime.StartsAtUtc > now && showtime.Auditorium.IsActive);
+    private IQueryable<Showtime> OnSaleShowtimes(DateTime now) => db.Showtimes.AsNoTracking().ForSaleAt(db, now);
 
     private IQueryable<SeatState> SeatStates(DateTime now) => db.ShowtimeSeats.AsNoTracking().WithVisibleLayout()
         .Select(seat => new SeatState

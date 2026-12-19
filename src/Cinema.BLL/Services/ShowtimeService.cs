@@ -90,6 +90,10 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         try
         {
             await using var transaction = await showtimes.BeginTransactionAsync(ct);
+            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{movie.MovieId}", ct);
+            var currentMovie = await showtimes.MovieAsync(movie.MovieId, ct);
+            if (currentMovie is null || !IsWithinLicense(currentMovie, localDate))
+                throw new BusinessRuleException("license_window", "Phim đã đổi trạng thái cấp phép hoặc ngày chiếu nằm ngoài hạn bản quyền.");
             await AuditoriumService.LockLayoutAsync(db, room.AuditoriumId, ct);
             var seats = await showtimes.LayoutSeatsAsync(room.AuditoriumId, ct);
             if (!seats.Any(seat => seat.IsActive))
@@ -101,7 +105,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
                 ShowtimeId = showtime.ShowtimeId,
                 SeatId = seat.SeatId,
                 AuditoriumId = room.AuditoriumId,
-                SeatType = seat.SeatType
+                SeatType = seat.SeatType,
+                IsOpenForSale = seat.IsActive
             }));
             await showtimes.SaveAsync(ct);
             await transaction.CommitAsync(ct);
@@ -155,9 +160,13 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         return await RowAsync(id, ct);
     }
 
-    public async Task<ManagerShowtimeRow> UpdateStatusAsync(int id, ManagerShowtimeStatusInput input, CancellationToken ct)
+    public async Task<ManagerShowtimeRow> UpdateStatusAsync(int id, int actor, ManagerShowtimeStatusInput input, CancellationToken ct)
     {
         string status = input?.Status ?? string.Empty;
+        if (status == ManagerShowtimeStatus.Cancelled && input?.DisruptionReason is not null)
+            return await CancelDisruptedAsync(id, actor, input.DisruptionReason, ct);
+        await using var transaction = await showtimes.BeginTransactionAsync(ct);
+        await PosSeatHoldService.LockResourceAsync(db, $"Cinema.SeatAvailability:{id}", ct);
         var showtime = await showtimes.TrackedAsync(id, ct)
             ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
         if (showtime.SalesStatus == status)
@@ -182,9 +191,13 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         {
             if (showtime.StartsAtUtc <= now)
                 throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể mở bán.");
+            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{showtime.MovieId}", ct);
             var movie = await showtimes.MovieAsync(showtime.MovieId, ct);
             if (movie is null || movie.LicenseStatus != "Approved" || movie.ReleaseStatus == ManagerMovieStatus.Stopped)
                 throw new BusinessRuleException("movie_not_licensed", "Phim chưa được cấp phép hoặc đã ngừng chiếu.");
+            var showDate = ReportService.LocalDate(showtime.StartsAtUtc);
+            if (!IsWithinLicense(movie, showDate))
+                throw new BusinessRuleException("license_window", "Ngày chiếu nằm ngoài thời hạn bản quyền của phim.");
 
             var prices = await PosTicketPricing.GetAsync(db, id, showtime.FormatCode, showtime.StartsAtUtc, ct);
             var missing = (await showtimes.SeatTypesAsync(id, ct)).Where(type => !prices.ContainsKey(type)).ToList();
@@ -200,8 +213,58 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         showtime.SalesStatus = status;
         await showtimes.SaveAsync(ct);
+        await transaction.CommitAsync(ct);
         return await RowAsync(id, ct);
     }
+
+    private async Task<ManagerShowtimeRow> CancelDisruptedAsync(int id, int actor, string rawReason, CancellationToken ct)
+    {
+        string reason = rawReason.Trim();
+        if (reason.Length is < 1 or > 400)
+            throw BusinessRuleException.Invalid("disruption_reason", "Nhập lý do hủy suất (tối đa 400 ký tự).");
+
+        var paidOrders = db.Orders.Where(o => o.ShowtimeId == id && o.Status == "Paid" && !o.PaymentNeedsReview);
+        var orderIds = await paidOrders.Select(o => o.OrderId).OrderBy(orderId => orderId).ToArrayAsync(ct);
+        await using var transaction = await showtimes.BeginTransactionAsync(ct);
+        foreach (int orderId in orderIds)
+            await PosOrderService.LockRefundAsync(db, orderId, ct);
+        await PosSeatHoldService.LockResourceAsync(db, $"Cinema.SeatAvailability:{id}", ct);
+
+        var showtime = await showtimes.TrackedAsync(id, ct)
+            ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
+        var orders = await paidOrders.Select(o => new { o.OrderId, o.TotalAmount }).ToArrayAsync(ct);
+        if (orders.Any(o => !orderIds.Contains(o.OrderId)))
+            throw new BusinessRuleException("showtime_orders_changed", "Suất vừa có thêm giao dịch. Tải lại và xác nhận hủy lần nữa.");
+
+        var disruptionIds = await db.RefundRequests.Active()
+            .Where(r => orderIds.Contains(r.OrderId) && r.IsDisruption).Select(r => r.OrderId).ToArrayAsync(ct);
+        await db.RefundRequests.Where(r => orderIds.Contains(r.OrderId) && !r.IsDisruption &&
+                (r.Status == "Pending" || r.Status == "Approved"))
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
+        var now = DateTime.UtcNow;
+        foreach (var order in orders.Where(o => !disruptionIds.Contains(o.OrderId)))
+            RefundPolicy.QueueDisruption(db, order.OrderId, order.TotalAmount ?? 0, actor, now, reason);
+
+        showtime.SalesStatus = ManagerShowtimeStatus.Cancelled;
+        await db.ShowtimeSeats.Where(s => s.ShowtimeId == id && s.HeldByOrderId != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.HeldByOrderId, (int?)null)
+                .SetProperty(s => s.HoldUntilUtc, (DateTime?)null), ct);
+        await db.Orders.Where(o => o.ShowtimeId == id && o.Status == "Draft")
+            .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, "Cancelled"), ct);
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, OccurredAtUtc = now, ActionCode = "ShowtimeDisrupted", EntityType = "Showtime",
+            EntityKey = id.ToString(), DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { reason, orderIds })
+        });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await RowAsync(id, ct);
+    }
+
+    private static bool IsWithinLicense(Movie movie, DateOnly day) =>
+        movie.LicenseStatus == "Approved" && movie.ReleaseStatus != ManagerMovieStatus.Stopped &&
+        (movie.LicenseStartDate == null || day >= movie.LicenseStartDate) &&
+        (movie.LicenseEndDate == null || day <= movie.LicenseEndDate);
 
     private async Task EnsureNoOverlapAsync(int roomId, DateTime startsAt, DateTime busyUntil, int? excludeId,
         CancellationToken ct)

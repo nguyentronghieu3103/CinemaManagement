@@ -17,7 +17,49 @@
 <body>
     <main>
         <h1>Kết quả thanh toán thử</h1>
-        <p>@Model</p>
+        <p id="paymentStatus" role="status">@Model</p>
+        @if (ViewData["WebAttemptId"] is Guid attemptId)
+        {
+            <a id="ticketLink" hidden>Xem đơn và mã vào rạp</a>
+            <p><a href="/Account/Profile">Vé của tôi</a></p>
+            <script>
+                const attemptId = @Json.Serialize(attemptId);
+                const message = document.getElementById("paymentStatus");
+                const ticketLink = document.getElementById("ticketLink");
+                const deadline = Date.now() + 60000;
+
+                async function refresh() {
+                    try {
+                        const response = await fetch("/api/customer/booking/payment/" + attemptId, { cache: "no-store" });
+                        if (response.status === 401) {
+                            message.textContent = "Đăng nhập lại để kiểm tra giao dịch trong mục Vé của tôi.";
+                            return;
+                        }
+                        if (response.ok) {
+                            const result = await response.json();
+                            switch (result.state) {
+                                case "Paid":
+                                    message.textContent = "Máy chủ đã xác nhận giao dịch.";
+                                    ticketLink.href = "/Tickets/Lookup?code=" + encodeURIComponent(result.orderCode);
+                                    ticketLink.hidden = false;
+                                    return;
+                                case "Failed":
+                                    message.textContent = "Giao dịch chưa thành công. Bạn có thể đặt lại.";
+                                    return;
+                                case "Review":
+                                case "Resolved":
+                                case "Expired":
+                                    message.textContent = "Giao dịch cần đối soát. Nếu đã bị trừ tiền, hãy liên hệ rạp trước khi thanh toán tiếp.";
+                                    return;
+                            }
+                        }
+                    } catch { }
+                    if (Date.now() < deadline) setTimeout(refresh, 2500);
+                    else message.textContent = "Chưa nhận được xác nhận. Hãy kiểm tra lại trong mục Vé của tôi.";
+                }
+                refresh();
+            </script>
+        }
     </main>
 </body>
 </html>

@@ -53,6 +53,11 @@
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary-theme" for="regEmail">Email nhận vé điện tử &amp; mã OTP</label>
                         <input type="email" id="regEmail" class="form-control form-control-theme" placeholder="ban@email.com" required />
+                        <div class="form-text">Hội viên đã đăng ký tại quầy nhập đúng email và số điện thoại để liên kết hồ sơ qua OTP.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="regBirthDate">Ngày sinh (không bắt buộc)</label>
+                        <input type="date" id="regBirthDate" class="form-control form-control-theme" />
                     </div>
                     <div class="row g-2 mb-2">
                         <div class="col-6">
@@ -228,6 +233,7 @@
         const phone = V.cleanPhone(document.getElementById("regPhone").value);
         const cccd = document.getElementById("regCccd").value.trim();
         const email = document.getElementById("regEmail").value.trim();
+        const birthDate = document.getElementById("regBirthDate").value || null;
         const password = document.getElementById("regPass").value;
         const cf = document.getElementById("regConfirm").value;
         const termsAccepted = document.getElementById("regTerms").checked;
@@ -246,7 +252,7 @@
 
         // Nếu người dùng quay lại sửa tên/mật khẩu mà giữ nguyên Email & SĐT khi OTP còn hiệu lực -> chuyển thẳng sang bước 2
         if (regDraft && regDraft.email.toLowerCase() === email.toLowerCase() && regDraft.phone === phone && regOtpCountdown > 0) {
-            regDraft = { name, phone, email, password, cccd: cccd || null, termsAccepted };
+            regDraft = { name, phone, email, password, cccd: cccd || null, termsAccepted, birthDate };
             document.getElementById("regMsg2").classList.add("d-none");
             setRegStep(2);
             return;
@@ -263,7 +269,7 @@
                 fail(data.message || "Không thể gửi mã OTP. Vui lòng kiểm tra lại thông tin.");
                 return;
             }
-            regDraft = { name, phone, email, password, cccd: cccd || null, termsAccepted };
+            regDraft = { name, phone, email, password, cccd: cccd || null, termsAccepted, birthDate };
             document.getElementById("regOtp").value = "";
             document.getElementById("regMsg2").classList.add("d-none");
             applyRegOtpResponse(data);

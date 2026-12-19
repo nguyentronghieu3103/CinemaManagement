@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
+using Cinema.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,14 +11,17 @@ namespace Cinema.Web.Controllers;
 
 [ApiController]
 [Route("api/customer/tickets")]
-public sealed class CustomerTicketApiController(CustomerTicketLookupService lookupService) : ControllerBase
+public sealed class CustomerTicketApiController(CustomerTicketLookupService lookupService, VnpaySandbox vnpay) : ControllerBase
 {
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup([FromQuery] string q = "", CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(q))
             return BadRequest(new { message = "Vui lòng nhập mã vé, mã đơn hàng hoặc số điện thoại để tra cứu." });
-        var ticket = await lookupService.LookupAsync(q, ct);
+        var session = await HttpContext.AuthenticateAsync(CustomerAuth.Scheme);
+        int? owner = session.Succeeded && int.TryParse(session.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            ? id : null;
+        var ticket = await lookupService.LookupAsync(q, owner, ct);
         if (ticket is null)
             return NotFound(new { message = "Không tìm thấy vé khớp với mã vé hoặc số điện thoại này." });
         return Ok(ticket);
@@ -38,7 +43,9 @@ public sealed class CustomerTicketApiController(CustomerTicketLookupService look
 
         try
         {
-            var result = await lookupService.AddCombosToOrderAsync(req, actorId, ct);
+            var result = await lookupService.AddCombosToOrderAsync(req, actorId, vnpay.IsConfigured, ct);
+            if (result.Payment is { } payment)
+                return Accepted(new { checkoutUrl = vnpay.BuildCheckoutUrl(payment, HttpContext.Connection.RemoteIpAddress) });
             if (result.Forbidden)
                 return StatusCode(StatusCodes.Status403Forbidden, new { message = result.Error });
             if (!result.Ok || result.Data is null)

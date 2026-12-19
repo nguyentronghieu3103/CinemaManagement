@@ -32,7 +32,7 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
                 OpensAt: "08:00",
                 ClosesAt: "23:00",
                 SeatHoldMinutes: 10,
-                SalesCutoffMinutes: 0,
+                SalesCutoffMinutes: 15,
                 RefundCutoffMinutes: 60,
                 FixedRefundFee: 10_000m,
                 GateOpensBeforeMinutes: 30,
@@ -52,7 +52,7 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
             : row.Hotline.Trim();
 
         int holdMin = Math.Clamp((int)row.SeatHoldMinutes, 1, 120);
-        int salesCutoff = Math.Clamp((int)row.SalesCutoffMinutes, 0, 180);
+        int salesCutoff = Math.Clamp((int)row.SalesCutoffMinutes, 0, 600);
         int refundCutoff = Math.Clamp((int)row.RefundCutoffMinutes, 0, 10_080);
         decimal refundFee = Math.Max(0m, row.FixedRefundFee);
 
@@ -66,7 +66,7 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
             SalesCutoffMinutes: salesCutoff,
             RefundCutoffMinutes: refundCutoff,
             FixedRefundFee: refundFee,
-            GateOpensBeforeMinutes: Math.Clamp((int)row.GateOpensBeforeMinutes, 0, 240),
-            GateClosesAfterStartMinutes: Math.Clamp((int)row.GateClosesAfterStartMinutes, 0, 240));
+            GateOpensBeforeMinutes: Math.Clamp((int)row.GateOpensBeforeMinutes, 0, 600),
+            GateClosesAfterStartMinutes: Math.Clamp((int)row.GateClosesAfterStartMinutes, 0, 600));
     }
 }

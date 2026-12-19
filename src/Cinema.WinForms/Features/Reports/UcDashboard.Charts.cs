@@ -97,25 +97,30 @@ namespace Cinema.WinForms.Features.Reports
                 return;
 
             var days = trend.Last7Days;
-            decimal max = days.Count == 0 ? 0 : days.Max(day => day.Total);
-            decimal step = NiceStep(max * ChartHeadroom / 4);
-            int ticks = Math.Max(4, (int)Math.Ceiling(max * ChartHeadroom / step));
-            decimal top = step * ticks;
+            decimal max = days.Count == 0 ? 0 : days.Max(day => Math.Max(0, day.TicketRevenue) + Math.Max(0, day.ConcessionRevenue));
+            decimal min = days.Count == 0 ? 0 : days.Min(day => Math.Min(0, day.TicketRevenue) + Math.Min(0, day.ConcessionRevenue));
+            decimal step = NiceStep((max - min) * ChartHeadroom / 4);
+            int upperTicks = (int)Math.Ceiling(max * ChartHeadroom / step);
+            int lowerTicks = (int)Math.Ceiling(-min * ChartHeadroom / step);
+            if (upperTicks + lowerTicks == 0)
+                upperTicks = 4;
+            float scale = plot.Height / (float)(step * (upperTicks + lowerTicks));
+            float baseline = plot.Bottom - (float)(lowerTicks * step) * scale;
 
             using var gridPen = new Pen(UiTheme.Border) { DashStyle = DashStyle.Dash };
             using var axisPen = new Pen(UiTheme.TextMuted);
             using var right = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
             using var center = new StringFormat { Alignment = StringAlignment.Center };
 
-            for (int i = 0; i <= ticks; i++)
+            for (int i = -lowerTicks; i <= upperTicks; i++)
             {
-                float y = plot.Bottom - (float)i * plot.Height / ticks;
-                if (i > 0)
+                float y = baseline - (float)(step * i) * scale;
+                if (i != 0)
                     g.DrawLine(gridPen, plot.Left, y, plot.Right, y);
                 g.DrawString(i == 0 ? "0" : Short(step * i), font, muted, new RectangleF(0, y - 9, axisWidth - 8, 18), right);
             }
             g.DrawLine(axisPen, plot.Left, plot.Top, plot.Left, plot.Bottom);
-            g.DrawLine(axisPen, plot.Left, plot.Bottom, plot.Right, plot.Bottom);
+            g.DrawLine(axisPen, plot.Left, baseline, plot.Right, baseline);
 
             float slot = (float)plot.Width / Math.Max(1, days.Count);
             float barWidth = Math.Min(48, slot * 0.55f);
@@ -124,15 +129,18 @@ namespace Cinema.WinForms.Features.Reports
             {
                 var day = days[i];
                 float x = plot.Left + slot * i + (slot - barWidth) / 2;
-                float ticketHeight = (float)(day.TicketRevenue / top) * plot.Height;
-                float concessionHeight = (float)(day.ConcessionRevenue / top) * plot.Height;
-                if (ticketHeight > 0)
-                    g.FillRectangle(ticketBrush, x, plot.Bottom - ticketHeight, barWidth, ticketHeight);
-                if (concessionHeight > 0)
-                    g.FillRectangle(concessionBrush, x, plot.Bottom - ticketHeight - concessionHeight, barWidth, concessionHeight);
-                if (day.Total > 0)
+                float ticketHeight = (float)day.TicketRevenue * scale;
+                float concessionHeight = (float)day.ConcessionRevenue * scale;
+                if (ticketHeight != 0)
+                    g.FillRectangle(ticketBrush, x, Math.Min(baseline, baseline - ticketHeight), barWidth, Math.Abs(ticketHeight));
+                float concessionStart = baseline - (concessionHeight > 0 ? Math.Max(0, ticketHeight) : Math.Min(0, ticketHeight));
+                if (concessionHeight != 0)
+                    g.FillRectangle(concessionBrush, x, Math.Min(concessionStart, concessionStart - concessionHeight),
+                        barWidth, Math.Abs(concessionHeight));
+                if (day.Total != 0)
                     g.DrawString(Short(day.Total), bold, text,
-                        new RectangleF(x - 24, plot.Bottom - ticketHeight - concessionHeight - 18, barWidth + 48, 16), center);
+                        new RectangleF(x - 24, baseline - Math.Max(0, ticketHeight) - Math.Max(0, concessionHeight) - 18,
+                            barWidth + 48, 16), center);
 
                 bool isToday = day.Date == today;
                 g.DrawString(day.Date.ToString("dd/MM"), isToday ? bold : font, isToday ? text : muted,
@@ -140,8 +148,8 @@ namespace Cinema.WinForms.Features.Reports
                 g.DrawString(WeekDay(day.Date), font, muted, new RectangleF(x - 24, plot.Bottom + 21, barWidth + 48, 16), center);
             }
 
-            if (max == 0)
-                DrawCentered(g, "Chưa có doanh thu trong 7 ngày gần nhất.\nDoanh thu tính từ hóa đơn đã thanh toán tại POS.",
+            if (max == 0 && min == 0)
+                DrawCentered(g, "Chưa ghi nhận doanh thu trong 7 ngày gần nhất.",
                     font, muted, plot);
         }
 

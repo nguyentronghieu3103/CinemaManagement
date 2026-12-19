@@ -7,23 +7,24 @@ using static Cinema.Shared.DTOs.PosTicketScanStatus;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosCheckInService(CinemaDbContext db)
+public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsService settingsService)
 {
     private const int HistoryPageSize = 15;
 
     public async Task<IReadOnlyList<PosCheckInSession>> GetSessionsAsync(CancellationToken ct)
     {
         DateTime now = DateTime.UtcNow;
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
         var localNow = LocalTime(now);
         DateTime endOfDay = new DateTimeOffset(localNow.Date.AddDays(1), CinemaLocalTime.Offset).UtcDateTime;
-        DateTime horizon = endOfDay > now.AddMinutes(PosCheckInGate.OpensBeforeMinutes)
-            ? endOfDay : now.AddMinutes(PosCheckInGate.OpensBeforeMinutes).AddTicks(1);
+        var openingHorizon = now.AddMinutes(settings.GateOpensBeforeMinutes).AddSeconds(1);
+        DateTime horizon = endOfDay > openingHorizon ? endOfDay : openingHorizon;
         var sessions = await ProjectSessions(db.Showtimes.AsNoTracking().Where(showtime =>
             showtime.EndsAtUtc > now && showtime.StartsAtUtc < horizon &&
             showtime.SalesStatus != "Cancelled" && showtime.Auditorium.IsActive)).ToListAsync(ct);
 
         return sessions.OrderBy(session => session.StartsAtUtc).ThenBy(session => session.ShowtimeId)
-            .Select(session => session.ToDto()).ToArray();
+            .Select(session => session.ToDto(settings)).ToArray();
     }
 
     public async Task<PosTicketScanResult?> CheckAsync(int showtimeId, int employeeId, string code, CancellationToken ct)
@@ -38,15 +39,16 @@ public sealed class PosCheckInService(CinemaDbContext db)
             ? await tickets.SingleOrDefaultAsync(ticket => ticket.QrToken == token, ct) : null;
         ticket ??= await tickets.SingleOrDefaultAsync(ticket => ticket.TicketCode == code, ct);
 
-        var result = await EvaluateAsync(session, ticket, ct);
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        var result = await EvaluateAsync(session, ticket, settings, ct);
         if (!group || ticket is null || result.Status != Valid)
-            return await SaveScanAsync(session, employeeId, ticket, code, result, ct);
+            return await SaveScanAsync(session.ToDto(settings), employeeId, ticket, code, result, ct);
 
         var batch = await RemainingAsync(ticket, ct);
         if (batch.Count < 2 || !OrderTicketQr.Create(batch.Select(t => t.QrToken)).Equals(code, StringComparison.OrdinalIgnoreCase))
-            return await SaveScanAsync(session, employeeId, ticket, code,
+            return await SaveScanAsync(session.ToDto(settings), employeeId, ticket, code,
                 (NotFound, "Mã nhóm không khớp với các vé còn hiệu lực. Kiểm tra lại tại quầy."), ct);
-        return await SaveScanAsync(session, employeeId, ticket, code,
+        return await SaveScanAsync(session.ToDto(settings), employeeId, ticket, code,
             (Valid, $"Xác nhận cho cả nhóm {batch.Count} vé qua cổng."), ct, batch);
     }
 
@@ -62,10 +64,11 @@ public sealed class PosCheckInService(CinemaDbContext db)
         var session = await FindSessionAsync(showtimeId, ct);
         if (session is null)
             return null;
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
 
         var ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
         if (verification.ResultCode != Valid)
-            return ToResult(verification, session, ticket);
+            return ToResult(verification, session.ToDto(settings), ticket);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (ticket is not null)
@@ -73,7 +76,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
             await PosOrderService.LockRefundAsync(db, ticket.OrderId, ct);
             ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(item => item.TicketId == ticketId, ct);
         }
-        var evaluation = await EvaluateAsync(session, ticket, ct);
+        var evaluation = await EvaluateAsync(session, ticket, settings, ct);
         List<Ticket>? batch = null;
         if (evaluation.Status == Valid && verification.ScanInput.StartsWith("GROUP:", StringComparison.Ordinal))
         {
@@ -86,9 +89,11 @@ public sealed class PosCheckInService(CinemaDbContext db)
         {
             int updated = await db.Tickets.Where(ticket => ids.Contains(ticket.TicketId) &&
                     ticket.ShowtimeId == showtimeId && ticket.CheckedInAtUtc == null && ticket.CancelledAtUtc == null &&
+                    !ticket.OrderNavigation.PaymentNeedsReview &&
                     db.Showtimes.Any(showtime => showtime.ShowtimeId == showtimeId && showtime.SalesStatus != "Cancelled" &&
                         showtime.Auditorium.IsActive && showtime.EndsAtUtc > DateTime.UtcNow &&
-                        showtime.StartsAtUtc <= DateTime.UtcNow.AddMinutes(PosCheckInGate.OpensBeforeMinutes)))
+                        DateTime.UtcNow >= showtime.StartsAtUtc.AddMinutes(-settings.GateOpensBeforeMinutes) &&
+                        DateTime.UtcNow < showtime.StartsAtUtc.AddMinutes(settings.GateClosesAfterStartMinutes)))
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(ticket => ticket.CheckedInAtUtc, ticket => (DateTime?)DateTime.UtcNow)
                     .SetProperty(ticket => ticket.CheckedInByUserId, (int?)employeeId), ct);
@@ -113,7 +118,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
                     throw new DbUpdateConcurrencyException("Group changed during check-in.");
                 ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(ticket => ticket.TicketId == ticketId, ct);
                 session = await FindSessionAsync(showtimeId, ct) ?? session;
-                evaluation = await EvaluateAsync(session, ticket, ct);
+                evaluation = await EvaluateAsync(session, ticket, settings, ct);
                 if (evaluation.Status == Valid)
                     throw new DbUpdateConcurrencyException("Check-in conditions changed during confirmation.");
             }
@@ -128,7 +133,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
         verification = await logQuery.AsNoTracking().SingleAsync(ct);
         await transaction.CommitAsync(ct);
         session = await FindSessionAsync(showtimeId, ct) ?? session;
-        return ToResult(verification, session, ticket, batch);
+        return ToResult(verification, session.ToDto(settings), ticket, batch);
     }
 
     public async Task<PosScanHistoryPage?> GetHistoryAsync(int showtimeId, int page, PosScanHistoryFilter filter,
@@ -167,7 +172,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
                 log.Note
             }).ToListAsync(ct);
 
-        return new(session.ToDto(), rejectedCount, page, pageCount, count,
+        return new(session.ToDto(await settingsService.GetEffectiveSettingsAsync(ct)), rejectedCount, page, pageCount, count,
             entries.Select(entry => new PosScanHistoryEntry(LocalTime(entry.ScannedAtUtc), entry.TicketCode,
                 entry.Seat, entry.SeatType, entry.DisplayName, entry.ResultCode, entry.Note)).ToArray());
     }
@@ -179,7 +184,7 @@ public sealed class PosCheckInService(CinemaDbContext db)
     private static string GroupMarker(List<Ticket> batch) =>
         "GROUP:" + OrderTicketQr.Create(batch.Select(t => t.QrToken))[^32..];
 
-    private async Task<PosTicketScanResult> SaveScanAsync(SessionData session, int employeeId, Ticket? ticket,
+    private async Task<PosTicketScanResult> SaveScanAsync(PosCheckInSession session, int employeeId, Ticket? ticket,
         string input, (string Status, string Detail) result, CancellationToken ct, List<Ticket>? batch = null)
     {
         var log = new TicketScanLog
@@ -196,12 +201,13 @@ public sealed class PosCheckInService(CinemaDbContext db)
         return ToResult(log, session, ticket, batch);
     }
 
-    private static PosTicketScanResult ToResult(TicketScanLog log, SessionData session, Ticket? ticket, List<Ticket>? batch = null) =>
+    private static PosTicketScanResult ToResult(TicketScanLog log, PosCheckInSession session, Ticket? ticket, List<Ticket>? batch = null) =>
         new(log.ResultCode, log.Note ?? string.Empty, batch is null ? ticket?.SeatCodeAtSale :
             string.Join(", ", batch.Select(t => t.SeatCodeAtSale)),
-            log.ResultCode == Valid ? log.TicketScanLogId : null, session.ToDto());
+            log.ResultCode == Valid ? log.TicketScanLogId : null, session);
 
-    private async Task<(string Status, string Detail)> EvaluateAsync(SessionData session, Ticket? ticket, CancellationToken ct)
+    private async Task<(string Status, string Detail)> EvaluateAsync(SessionData session, Ticket? ticket,
+        CustomerCinemaSettingsDto settings, CancellationToken ct)
     {
         if (ticket is null)
             return (NotFound, "Không tìm thấy vé. Kiểm tra lại mã vé hoặc quét lại mã QR.");
@@ -209,6 +215,8 @@ public sealed class PosCheckInService(CinemaDbContext db)
             return (WrongShowtime, "Vé thuộc suất chiếu khác. Kiểm tra giờ chiếu và phòng in trên vé.");
         if (ticket.CancelledAtUtc is not null)
             return (Cancelled, "Vé đã bị hủy.");
+        if (await db.Orders.AnyAsync(order => order.OrderId == ticket.OrderId && order.PaymentNeedsReview, ct))
+            return (NotInWindow, "Thanh toán của vé đang chờ đối soát. Vui lòng liên hệ quản lý.");
         if (ticket.CheckedInAtUtc is DateTime checkedInAt)
             return (AlreadyUsed, $"Vé đã qua cổng lúc {LocalTime(checkedInAt):HH:mm dd/MM}.");
         DateTime now = DateTime.UtcNow;
@@ -217,11 +225,12 @@ public sealed class PosCheckInService(CinemaDbContext db)
             return (RefundHeld, "Quản lý đã duyệt hoàn tiền. Vé đang tạm khóa để chờ thực chi.");
         if (!session.IsAvailable)
             return (NotInWindow, "Suất chiếu hiện không nhận khách.");
-        if (PosCheckInGate.IsOpen(LocalTime(now), LocalTime(session.StartsAtUtc), LocalTime(session.EndsAtUtc)))
+        var gate = session.ToDto(settings);
+        if (PosCheckInGate.IsOpen(LocalTime(now), gate))
             return (Valid, "Vé đúng suất và chưa qua cổng. Xác nhận khi khách vào.");
-        if (now >= session.EndsAtUtc)
-            return (NotInWindow, "Suất chiếu đã kết thúc.");
-        return (NotInWindow, $"Cổng sẽ mở lúc {LocalTime(session.StartsAtUtc).AddMinutes(-PosCheckInGate.OpensBeforeMinutes):HH:mm}.");
+        if (LocalTime(now) >= gate.GateClosesAt)
+            return (NotInWindow, "Cổng soát vé đã đóng.");
+        return (NotInWindow, $"Cổng sẽ mở lúc {gate.GateOpensAt:HH:mm}.");
     }
 
     private Task<SessionData?> FindSessionAsync(int showtimeId, CancellationToken ct) =>
@@ -232,7 +241,8 @@ public sealed class PosCheckInService(CinemaDbContext db)
         showtimes.Select(showtime => new SessionData(showtime.ShowtimeId, showtime.AuditoriumId,
             showtime.Auditorium.AuditoriumName, showtime.Movie.Title, showtime.Movie.AgeRating,
             showtime.StartsAtUtc, showtime.EndsAtUtc, showtime.SalesStatus != "Cancelled" && showtime.Auditorium.IsActive,
-            db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null),
+            db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null &&
+                !ticket.OrderNavigation.PaymentNeedsReview),
             db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CheckedInAtUtc != null)));
 
     private static DateTimeOffset LocalTime(DateTime utc) =>
@@ -241,7 +251,14 @@ public sealed class PosCheckInService(CinemaDbContext db)
     private sealed record SessionData(int ShowtimeId, int AuditoriumId, string AuditoriumName, string MovieTitle,
         string AgeRating, DateTime StartsAtUtc, DateTime EndsAtUtc, bool IsAvailable, int SoldCount, int AdmittedCount)
     {
-        public PosCheckInSession ToDto() => new(ShowtimeId, AuditoriumId, AuditoriumName, MovieTitle, AgeRating,
-            LocalTime(StartsAtUtc), LocalTime(EndsAtUtc), SoldCount, AdmittedCount);
+        public PosCheckInSession ToDto(CustomerCinemaSettingsDto settings)
+        {
+            var start = LocalTime(StartsAtUtc);
+            var end = LocalTime(EndsAtUtc);
+            var cutoff = start.AddMinutes(settings.GateClosesAfterStartMinutes);
+            return new(ShowtimeId, AuditoriumId, AuditoriumName, MovieTitle, AgeRating,
+                start, end, SoldCount, AdmittedCount, start.AddMinutes(-settings.GateOpensBeforeMinutes),
+                cutoff < end ? cutoff : end);
+        }
     }
 }

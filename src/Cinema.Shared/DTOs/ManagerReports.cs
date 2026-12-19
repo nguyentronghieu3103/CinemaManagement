@@ -1,6 +1,6 @@
 namespace Cinema.Shared.DTOs;
 
-/// <summary>Doanh thu của một ngày theo giờ Việt Nam (chỉ tính đơn đã thanh toán, chưa hoàn).</summary>
+/// <summary>Doanh thu theo ngày thu và ngày thực chi hoàn tiền, tính theo giờ Việt Nam.</summary>
 public sealed record ManagerDailyRevenue(DateOnly Date, int Orders, int Tickets, decimal TicketRevenue,
     decimal ConcessionRevenue)
 {

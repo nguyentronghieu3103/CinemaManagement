@@ -34,6 +34,8 @@ namespace Cinema.Web
             builder.Services.AddScoped<CustomerAuthService>();
             builder.Services.AddScoped<CustomerSettingsService>();
             builder.Services.AddScoped<CustomerBookingService>();
+            builder.Services.AddScoped<WebPaymentService>();
+            builder.Services.AddScoped<VnpayReconciliationService>();
             builder.Services.AddScoped<CustomerTicketLookupService>();
             builder.Services.AddScoped<CustomerAiAssistantService>();
             builder.Services.AddScoped<PosCheckInService>();
@@ -167,6 +169,18 @@ namespace Cinema.Web
                                 options.ExpireTimeSpan = TimeSpan.FromDays(14);
                                 options.SlidingExpiration = true;
                                 options.LoginPath = "/Account/Login";
+                                options.Events.OnValidatePrincipal = async context =>
+                                {
+                                    var principal = context.Principal;
+                                    var auth = context.HttpContext.RequestServices.GetRequiredService<CustomerAuthService>();
+                                    if (int.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) &&
+                                        int.TryParse(principal?.FindFirstValue(CustomerAuth.CredentialVersionClaim), out var version) &&
+                                        await auth.IsSessionValidAsync(id, version, context.HttpContext.RequestAborted))
+                                        return;
+
+                                    context.RejectPrincipal();
+                                    await context.HttpContext.SignOutAsync(CustomerAuth.Scheme);
+                                };
                                 options.Events.OnRedirectToLogin = context =>
                                 {
                                     if (context.Request.Path.StartsWithSegments("/api/customer"))
