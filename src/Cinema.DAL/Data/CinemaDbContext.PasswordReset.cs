@@ -8,6 +8,7 @@ public partial class CinemaDbContext
     public DbSet<InternalPasswordResetOtp> InternalPasswordResetOtps => Set<InternalPasswordResetOtp>();
     public DbSet<PosDemoPayment> PosDemoPayments => Set<PosDemoPayment>();
     public DbSet<PosVnpayPayment> PosVnpayPayments => Set<PosVnpayPayment>();
+    public DbSet<WebStockReservation> WebStockReservations => Set<WebStockReservation>();
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
@@ -24,6 +25,7 @@ public partial class CinemaDbContext
             entity.HasKey(payment => payment.OrderId);
             entity.Property(payment => payment.OrderId).ValueGeneratedNever();
             entity.Property(payment => payment.Amount).HasPrecision(19, 0);
+            entity.Property(payment => payment.FreeTicketDiscount).HasPrecision(19, 0);
             entity.Property(payment => payment.ExpiresAtUtc).HasPrecision(0);
         });
         modelBuilder.Entity<PosVnpayPayment>(entity =>
@@ -31,13 +33,39 @@ public partial class CinemaDbContext
             entity.HasKey(payment => payment.OrderId);
             entity.Property(payment => payment.OrderId).ValueGeneratedNever();
             entity.Property(payment => payment.Amount).HasPrecision(19, 0);
+            entity.Property(payment => payment.FreeTicketDiscount).HasPrecision(19, 0);
             entity.Property(payment => payment.CreatedAtUtc).HasPrecision(0);
             entity.Property(payment => payment.ExpiresAtUtc).HasPrecision(0);
-            entity.Property(payment => payment.State).HasMaxLength(12).IsUnicode(false);
+            entity.Property(payment => payment.State).HasMaxLength(12).IsUnicode(false).IsConcurrencyToken();
             entity.Property(payment => payment.GatewayReference).HasMaxLength(15).IsUnicode(false);
         });
 
         modelBuilder.Entity<UserAccount>().Property(account => account.CredentialVersion).HasDefaultValue(1);
+        modelBuilder.Entity<ShowtimeSeat>().Property(seat => seat.IsOpenForSale).HasDefaultValue(true).HasSentinel(true);
+
+        modelBuilder.Entity<WebStockReservation>(entity =>
+        {
+            entity.HasKey(stock => new { stock.AttemptId, stock.ProductId });
+            entity.HasOne(stock => stock.Payment).WithMany().HasForeignKey(stock => stock.AttemptId);
+        });
+
+        modelBuilder.Entity<WebVnpayPayment>(entity =>
+        {
+            entity.HasKey(payment => payment.AttemptId);
+            entity.Property(payment => payment.AttemptId).ValueGeneratedNever();
+            entity.Property(payment => payment.Amount).HasPrecision(19, 0);
+            entity.Property(payment => payment.CreatedAtUtc).HasPrecision(0);
+            entity.Property(payment => payment.ExpiresAtUtc).HasPrecision(0);
+            entity.Property(payment => payment.Purpose).HasMaxLength(12).IsUnicode(false);
+            entity.Property(payment => payment.State).HasMaxLength(12).IsUnicode(false).IsConcurrencyToken();
+            entity.Property(payment => payment.GatewayReference).HasMaxLength(15).IsUnicode(false);
+        });
+        modelBuilder.Entity<CustomerVoucher>(entity =>
+        {
+            entity.HasKey(voucher => voucher.Code);
+            entity.Property(voucher => voucher.Code).HasMaxLength(32).IsUnicode(false);
+            entity.Property(voucher => voucher.RewardCode).HasMaxLength(24).IsUnicode(false);
+        });
 
         modelBuilder.Entity<InternalPasswordResetOtp>(entity =>
         {

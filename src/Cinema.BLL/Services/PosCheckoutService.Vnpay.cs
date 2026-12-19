@@ -20,7 +20,7 @@ public sealed partial class PosCheckoutService
                 !item.Cancelled && item.ExpiresAtUtc > DateTime.UtcNow, ct))
             throw new PosPaymentException("qr_pending", "Đơn đang có mã thanh toán thử. Vui lòng tạo đơn mới.");
 
-        var quote = await ValidateAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, ct);
+        var quote = await ValidateAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, ct, payment.UseFreeTicket);
         decimal amount = order.Subtotal - quote.Discount;
         if (amount is < 5_000m or > 9_999_999_999m)
             throw new PosPaymentException("vnpay_amount", "Số tiền nằm ngoài mức hỗ trợ của VNPAY.");
@@ -38,6 +38,8 @@ public sealed partial class PosCheckoutService
                 AttemptId = Guid.NewGuid(),
                 Amount = amount,
                 MemberId = payment.MemberId,
+                MemberRewardId = quote.MemberRewardId,
+                FreeTicketDiscount = quote.FreeTicketDiscount,
                 CreatedAtUtc = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond)),
                 ExpiresAtUtc = quote.ExpiresAtUtc,
                 SeatsJson = seats
@@ -46,7 +48,7 @@ public sealed partial class PosCheckoutService
             await db.SaveChangesAsync(ct);
         }
         else if (attempt.State != "Waiting" || attempt.MemberId != payment.MemberId ||
-            attempt.Amount != amount || attempt.SeatsJson != seats || attempt.ExpiresAtUtc <= now)
+            attempt.MemberRewardId != quote.MemberRewardId || attempt.Amount != amount || attempt.SeatsJson != seats || attempt.ExpiresAtUtc <= now)
         {
             throw new PosPaymentException("vnpay_existing_payment",
                 "Lượt thanh toán VNPAY của đơn này không thể tạo lại. Kiểm tra trạng thái trước khi tiếp tục.");
@@ -71,7 +73,7 @@ public sealed partial class PosCheckoutService
         var attempt = await db.PosVnpayPayments.SingleAsync(item => item.AttemptId == notification.AttemptId, ct);
         if (attempt.Amount * 100 != notification.AmountInMinorUnits)
             return "04";
-        if (attempt.State is "Paid" or "Review" ||
+        if (attempt.State is "Paid" or "Review" or "Resolved" ||
             (notification.Outcome == PosVnpayOutcome.Failed && attempt.State == "Failed"))
             return "02";
 
@@ -93,8 +95,9 @@ public sealed partial class PosCheckoutService
                 try
                 {
                     var seats = JsonSerializer.Deserialize<PosSeatChoice[]>(attempt.SeatsJson) ?? [];
-                    await CompleteAsync(order, attempt.MemberId, seats, PointsForAmount(order, attempt.Amount), null,
-                        bankReference, ct, bankMethod: "VNPAY");
+                    await CompleteAsync(order, attempt.MemberId, seats, PointsForAmount(order, attempt.Amount, attempt.FreeTicketDiscount), null,
+                        bankReference, ct, bankMethod: "VNPAY", useFreeTicket: attempt.MemberRewardId != null,
+                        rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount);
                     attempt.State = "Paid";
                 }
                 catch (PosPaymentException)

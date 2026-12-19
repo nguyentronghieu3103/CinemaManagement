@@ -119,6 +119,8 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         if (Length(input.DistributorName) > 160 || Length(input.ContractNumber) > 80)
             throw BusinessRuleException.Invalid("invalid_license", "Tên nhà phát hành tối đa 160 ký tự, số hợp đồng tối đa 80 ký tự.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{id}", ct);
         DateTime now = DateTime.UtcNow;
         var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
         if (input.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn or AdminLicenseStatus.Pending)
@@ -130,6 +132,12 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         }
         if (input.LicenseStatus == AdminLicenseStatus.Approved && input.LicenseEnd is { } end && end < Today())
             throw BusinessRuleException.Invalid("license_expired", "Ngày hết hạn bản quyền đã qua, không thể cấp phép chiếu.");
+        if (input.LicenseStatus == AdminLicenseStatus.Approved && input.LicenseStart is { } firstDay &&
+            input.LicenseEnd is { } lastDay && await db.Showtimes.AnyAsync(s => s.MovieId == id &&
+                s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
+                (DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) < firstDay ||
+                 DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) > lastDay), ct))
+            throw new BusinessRuleException("license_window", "Có suất sắp chiếu nằm ngoài thời hạn bản quyền mới. Hãy hủy các suất đó trước.");
         if (Blank(input.DistributorName) is { } distributorName)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 IF NOT EXISTS (SELECT 1 FROM dbo.Distributors WHERE Name = {distributorName})
@@ -159,6 +167,7 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         Audit(actor, "MovieLicenseUpdated", "Movie", id.ToString(),
             new { movie.Title, From = oldStatus, To = input.LicenseStatus, input.LicenseStart, input.LicenseEnd });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return await MovieAsync(id, ct);
     }
 

@@ -50,9 +50,10 @@ internal sealed class InternalManagerApiClient(HttpClient http)
     internal Task<ManagerShowtimeRow> UpdateShowtimePricingAsync(int id, ManagerPricingInput input, CancellationToken ct) =>
         SendAsync<ManagerShowtimeRow, ManagerPricingInput>(HttpMethod.Put, $"{Root}/showtimes/{id}/pricing", input, ct);
 
-    internal Task<ManagerShowtimeRow> UpdateShowtimeStatusAsync(int id, string status, CancellationToken ct) =>
+    internal Task<ManagerShowtimeRow> UpdateShowtimeStatusAsync(int id, string status, CancellationToken ct,
+        string? disruptionReason = null) =>
         SendAsync<ManagerShowtimeRow, ManagerShowtimeStatusInput>(HttpMethod.Put, $"{Root}/showtimes/{id}/status",
-            new ManagerShowtimeStatusInput(status), ct);
+            new ManagerShowtimeStatusInput(status, disruptionReason), ct);
 
     // ---- Bắp nước & kho ----
     internal Task<ManagerProductRow[]> GetProductsAsync(string? supplier, CancellationToken ct) =>

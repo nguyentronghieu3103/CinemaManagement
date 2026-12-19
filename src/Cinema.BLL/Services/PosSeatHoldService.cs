@@ -1,13 +1,15 @@
 using System.Data;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService showtimes, PosConcessionService concessions)
+public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService showtimes, PosConcessionService concessions,
+    CustomerSettingsService settingsService)
 {
     public async Task<PosHoldResult> HoldAsync(int employeeId, int showtimeId, Guid draftKey,
         PosSeatHoldRequest request, CancellationToken ct)
@@ -29,8 +31,8 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         await LockShowtimeAsync(showtimeId, ct);
 
         DateTime now = DateTime.UtcNow;
-        var showtime = await db.Showtimes.AsNoTracking().Where(show => show.ShowtimeId == showtimeId &&
-            show.SalesStatus == "OnSale" && show.StartsAtUtc > now && show.Auditorium.IsActive)
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        var showtime = await db.Showtimes.AsNoTracking().ForSaleAt(db, now).Where(show => show.ShowtimeId == showtimeId)
             .Select(show => new { show.StartsAtUtc, show.FormatCode }).SingleOrDefaultAsync(ct);
         if (showtime is null)
             return new(PosHoldFailure.ShowtimeClosed);
@@ -88,8 +90,9 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         }
         else
         {
-            DateTime fiveMinutes = now.AddMinutes(5);
-            expires = new DateTime(Math.Min(fiveMinutes.Ticks, showtime.StartsAtUtc.Ticks) /
+            DateTime holdEnd = now.AddMinutes(settings.SeatHoldMinutes);
+            DateTime saleEnd = showtime.StartsAtUtc.AddMinutes(-settings.SalesCutoffMinutes);
+            expires = new DateTime(Math.Min(holdEnd.Ticks, saleEnd.Ticks) /
                 TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
         }
 

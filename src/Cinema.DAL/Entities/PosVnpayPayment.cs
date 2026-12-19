@@ -5,6 +5,8 @@ public sealed class PosVnpayPayment
     public int OrderId { get; set; }
     public Guid AttemptId { get; set; }
     public int? MemberId { get; set; }
+    public int? MemberRewardId { get; set; }
+    public decimal FreeTicketDiscount { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
     public decimal Amount { get; set; }

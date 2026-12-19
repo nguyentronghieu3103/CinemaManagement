@@ -904,5 +904,8 @@ public partial class CinemaDbContext : DbContext
         OnModelCreatingPartial(modelBuilder);
     }
 
+    public DbSet<WebVnpayPayment> WebVnpayPayments => Set<WebVnpayPayment>();
+    public DbSet<CustomerVoucher> CustomerVouchers => Set<CustomerVoucher>();
+
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }

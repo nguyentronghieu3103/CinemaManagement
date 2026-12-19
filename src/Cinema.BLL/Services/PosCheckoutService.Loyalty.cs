@@ -43,19 +43,19 @@ public sealed partial class PosCheckoutService
                 join order in drafts on attempt.OrderId equals order.OrderId
                 where attempt.MemberId == member.MemberId && !attempt.Cancelled && attempt.ExpiresAtUtc > now &&
                       attempt.Amount < order.Subtotal
-                select order.Subtotal - attempt.Amount).SumAsync(ct);
+                select order.Subtotal - attempt.Amount - attempt.FreeTicketDiscount).SumAsync(ct);
         if (await HasVnpaySchemaAsync(ct))
             reserved += await (from attempt in db.PosVnpayPayments
                 join order in drafts on attempt.OrderId equals order.OrderId
                 where attempt.MemberId == member.MemberId && (attempt.State == "Waiting" || attempt.State == "Failed") &&
                       attempt.ExpiresAtUtc > now && attempt.Amount < order.Subtotal
-                select order.Subtotal - attempt.Amount).SumAsync(ct);
+                select order.Subtotal - attempt.Amount - attempt.FreeTicketDiscount).SumAsync(ct);
         return (long)Math.Max(0, member.SpendablePoints - reserved / PosMemberPolicy.DiscountPerPoint);
     }
 
-    private static long PointsForAmount(CheckoutOrder order, decimal amount)
+    private static long PointsForAmount(CheckoutOrder order, decimal amount, decimal freeTicketDiscount)
     {
-        decimal points = (order.Subtotal - amount) / PosMemberPolicy.DiscountPerPoint;
+        decimal points = (order.Subtotal - amount - freeTicketDiscount) / PosMemberPolicy.DiscountPerPoint;
         if (points < 0 || points % PosMemberPolicy.PointsPerDiscount != 0)
             throw new PosPaymentException("price_changed", "Số tiền đã thay đổi. Hãy kiểm tra lượt thanh toán.");
         return (long)points;

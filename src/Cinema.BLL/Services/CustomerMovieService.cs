@@ -131,11 +131,11 @@ public sealed class CustomerMovieService(CinemaDbContext db)
 
         IQueryable<Movie> query = db.Movies.AsNoTracking()
             .Where(m => m.LicenseStatus == "Approved");
+        var salable = OnSaleShowtimes(nowUtc);
 
         if (normalizedTab == "now")
         {
-            query = query.Where(m => m.Showtimes.Any(s =>
-                s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive));
+            query = query.Where(m => m.ReleaseStatus == "NowShowing" && salable.Any(s => s.MovieId == m.MovieId));
         }
         else
         {
@@ -144,9 +144,8 @@ public sealed class CustomerMovieService(CinemaDbContext db)
 
         if (!string.IsNullOrEmpty(normalizedFormat) && !normalizedFormat.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            query = query.Where(m => m.Showtimes.Any(s =>
-                s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive &&
-                s.FormatCode == normalizedFormat));
+            salable = salable.Where(s => s.FormatCode == normalizedFormat);
+            query = query.Where(m => salable.Any(s => s.MovieId == m.MovieId));
         }
 
         if (!string.IsNullOrEmpty(normalizedGenre) && !normalizedGenre.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -171,8 +170,8 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             "duration" => query.OrderByDescending(m => m.DurationMinutes).ThenBy(m => m.MovieId),
             "rating" => query.OrderByDescending(m => (m.MovieId * 7) % 15).ThenBy(m => m.MovieId),
             _ => normalizedTab == "now"
-                ? query.OrderBy(m => m.Showtimes
-                        .Where(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive)
+                ? query.OrderBy(m => salable
+                        .Where(s => s.MovieId == m.MovieId)
                         .Min(s => (DateTime?)s.StartsAtUtc))
                     .ThenBy(m => m.MovieId)
                 : query.OrderBy(m => m.MovieId)
@@ -457,8 +456,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
                 }).ToArray());
     }
 
-    private IQueryable<Showtime> OnSaleShowtimes(DateTime nowUtc) => db.Showtimes.AsNoTracking()
-        .Where(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc && s.Auditorium.IsActive);
+    private IQueryable<Showtime> OnSaleShowtimes(DateTime nowUtc) => db.Showtimes.AsNoTracking().ForSaleAt(db, nowUtc);
 
     private static CustomerMovieCardDto MapMovieCard(Movie m, IReadOnlyList<CustomerShowtimeSlotDto> showtimes)
     {

@@ -17,10 +17,10 @@ public sealed class ReportService(ReportRepository reports)
         var from = weekStart < monthStart ? weekStart : monthStart;
 
         var orders = await reports.PaidOrdersAsync(ToUtc(from), ToUtc(today.AddDays(1)), ct);
-        var todayOrders = orders.Where(order => LocalDate(order.PaidAtUtc) == today).ToList();
-        var monthOrders = orders.Where(order => LocalDate(order.PaidAtUtc) >= monthStart).ToList();
+        var todayOrders = orders.Where(order => LocalDate(order.OccurredAtUtc) == today).ToList();
+        var monthOrders = orders.Where(order => LocalDate(order.OccurredAtUtc) >= monthStart).ToList();
 
-        var movies = Rank(await reports.MovieRevenueAsync(ToUtc(monthStart), ToUtc(today.AddDays(1)), ct), 5);
+        var movies = Rank(MovieRevenue(monthOrders), 5);
         var (seats, sold) = await reports.OccupancyAsync(ToUtc(today), ToUtc(today.AddDays(1)), ct);
         int pending = await reports.PendingRefundsAsync(ct);
 
@@ -37,8 +37,11 @@ public sealed class ReportService(ReportRepository reports)
         DateTime fromUtc = ToUtc(from), toUtc = ToUtc(to.AddDays(1));
 
         var orders = await reports.PaidOrdersAsync(fromUtc, toUtc, ct);
-        var movies = await reports.MovieRevenueAsync(fromUtc, toUtc, ct);
-        var genres = await reports.GenreRevenueAsync(fromUtc, toUtc, ct);
+        var movies = MovieRevenue(orders);
+        var genres = orders.Where(fact => fact.Genre != null && (fact.Tickets > 0 || fact.Total != fact.Concessions))
+            .GroupBy(fact => fact.Genre!)
+            .Select(group => new GenreTicketFact(group.Key, group.Sum(fact => fact.Tickets),
+                group.Sum(fact => fact.Total - fact.Concessions))).ToList();
         var (seats, sold) = await reports.OccupancyAsync(fromUtc, toUtc, ct);
 
         decimal total = orders.Sum(order => order.Total);
@@ -51,7 +54,7 @@ public sealed class ReportService(ReportRepository reports)
             .ToList();
 
         return new ManagerReportSummary(from, to, DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset),
-            orders.Count, orders.Sum(order => order.Tickets), total - concessions, concessions, seats, sold,
+            orders.Count(order => !order.IsRefund), orders.Sum(order => order.Tickets), total - concessions, concessions, seats, sold,
             genreShares, Rank(movies, 5));
     }
 
@@ -60,7 +63,7 @@ public sealed class ReportService(ReportRepository reports)
         ValidateRange(from, to);
 
         var orders = await reports.PaidOrdersAsync(ToUtc(from), ToUtc(to.AddDays(1)), ct);
-        var movies = Rank(await reports.MovieRevenueAsync(ToUtc(from), ToUtc(to.AddDays(1)), ct), int.MaxValue);
+        var movies = Rank(MovieRevenue(orders), int.MaxValue);
         return new ManagerRevenueReport(from, to, DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset),
             Daily(orders, from, to), movies);
     }
@@ -77,14 +80,14 @@ public sealed class ReportService(ReportRepository reports)
 
     private static List<ManagerDailyRevenue> Daily(IEnumerable<PaidOrderFact> orders, DateOnly from, DateOnly to)
     {
-        var byDate = orders.GroupBy(order => LocalDate(order.PaidAtUtc)).ToDictionary(group => group.Key);
+        var byDate = orders.GroupBy(order => LocalDate(order.OccurredAtUtc)).ToDictionary(group => group.Key);
         var days = new List<ManagerDailyRevenue>();
         for (var date = from; date <= to; date = date.AddDays(1))
         {
             if (byDate.TryGetValue(date, out var group))
             {
                 decimal concessions = group.Sum(order => order.Concessions);
-                days.Add(new ManagerDailyRevenue(date, group.Count(), group.Sum(order => order.Tickets),
+                days.Add(new ManagerDailyRevenue(date, group.Count(order => !order.IsRefund), group.Sum(order => order.Tickets),
                     group.Sum(order => order.Total) - concessions, concessions));
             }
             else
@@ -96,13 +99,19 @@ public sealed class ReportService(ReportRepository reports)
         return days;
     }
 
+    private static List<MovieTicketFact> MovieRevenue(IEnumerable<PaidOrderFact> orders) => orders
+        .Where(fact => fact.MovieId != null && (fact.Tickets > 0 || fact.Total != fact.Concessions))
+        .GroupBy(fact => new { Id = fact.MovieId!.Value, Title = fact.MovieTitle! })
+        .Select(group => new MovieTicketFact(group.Key.Id, group.Key.Title, group.Sum(fact => fact.Tickets),
+            group.Sum(fact => fact.Total - fact.Concessions))).ToList();
+
     private static List<ManagerMovieRevenue> Rank(IReadOnlyCollection<MovieTicketFact> facts, int take)
     {
-        decimal total = facts.Sum(item => item.Revenue);
+        decimal total = facts.Sum(item => Math.Max(0, item.Revenue));
         return facts.OrderByDescending(item => item.Revenue).ThenByDescending(item => item.Tickets)
             .ThenBy(item => item.Title).Take(take)
             .Select(item => new ManagerMovieRevenue(item.MovieId, item.Title, item.Tickets, item.Revenue,
-                total == 0 ? 0 : (double)(item.Revenue / total)))
+                total == 0 ? 0 : (double)(Math.Max(0, item.Revenue) / total)))
             .ToList();
     }
 

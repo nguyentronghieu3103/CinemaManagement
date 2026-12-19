@@ -102,7 +102,9 @@ namespace Cinema.WinForms.Forms
             ("GIÁM SÁT",
             [
                 new("Nhật ký lỗi", () => new ErrorLogView(adminApi!)),
-                new("Nhật ký hoạt động", () => new AuditLogView(adminApi!))
+                new("Nhật ký hoạt động", () => new AuditLogView(adminApi!)),
+                new("Đối soát VNPAY", () => new VnpayReconciliationView(adminApi!)),
+                new("Đối soát đơn Web cũ", () => new VnpayReconciliationView(adminApi!, legacy: true))
             ]),
             ("CƠ SỞ DỮ LIỆU",
             [

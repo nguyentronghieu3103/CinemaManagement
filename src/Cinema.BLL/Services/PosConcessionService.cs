@@ -8,7 +8,7 @@ public sealed class PosConcessionService(CinemaDbContext db)
 {
     public Task<List<PosConcessionProduct>> GetCatalogAsync(CancellationToken ct) => Catalog(DateTime.UtcNow).ToListAsync(ct);
 
-    internal IQueryable<PosConcessionProduct> Catalog(DateTime now, int[]? ids = null) => db.Products.AsNoTracking()
+    internal IQueryable<PosConcessionProduct> Catalog(DateTime now, int[]? ids = null, Guid? ownWebAttempt = null) => db.Products.AsNoTracking()
         .Where(product => product.IsActive && product.IsAvailableAtPos && (ids == null || ids.Contains(product.ProductId)))
         .OrderBy(product => product.CategoryCode).ThenBy(product => product.ProductName).ThenBy(product => product.ProductId)
         .Select(product => new PosConcessionProduct(product.ProductId, product.ProductName, product.CategoryCode,
@@ -16,5 +16,10 @@ public sealed class PosConcessionService(CinemaDbContext db)
             product.StockMovements.Sum(entry => (long)entry.QuantityDelta) - product.OrderProducts
                 .Where(line => line.Order.SalesChannel == "POS" && line.Order.Status == "Draft" &&
                     db.ShowtimeSeats.Any(seat => seat.HeldByOrderId == line.OrderId && seat.HoldUntilUtc > now))
-                .Sum(line => (long)line.Quantity)));
+                .Sum(line => (long)line.Quantity) - db.WebStockReservations
+                .Where(stock => stock.ProductId == product.ProductId && stock.AttemptId != ownWebAttempt &&
+                    stock.Payment.State == "Waiting" && stock.Payment.ExpiresAtUtc > now &&
+                    db.Orders.Any(o => o.OrderId == stock.Payment.OrderId && o.Showtime.SalesStatus != "Cancelled" &&
+                        (o.Status == "PendingPayment" || (o.Status == "Paid" && stock.Payment.Purpose == "AddOn"))))
+                .Sum(stock => (long)stock.Quantity)));
 }

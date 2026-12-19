@@ -19,7 +19,9 @@ public sealed class AdminSchemaBootstrap(IServiceScopeFactory scopes) : IHostedS
         await db.Database.ExecuteSqlRawAsync(AdminSchema.EnsureTablesSql, ct);
 
         string[] employeeFeatures = PermissionCatalog.Employee.Select(feature => feature.Code).ToArray();
-        if (await db.RolePermissions.AnyAsync(p => p.RoleCode == "Employee" && employeeFeatures.Contains(p.FeatureCode), ct))
+        if (await db.RolePermissions.AnyAsync(p => p.RoleCode == "Employee" && employeeFeatures.Contains(p.FeatureCode), ct) ||
+            await db.AuditLogs.AnyAsync(log => log.ActionCode == "PermissionsUpdated" &&
+                log.EntityType == "Role" && log.EntityKey == "Employee", ct))
             return;
         db.RolePermissions.AddRange(PermissionCatalog.Employee.SelectMany(feature => feature.Actions.Select(action =>
             new RolePermission

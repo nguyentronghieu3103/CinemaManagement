@@ -127,7 +127,10 @@ public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContex
             foreach (var seat in seats.Values)
             {
                 if (existing.TryGetValue((showtimeId, seat.SeatId), out var showtimeSeat))
+                {
                     showtimeSeat.SeatType = seat.SeatType;
+                    showtimeSeat.IsOpenForSale = seat.IsActive;
+                }
                 else if (seat.IsActive)
                     db.ShowtimeSeats.Add(new ShowtimeSeat
                     {
