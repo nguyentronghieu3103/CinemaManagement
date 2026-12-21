@@ -31,10 +31,14 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
     public async Task<PosMember?> FindMemberAsync(string phone, CancellationToken ct)
     {
         var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(member => member.Phone == phone && member.IsActive, ct);
-        return member is null ? null : new(member.MemberId, member.MemberCode, member.FullName, member.TierCode,
-            await AvailablePointsAsync(member, null, ct),
+        if (member is null)
+            return null;
+        var reservedRewards = LoyaltyReservations.ReservedRewards(db, member.MemberId, null, DateTime.UtcNow);
+        return new(member.MemberId, member.MemberCode, member.FullName, member.TierCode,
+            await LoyaltyReservations.AvailablePointsAsync(db, member, null, ct),
             await db.MemberRewards.CountAsync(reward => reward.MemberId == member.MemberId && reward.Status == "Available" &&
-                (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > DateTime.UtcNow), ct));
+                (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > DateTime.UtcNow) &&
+                !reservedRewards.Contains(reward.MemberRewardId), ct));
     }
 
     public async Task<PosPaidSale> PayCashAsync(int employeeId, int orderId, PosCashPayment payment,
@@ -262,10 +266,11 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         {
             if (member is null || order.Format != "2D")
                 throw new PosPaymentException("reward_unavailable", "Cần chọn hội viên có quyền vé miễn phí và suất 2D.");
+            var reservedRewards = LoyaltyReservations.ReservedRewards(db, member.MemberId, order.Id, now);
             freeRewardId = await db.MemberRewards.AsNoTracking()
                 .Where(reward => reward.MemberId == member.MemberId && reward.Status == "Available" &&
                     (rewardId == null || reward.MemberRewardId == rewardId) &&
-                    (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > now))
+                    (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > now) && !reservedRewards.Contains(reward.MemberRewardId))
                 .OrderBy(reward => reward.ExpiresAtUtc == null).ThenBy(reward => reward.ExpiresAtUtc)
                 .ThenBy(reward => reward.MemberRewardId).Select(reward => (int?)reward.MemberRewardId).FirstOrDefaultAsync(ct);
             if (freeRewardId is null)

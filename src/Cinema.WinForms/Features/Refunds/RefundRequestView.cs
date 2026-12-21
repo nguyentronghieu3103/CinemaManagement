@@ -49,8 +49,10 @@ public partial class RefundRequestView : UserControl
             : OrderDisplay.Status(order.Order.Status, refund.Status);
         lblEligibilityDetails.Text = refund?.Status switch
         {
+            _ when refund?.NeedsPayoutReconciliation == true =>
+                "Suất đã hủy. Kiểm tra chứng từ của khoản đã duyệt trước khi chi. Nếu đã trả, chỉ ghi nhận chứng từ cũ.",
             PosRefundStatus.Pending => $"Đã gửi lúc {refund.RequestedAt:HH:mm dd/MM}. Chờ quản lý duyệt.",
-            PosRefundStatus.Approved => order.SettlementBlock ?? $"Duyệt bởi {refund.Reviewer}. Thực chi trước {order.ShowtimeStartsAt:HH:mm dd/MM}.",
+            PosRefundStatus.Approved => order.SettlementBlock ?? $"Duyệt bởi {refund.Reviewer}. Ghi nhận sau khi đã hoàn tiền cho khách.",
             PosRefundStatus.Rejected => (refund.ReviewNote ?? "Quản lý đã từ chối.") +
                 (order.Quote.Allowed ? " Có thể gửi yêu cầu mới." : $" {order.Quote.Detail}"),
             PosRefundStatus.Refunded => $"Đã thực chi lúc {refund.ProcessedAt:HH:mm dd/MM} · {refund.Processor}.",
@@ -70,8 +72,10 @@ public partial class RefundRequestView : UserControl
 
         decimal fee = creating ? order.Quote.Fee : refund?.Fee ?? order.Quote.Fee;
         decimal amount = creating ? order.Quote.Amount : refund?.Amount ?? order.Quote.Amount;
-        lblRequestTitle.Text = $"Chi tiết hoàn · Phí {OrderDisplay.Money(fee)}";
-        lblExpectedRefundCaption.Text = finished ? "Đã hoàn" : "Khách nhận";
+        lblRequestTitle.Text = refund?.PriorRefundId != null
+            ? $"Đã ghi nhận trước đó {OrderDisplay.Money(refund.PriorPaidAmount)}"
+            : $"Chi tiết hoàn · Phí {OrderDisplay.Money(fee)}";
+        lblExpectedRefundCaption.Text = refund?.PriorRefundId != null ? "Khoản bổ sung" : finished ? "Đã hoàn" : "Khách nhận";
         lblExpectedRefund.Text = OrderDisplay.Money(amount);
         lblRefundMethod.Text = amount == 0 ? "Không có khoản thực chi" :
             OrderDisplay.Payment(order.Order.Payment) + (order.IsDemo ? " (thử)" : "");
@@ -86,7 +90,7 @@ public partial class RefundRequestView : UserControl
             : string.Join(Environment.NewLine, new[] { refund.Reason, refund.Note, refund.BankReference }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
         txtNote.PlaceholderText = bank ? "Nhập mã giao dịch đã hoàn cho khách" : "Thông tin bổ sung";
-        btnSubmit.Text = approved ? "Xác nhận đã hoàn" : "Gửi yêu cầu hủy";
+        btnSubmit.Text = refund?.NeedsPayoutReconciliation == true ? "Ghi nhận đối soát" : approved ? "Xác nhận đã hoàn" : "Gửi yêu cầu hủy";
         btnSubmit.Visible = creating || approved;
         SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
@@ -117,8 +121,10 @@ public partial class RefundRequestView : UserControl
             string question = approved.Amount == 0 ? "Xác nhận hủy vé? Hóa đơn này không có khoản thực chi."
                 : order.IsDemo ? $"Xác nhận hoàn thử {OrderDisplay.Money(approved.Amount)} và hủy vé?"
                 : $"Bạn đã hoàn {OrderDisplay.Money(approved.Amount)} cho khách bằng {OrderDisplay.Payment(approved.Payment)}?";
+            if (approved.NeedsPayoutReconciliation)
+                question = $"Bạn đã đối chiếu và xác nhận khách đã nhận {OrderDisplay.Money(approved.Amount)} theo yêu cầu {approved.Code}?";
             if (Confirm(question))
-                PayoutSubmitted?.Invoke(order.Order.Id, new(approved.Id, reference));
+                PayoutSubmitted?.Invoke(order.Order.Id, new(approved.Id, reference, approved.NeedsPayoutReconciliation));
             return;
         }
 

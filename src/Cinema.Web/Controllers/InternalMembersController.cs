@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Shared.DTOs;
 using Cinema.Web.Authorization;
@@ -45,9 +46,11 @@ public sealed class InternalMembersController(PosMemberService members) : Contro
     [HttpPut("{id:int}")]
     public async Task<ActionResult<PosMemberProfile>> Edit(int id, PosMemberEdit request, CancellationToken ct)
     {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int actor))
+            return Unauthorized();
         try
         {
-            var result = await members.EditAsync(id, request, ct);
+            var result = await members.EditAsync(id, actor, request, ct);
             return result is null ? NotFound() : Ok(result);
         }
         catch (PosMemberException ex)

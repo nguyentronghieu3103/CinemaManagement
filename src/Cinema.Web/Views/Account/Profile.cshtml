@@ -403,7 +403,7 @@
     function getTicketStatusClass(status) {
         if (!status) return "bg-success";
         if (status.includes("vào rạp")) return "bg-secondary";
-        if (status.includes("Chờ duyệt")) return "bg-warning text-dark";
+        if (status.includes("Chờ duyệt") || status.includes("Chờ hoàn tiền")) return "bg-warning text-dark";
         if (status.includes("hủy")) return "bg-danger";
         return "bg-success";
     }
@@ -413,7 +413,7 @@
         if (filter === "all") return true;
         if (filter === "valid") return s.includes("Hợp lệ");
         if (filter === "used") return s.includes("vào rạp");
-        if (filter === "pending") return s.includes("Chờ duyệt");
+        if (filter === "pending") return s.includes("Chờ duyệt") || s.includes("Chờ hoàn tiền");
         if (filter === "cancelled") return s.includes("hủy");
         return true;
     }

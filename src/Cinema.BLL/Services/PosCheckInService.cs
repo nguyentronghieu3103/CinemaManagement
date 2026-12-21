@@ -46,7 +46,7 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
 
         var batch = await RemainingAsync(ticket, ct);
         if (batch.Count < 2 || !OrderTicketQr.Create(batch.Select(t => t.QrToken)).Equals(code, StringComparison.OrdinalIgnoreCase))
-            return await SaveScanAsync(session.ToDto(settings), employeeId, ticket, code,
+            return await SaveScanAsync(session.ToDto(settings), employeeId, null, ticket.TicketCode,
                 (NotFound, "Mã nhóm không khớp với các vé còn hiệu lực. Kiểm tra lại tại quầy."), ct);
         return await SaveScanAsync(session.ToDto(settings), employeeId, ticket, code,
             (Valid, $"Xác nhận cho cả nhóm {batch.Count} vé qua cổng."), ct, batch);
@@ -220,7 +220,7 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
         if (ticket.CheckedInAtUtc is DateTime checkedInAt)
             return (AlreadyUsed, $"Vé đã qua cổng lúc {LocalTime(checkedInAt):HH:mm dd/MM}.");
         DateTime now = DateTime.UtcNow;
-        if (now < session.StartsAtUtc && await db.RefundRequests.AnyAsync(request =>
+        if (await db.RefundRequests.AnyAsync(request =>
             request.OrderId == ticket.OrderId && request.Status == PosRefundStatus.Approved, ct))
             return (RefundHeld, "Quản lý đã duyệt hoàn tiền. Vé đang tạm khóa để chờ thực chi.");
         if (!session.IsAvailable)

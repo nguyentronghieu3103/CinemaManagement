@@ -83,9 +83,10 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
             ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
         if (!member.IsActive)
             throw new BusinessRuleException("member_inactive", "Thành viên đã ngừng hoạt động.");
-        if (member.SpendablePoints < cost)
+        long available = await LoyaltyReservations.AvailablePointsAsync(db, member, null, ct);
+        if (available < cost)
             throw new BusinessRuleException("insufficient_points",
-                $"Cần {cost:N0} điểm để đổi vé, thành viên hiện có {member.SpendablePoints:N0} điểm.");
+                $"Cần {cost:N0} điểm để đổi vé, thành viên hiện có {available:N0} điểm khả dụng.");
 
         var entry = new PointTransaction
         {

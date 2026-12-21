@@ -236,10 +236,13 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         if (orders.Any(o => !orderIds.Contains(o.OrderId)))
             throw new BusinessRuleException("showtime_orders_changed", "Suất vừa có thêm giao dịch. Tải lại và xác nhận hủy lần nữa.");
 
+        await db.RefundRequests.Where(r => orderIds.Contains(r.OrderId) && !r.IsDisruption && r.Status == "Approved")
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsDisruption, true)
+                .SetProperty(r => r.DisruptedByUserId, (int?)actor), ct);
         var disruptionIds = await db.RefundRequests.Active()
             .Where(r => orderIds.Contains(r.OrderId) && r.IsDisruption).Select(r => r.OrderId).ToArrayAsync(ct);
         await db.RefundRequests.Where(r => orderIds.Contains(r.OrderId) && !r.IsDisruption &&
-                (r.Status == "Pending" || r.Status == "Approved"))
+                r.Status == "Pending")
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
         var now = DateTime.UtcNow;
         foreach (var order in orders.Where(o => !disruptionIds.Contains(o.OrderId)))

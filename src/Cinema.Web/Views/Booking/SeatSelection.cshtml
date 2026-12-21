@@ -122,7 +122,7 @@
                         <div class="form-check p-3 rounded-3 mb-3" id="memberPointsBox" style="background: var(--brand-primary-soft); border: 1px dashed var(--brand-primary);">
                             <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="refreshPaymentQuote()" />
                             <label class="form-check-label small fw-semibold text-primary-theme" for="chkPoints" id="lblMemberPoints">
-                                Dùng 40 điểm hội viên giảm ngay 40.000đ
+                                Dùng điểm giảm tiền vé theo bội số 100 điểm
                             </label>
                         </div>
 
@@ -213,7 +213,6 @@
                     <div class="d-flex justify-content-between"><span class="text-secondary-theme">Tiền vé</span><span class="text-primary-theme" id="sumTicket">0đ</span></div>
                     <div class="d-flex justify-content-between"><span class="text-secondary-theme">Bắp nước</span><span class="text-primary-theme" id="sumCombo">0đ</span></div>
                     <div class="d-flex justify-content-between d-none" id="sumVoucherRow"><span class="text-success" id="sumVoucherLbl">Mã ưu đãi</span><span class="text-success" id="sumVoucherVal">-0đ</span></div>
-                    <div class="d-flex justify-content-between d-none" id="sumDiscRow"><span class="text-success">Giảm điểm hội viên</span><span class="text-success">-40.000đ</span></div>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-baseline mb-4 tabular-nums">
@@ -900,7 +899,6 @@
             document.getElementById("sumVoucherLbl").innerText = "Tổng ưu đãi";
             document.getElementById("sumVoucherVal").innerText = `-${vDisc.toLocaleString("vi-VN")}đ`;
         }
-        document.getElementById("sumDiscRow").classList.add("d-none");
         document.getElementById("sumTotal").innerText = fin.toLocaleString("vi-VN") + "đ";
         return fin;
     }
@@ -1341,13 +1339,13 @@
         const lblPts = document.getElementById("lblMemberPoints");
         if (!memberUser) {
             chkPts.disabled = true;
-            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm 40.000đ (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
-        } else if ((memberUser.points || 0) < 40) {
+            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm tiền vé (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
+        } else if ((memberUser.points || 0) < 100) {
             chkPts.disabled = true;
-            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 40 điểm để đổi).`;
+            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 100 điểm để giảm giá vé).`;
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         } else {
-            lblPts.innerText = `Dùng 40 điểm hội viên giảm ngay 40.000đ (đang có ${memberUser.points} điểm)`;
+            lblPts.innerText = `Dùng điểm giảm tiền vé theo mức 100 điểm = 10.000đ (đang có ${memberUser.points} điểm)`;
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         }
 

@@ -412,6 +412,16 @@ public sealed class CustomerBookingService(
                     : new(false, "Đơn đã có báo giá chờ thanh toán. Hãy kiểm tra giao dịch hiện tại.");
             if (order.Status != (notification is null ? "Draft" : "PendingPayment"))
                 return new(false, "Đơn giữ ghế đã được xử lý hoặc hết hạn.");
+            BookingQuote? frozen = null;
+            if (notification is not null)
+            {
+                if (attempt?.AttemptId != notification.AttemptId || attempt.State != "Waiting" || attempt.ExpiresAtUtc <= nowUtc ||
+                    notification.AmountInMinorUnits != attempt.Amount * 100 || string.IsNullOrWhiteSpace(notification.TransactionNo))
+                    return new(false, "Giao dịch không khớp với đơn chờ thanh toán.");
+                frozen = JsonSerializer.Deserialize<BookingQuote>(attempt.QuoteJson);
+                if (frozen is null)
+                    return new(false, "Không đọc được báo giá đã giữ cho giao dịch này.");
+            }
             if (!await db.Showtimes.ForSaleAt(db, nowUtc).AnyAsync(s => s.ShowtimeId == show, ct))
                 return new(false, "Suất chiếu đã đóng bán hoặc không còn hiệu lực.");
             var seats = await db.ShowtimeSeats
@@ -430,8 +440,21 @@ public sealed class CustomerBookingService(
             if (anySold || seats.Any(s => s.IsBlocked || !s.Seat.IsActive))
                 return new(false, "Một số ghế không còn khả dụng. Vui lòng chọn lại.");
 
-            var prices = await PosTicketPricing.GetAsync(db, order.ShowtimeId.Value, order.Showtime.FormatCode, order.Showtime.StartsAtUtc, ct);
-            decimal ticketTotal = seats.Sum(s => prices.TryGetValue(s.SeatType, out var p) ? p : DefaultPrice(s.SeatType));
+            Dictionary<int, decimal> ticketPrices;
+            if (frozen is null)
+            {
+                var prices = await PosTicketPricing.GetAsync(db, show, order.Showtime.FormatCode, order.Showtime.StartsAtUtc, ct);
+                ticketPrices = seats.ToDictionary(s => s.SeatId,
+                    s => prices.TryGetValue(s.SeatType, out var price) ? price : DefaultPrice(s.SeatType));
+            }
+            else
+            {
+                ticketPrices = frozen.Seats.ToDictionary(s => s.Key, s => s.Value);
+                if (ticketPrices.Count != seatIds.Length || seatIds.Any(id => !ticketPrices.ContainsKey(id)))
+                    return new(false, "Ghế không khớp với báo giá đã giữ.");
+                comboChoices = frozen.Combos.Select(line => new CustomerComboChoiceDto(line.ProductId, line.Quantity)).ToArray();
+            }
+            decimal ticketTotal = ticketPrices.Values.Sum();
 
             // Validate & attach combos
             var addedCombos = new List<OrderProduct>();
@@ -440,6 +463,7 @@ public sealed class CustomerBookingService(
             {
                 int[] prodIds = comboChoices.Select(c => c.ProductId).ToArray();
                 var catalog = await posConcessions.Catalog(nowUtc, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
+                var quotedProducts = frozen?.Combos.ToDictionary(p => p.ProductId);
                 foreach (var choice in comboChoices)
                 {
                     if (!catalog.TryGetValue(choice.ProductId, out var prod) || choice.Quantity > prod.AvailableQuantity)
@@ -451,19 +475,21 @@ public sealed class CustomerBookingService(
                         ProductId = prod.ProductId,
                         ProductNameAtSale = prod.Name,
                         Quantity = choice.Quantity,
-                        UnitPrice = prod.Price
+                        UnitPrice = quotedProducts?[prod.ProductId].UnitPrice ?? prod.Price
                     };
                     addedCombos.Add(line);
-                    comboTotal += prod.Price * choice.Quantity;
+                    comboTotal += line.UnitPrice * line.Quantity;
                 }
             }
 
             decimal subtotal = ticketTotal + comboTotal;
 
-            var ticketPrices = seats.ToDictionary(s => s.SeatId,
-                s => prices.TryGetValue(s.SeatType, out var p) ? p : DefaultPrice(s.SeatType));
+            var rewardId = frozen?.MemberRewardId;
+            bool lockReward = frozen is not null;
+            var reservedRewards = LoyaltyReservations.ReservedRewards(db, order.Member.MemberId, order.OrderId, nowUtc);
             var reward = req.UseFreeTicket
                 ? await db.MemberRewards.Where(r => r.MemberId == order.MemberId && r.Status == "Available" &&
+                    (lockReward ? r.MemberRewardId == rewardId : !reservedRewards.Contains(r.MemberRewardId)) &&
                     (r.ExpiresAtUtc == null || r.ExpiresAtUtc > nowUtc))
                     .OrderBy(r => r.ExpiresAtUtc == null).ThenBy(r => r.ExpiresAtUtc).ThenBy(r => r.MemberRewardId)
                     .FirstOrDefaultAsync(ct)
@@ -473,30 +499,31 @@ public sealed class CustomerBookingService(
 
             int? rewardSeatId = reward is null ? null : ticketPrices.OrderByDescending(p => p.Value).First().Key;
             decimal rewardFace = rewardSeatId is int id ? ticketPrices[id] : 0;
-            var voucher = await QuoteVoucherAsync(order, req.VoucherCode, ticketPrices.Values, comboChoices, addedCombos, ct);
+            var voucher = frozen is null
+                ? await QuoteVoucherAsync(order, req.VoucherCode, ticketPrices.Values, comboChoices, addedCombos, nowUtc, ct)
+                : await LoadHeldVoucherAsync(order, frozen, addedCombos, ct);
             if (voucher.Error is not null)
                 return new(false, voucher.Error);
             if (reward is not null && voucher.Code is not null)
                 return new(false, "Mỗi đơn chỉ áp dụng quyền vé miễn phí hoặc một mã ưu đãi.");
 
             decimal ticketDiscount = Math.Min(ticketTotal - rewardFace, voucher.TicketDiscount);
-            long pointsToRedeem = req.UsePoints
-                ? Math.Max(0, Math.Min(40, Math.Min(order.Member.SpendablePoints,
-                    (long)((ticketTotal - rewardFace - ticketDiscount) / 1000m))))
-                : 0;
-            decimal pointDiscount = pointsToRedeem * 1000m;
+            long pointsToRedeem = frozen?.Points ?? 0;
+            if (frozen is null && req.UsePoints)
+            {
+                long available = await LoyaltyReservations.AvailablePointsAsync(db, order.Member, order.OrderId, ct);
+                pointsToRedeem = PosMemberPolicy.MaxRedeemable(available, ticketTotal - rewardFace - ticketDiscount);
+                if (pointsToRedeem == 0)
+                    return new(false, "Cần ít nhất 100 điểm khả dụng và 10.000đ tiền vé để dùng điểm.");
+            }
+            decimal pointDiscount = frozen is null ? PosMemberPolicy.GetDiscount(pointsToRedeem) : frozen.PointDiscount ?? pointsToRedeem * 1000m;
+            if (frozen is not null)
+                ticketDiscount = frozen.Discount - rewardFace - pointDiscount - voucher.ProductDiscount;
             decimal rewardDiscount = rewardFace + ticketDiscount + pointDiscount + voucher.ProductDiscount;
             decimal finalTotal = subtotal - rewardDiscount;
             if (quoteOnly)
                 return new(true, null, QuotedTotal: finalTotal, QuotedDiscount: rewardDiscount);
 
-            string quote = JsonSerializer.Serialize(new
-            {
-                Seats = ticketPrices.OrderBy(p => p.Key), Combos = addedCombos.OrderBy(p => p.ProductId)
-                    .Select(p => new { p.ProductId, p.Quantity, p.UnitPrice }),
-                Points = pointsToRedeem, Discount = rewardDiscount, Voucher = voucher.Code,
-                MemberRewardId = reward?.MemberRewardId
-            });
             string? bankRef = null;
             if (finalTotal > 0)
             {
@@ -506,17 +533,25 @@ public sealed class CustomerBookingService(
                         return new(false, "Thanh toán trực tuyến cần cổng VNPAY được cấu hình.");
                     if (finalTotal is < 5_000m or > 9_999_999_999m)
                         return new(false, "Số tiền nằm ngoài mức hỗ trợ của VNPAY.");
-                    attempt = WebPaymentService.NewAttempt(order.OrderId, "Booking", finalTotal, seats.Min(s => s.HoldUntilUtc!.Value),
-                        JsonSerializer.Serialize(req), quote, nowUtc);
+                    DateTime expires = seats.Min(s => s.HoldUntilUtc!.Value);
+                    if (reward?.ExpiresAtUtc is DateTime rewardExpires && rewardExpires < expires)
+                        expires = rewardExpires;
+                    var quote = new BookingQuote(ticketPrices.OrderBy(p => p.Key).ToArray(), addedCombos.OrderBy(p => p.ProductId)
+                        .Select(p => new QuotedCombo(p.ProductId, p.Quantity, p.UnitPrice)).ToArray(),
+                        pointsToRedeem, rewardDiscount, voucher.Code, reward?.MemberRewardId, pointDiscount, voucher.ProductDiscount);
+                    attempt = WebPaymentService.NewAttempt(order.OrderId, "Booking", finalTotal, expires,
+                        JsonSerializer.Serialize(req), JsonSerializer.Serialize(quote), nowUtc);
+                    attempt.BookingPoints = pointsToRedeem;
+                    attempt.BookingVoucherCode = voucher.Code;
+                    attempt.BookingMemberRewardId = reward?.MemberRewardId;
                     WebPaymentService.Reserve(db, attempt, addedCombos);
                     order.Status = "PendingPayment";
                     await db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);
                     return new(true, null, Payment: WebPaymentService.Checkout(attempt, order.OrderCode));
                 }
-                if (attempt?.AttemptId != notification.AttemptId || attempt.State != "Waiting" ||
-                    attempt.ExpiresAtUtc <= nowUtc || attempt.Amount != finalTotal || attempt.QuoteJson != quote ||
-                    notification.AmountInMinorUnits != finalTotal * 100 || string.IsNullOrWhiteSpace(notification.TransactionNo))
+                if (attempt is null || attempt.Amount != finalTotal || ticketDiscount < 0 ||
+                    rewardFace + ticketDiscount + pointDiscount > ticketTotal)
                     return new(false, "Giá, ưu đãi hoặc ghế đã thay đổi. Cần đối soát giao dịch.");
                 bankRef = $"VNPAY-SBX-{notification.TransactionNo}";
                 if (await db.Orders.AnyAsync(o => o.BankReference == bankRef, ct))
@@ -545,6 +580,8 @@ public sealed class CustomerBookingService(
             order.PaymentMethod = payMethod;
             order.BankReference = bankRef;
             order.CashReceived = null;
+            if (frozen is not null && pointsToRedeem > 0)
+                await db.SaveChangesAsync(ct);
 
             // Issue real Tickets (compatible with POS Check-in QR scanner!)
             decimal remDisc = ticketDiscount + pointDiscount;
@@ -673,8 +710,28 @@ public sealed class CustomerBookingService(
     private sealed record VoucherQuote(string? Code = null, decimal TicketDiscount = 0,
         decimal ProductDiscount = 0, CustomerVoucher? Stored = null, string? Error = null);
 
+    private sealed record BookingQuote(KeyValuePair<int, decimal>[] Seats, QuotedCombo[] Combos,
+        long Points, decimal Discount, string? Voucher, int? MemberRewardId, decimal? PointDiscount = null,
+        decimal? ProductDiscount = null);
+
+    private sealed record QuotedCombo(int ProductId, int Quantity, decimal UnitPrice);
+
+    private async Task<VoucherQuote> LoadHeldVoucherAsync(Order order, BookingQuote quote, List<OrderProduct> products, CancellationToken ct)
+    {
+        if (quote.Voucher is null or "COUPLE110" or "NEWMEM50" or "U22GALAXY")
+            return new(quote.Voucher);
+        var stored = await db.CustomerVouchers.SingleOrDefaultAsync(v => v.Code == quote.Voucher &&
+            v.MemberId == order.MemberId && v.UsedByOrderId == null, ct);
+        if (stored is null)
+            return new(Error: "Mã đổi thưởng đã thay đổi. Cần đối soát giao dịch.");
+        // Pending bookings created before migration 16 did not persist the concession discount separately.
+        decimal productDiscount = quote.ProductDiscount ?? (stored.RewardCode == "COMBO_COUPLE"
+            ? await GetComboVoucherDiscountAsync(products, ct) : 0);
+        return new(quote.Voucher, ProductDiscount: productDiscount, Stored: stored);
+    }
+
     private async Task<VoucherQuote> QuoteVoucherAsync(Order order, string? rawCode, IEnumerable<decimal> faces,
-        CustomerComboChoiceDto[] choices, List<OrderProduct> products, CancellationToken ct)
+        CustomerComboChoiceDto[] choices, List<OrderProduct> products, DateTime now, CancellationToken ct)
     {
         string? code = rawCode?.Trim().ToUpperInvariant();
         if (string.IsNullOrEmpty(code))
@@ -690,7 +747,10 @@ public sealed class CustomerBookingService(
         if (code == "NEWMEM50")
         {
             bool hasPreviousOrder = await db.Orders.AnyAsync(o => o.OrderId != order.OrderId &&
-                o.MemberId == order.MemberId && o.PaidAtUtc != null, ct);
+                o.MemberId == order.MemberId && o.PaidAtUtc != null && !o.PaymentNeedsReview, ct);
+            if (!hasPreviousOrder)
+                hasPreviousOrder = await LoyaltyReservations.WebBookings(db, order.Member.MemberId, order.OrderId, now)
+                    .AnyAsync(p => p.BookingVoucherCode == "NEWMEM50", ct);
             return hasPreviousOrder ? new(Error: "Mã NEWMEM50 dành cho đơn đầu tiên của hội viên.") : new(code, 30_000);
         }
         if (code == "U22GALAXY")
@@ -701,6 +761,9 @@ public sealed class CustomerBookingService(
             return eligible ? new(code, 20_000) : new(Error: "Cần hồ sơ dưới 22 tuổi và suất 2D để dùng mã U22GALAXY.");
         }
 
+        if (await LoyaltyReservations.WebBookings(db, order.Member.MemberId, order.OrderId, now)
+            .AnyAsync(p => p.BookingVoucherCode == code, ct))
+            return new(Error: "Mã đổi thưởng đang được giữ cho một giao dịch khác.");
         var stored = await db.CustomerVouchers.SingleOrDefaultAsync(v =>
             v.Code == code && v.MemberId == order.MemberId && v.UsedByOrderId == null, ct);
         if (stored is null)
@@ -712,15 +775,21 @@ public sealed class CustomerBookingService(
             return new(code, 40_000, Stored: stored);
         if (stored.RewardCode == "COMBO_COUPLE")
         {
-            var ids = products.Select(p => p.ProductId).ToArray();
-            var comboId = await db.Products.Where(p => ids.Contains(p.ProductId) && p.CategoryCode == "Combo" &&
-                (p.ProductCode == "DEMO-FNB-COMBO" || p.ProductName == "Combo đôi"))
-                .OrderBy(p => p.ProductId).Select(p => (int?)p.ProductId).FirstOrDefaultAsync(ct);
-            if (comboId is int id)
-                return new(code, ProductDiscount: products.Single(p => p.ProductId == id).UnitPrice, Stored: stored);
+            decimal productDiscount = await GetComboVoucherDiscountAsync(products, ct);
+            if (productDiscount > 0)
+                return new(code, ProductDiscount: productDiscount, Stored: stored);
             return new(Error: "Hãy chọn Combo đôi để dùng mã đổi thưởng.");
         }
         return new(Error: "Mã vé miễn phí chỉ áp dụng cho suất 2D.");
+    }
+
+    private async Task<decimal> GetComboVoucherDiscountAsync(List<OrderProduct> products, CancellationToken ct)
+    {
+        var ids = products.Select(p => p.ProductId).ToArray();
+        var comboId = await db.Products.Where(p => ids.Contains(p.ProductId) && p.CategoryCode == "Combo" &&
+            (p.ProductCode == "DEMO-FNB-COMBO" || p.ProductName == "Combo đôi"))
+            .OrderBy(p => p.ProductId).Select(p => (int?)p.ProductId).FirstOrDefaultAsync(ct);
+        return comboId is int id ? products.Single(p => p.ProductId == id).UnitPrice : 0;
     }
 
     private async Task ReleaseDraftHoldsForMemberAsync(int memberId, int showtimeId, int? specificOrderId, CancellationToken ct)

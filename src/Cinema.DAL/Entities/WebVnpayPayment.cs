@@ -12,5 +12,8 @@ public sealed class WebVnpayPayment
     public DateTime ExpiresAtUtc { get; set; }
     public string RequestJson { get; set; } = "";
     public string QuoteJson { get; set; } = "";
+    public long BookingPoints { get; set; }
+    public string? BookingVoucherCode { get; set; }
+    public int? BookingMemberRewardId { get; set; }
     public string? GatewayReference { get; set; }
 }

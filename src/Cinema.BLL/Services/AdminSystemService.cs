@@ -16,6 +16,8 @@ namespace Cinema.BLL.Services;
 public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserAccount> hasher, IConfiguration configuration)
 {
     private static readonly TimeSpan StaleOrderAge = TimeSpan.FromHours(24);
+    private const int SchemaVersion = 17;
+    private const string BackupDescription = "Storyline Cinema schema 17";
 
     // =====================================================================
     // Bảo trì dữ liệu
@@ -30,10 +32,13 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         int staleOrders = await db.Orders.CountAsync(o =>
             (o.Status == "Draft" || o.Status == "PendingPayment") && o.CreatedAtUtc < staleBefore &&
             !db.Tickets.Any(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null), ct);
-        int ticketsWithoutPayment = await db.Tickets.CountAsync(t => t.CancelledAtUtc == null &&
-            db.Orders.Any(o => o.OrderId == t.OrderId && o.Status != "Paid"), ct);
-        int ticketsOnCancelledShowtimes = await db.Tickets.CountAsync(t => t.CancelledAtUtc == null &&
-            db.Showtimes.Any(s => s.ShowtimeId == t.ShowtimeId && s.SalesStatus == "Cancelled"), ct);
+        var unusedTickets = db.Tickets.Where(t => t.CancelledAtUtc == null && t.CheckedInAtUtc == null);
+        int ticketsWithoutPayment = await unusedTickets.CountAsync(t => t.OrderNavigation.Status != "Paid" &&
+            t.OrderNavigation.Status != "Refunded", ct);
+        int ticketsOnCancelledShowtimes = await unusedTickets.CountAsync(t =>
+            t.OrderNavigation.Showtime.SalesStatus == "Cancelled" && t.OrderNavigation.Status == "Paid" &&
+            !t.OrderNavigation.PaymentNeedsReview && !t.OrderNavigation.RefundRequests.Any(r => r.IsDisruption &&
+                (r.Status == "Pending" || r.Status == "Approved")), ct);
         int unlicensedShowtimes = await db.Showtimes.CountAsync(s => s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
             db.Movies.Any(m => m.MovieId == s.MovieId && m.LicenseStatus != AdminLicenseStatus.Approved), ct);
         int inactiveRoomShowtimes = await db.Showtimes.CountAsync(s => s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
@@ -99,18 +104,25 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
     /// <summary>Sao lưu toàn bộ CSDL ra file .bak (COPY_ONLY để không ảnh hưởng chuỗi sao lưu khác).</summary>
     public async Task<AdminBackupRow> BackupAsync(int actor, CancellationToken ct)
     {
+        bool schemaMatches = await db.Database.SqlQueryRaw<int>("""
+            SELECT TRY_CONVERT(int, value) AS [Value] FROM sys.extended_properties
+            WHERE class = 0 AND name = N'CinemaSchemaVersion' AND TRY_CONVERT(int, value) IS NOT NULL
+            """).AnyAsync(version => version == SchemaVersion, ct);
+        if (!schemaMatches)
+            throw new BusinessRuleException("backup_schema_mismatch", "Cơ sở dữ liệu chưa ở đúng phiên bản của ứng dụng để tạo bản sao lưu tương thích.");
         string directory = await BackupDirectoryAsync(ct)
             ?? throw new BusinessRuleException("backup_directory_missing",
                 "Không xác định được thư mục sao lưu của SQL Server. Hãy khai báo Backup:Directory trong appsettings.");
-        string fileName = $"{DatabaseName}_{DateTime.Now:yyyyMMdd_HHmmss}.bak";
+        string fileName = $"{DatabaseName}_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.bak";
         string path = Path.Combine(directory, fileName);
 
         db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
         try
         {
             await db.Database.ExecuteSqlRawAsync(
-                $"BACKUP DATABASE {Quote(DatabaseName)} TO DISK = @path WITH COPY_ONLY, INIT, CHECKSUM, NAME = @name;",
-                new object[] { new SqlParameter("@path", path), new SqlParameter("@name", $"STORYLINE {fileName}") }, ct);
+                "BACKUP DATABASE @database TO DISK = @path WITH COPY_ONLY, INIT, CHECKSUM, NAME = @name, DESCRIPTION = @description;",
+                new object[] { new SqlParameter("@database", DatabaseName), new SqlParameter("@path", path),
+                    new SqlParameter("@name", $"STORYLINE {fileName}"), new SqlParameter("@description", BackupDescription) }, ct);
         }
         catch (SqlException ex)
         {
@@ -122,7 +134,7 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         await db.SaveChangesAsync(ct);
         var latest = await BackupHistoryAsync(null, ct);
         return latest.FirstOrDefault(row => string.Equals(row.FilePath, path, StringComparison.OrdinalIgnoreCase))
-               ?? new AdminBackupRow(0, fileName, path, DateTimeOffset.Now, 0, null, File.Exists(path));
+               ?? new AdminBackupRow(0, fileName, path, DateTimeOffset.Now, 0, null, File.Exists(path), SchemaCompatible: true);
     }
 
     /// <summary>
@@ -132,26 +144,50 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
     public async Task RestoreAsync(int actor, int backupId, AdminReauthInput input, CancellationToken ct)
     {
         await ReauthenticateAsync(actor, input, ct);
-        var backup = (await BackupHistoryAsync(backupId, ct)).FirstOrDefault()
+        var backup = (await ReadBackupHistoryAsync(backupId, ct)).FirstOrDefault()
                      ?? throw BusinessRuleException.NotFound("backup_not_found", "Không tìm thấy bản sao lưu này.");
+        if (!IsCompatible(backup))
+            throw new BusinessRuleException("backup_schema_mismatch",
+                "Bản sao lưu chưa được xác nhận tương thích với phiên bản này. Phục hồi vào cơ sở dữ liệu riêng và cập nhật lược đồ trước.");
         string databaseName = DatabaseName;
         string connectionString = db.Database.GetConnectionString()
                                   ?? throw new InvalidOperationException("Missing connection string.");
         var builder = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master", Pooling = false };
 
-        // Từ đây không hủy giữa chừng: dừng ở bước SINGLE_USER sẽ khóa CSDL với mọi người dùng khác.
         await using (var connection = new SqlConnection(builder.ConnectionString))
         {
-            await connection.OpenAsync(CancellationToken.None);
-            await ExecuteAsync(connection, $"ALTER DATABASE {Quote(databaseName)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;");
+            await connection.OpenAsync(ct);
             try
             {
-                await ExecuteAsync(connection, $"RESTORE DATABASE {Quote(databaseName)} FROM DISK = @path WITH REPLACE;",
-                    new SqlParameter("@path", backup.FilePath));
+                await using (var header = connection.CreateCommand())
+                {
+                    header.CommandText = "RESTORE HEADERONLY FROM DISK = @path WITH FILE = @position;";
+                    header.Parameters.AddWithValue("@path", backup.FilePath);
+                    header.Parameters.AddWithValue("@position", backup.Position);
+                    await using var reader = await header.ExecuteReaderAsync(ct);
+                    if (!await reader.ReadAsync(ct) || reader["BackupSetGUID"] is not Guid setId || setId != backup.SetId ||
+                        !Equals(reader["BackupDescription"], BackupDescription) || !Equals(reader["DatabaseName"], databaseName))
+                        throw new BusinessRuleException("backup_file_mismatch", "Tệp sao lưu hiện tại không khớp bản đã chọn trong lịch sử.");
+                }
+                await ExecuteAsync(connection, "RESTORE VERIFYONLY FROM DISK = @path WITH FILE = @position, CHECKSUM;",
+                    new SqlParameter("@path", backup.FilePath), new SqlParameter("@position", backup.Position));
             }
             catch (SqlException ex)
             {
-                throw new BusinessRuleException("restore_failed", $"Phục hồi thất bại, dữ liệu hiện tại được giữ nguyên. Chi tiết: {ex.Message}", 500);
+                throw new BusinessRuleException("backup_verify_failed", $"Không xác minh được tệp sao lưu. Chi tiết: {ex.Message}");
+            }
+            ct.ThrowIfCancellationRequested();
+            // Once single-user mode is entered, complete the restore or return the database to multi-user mode.
+            await ExecuteAsync(connection, $"ALTER DATABASE {Quote(databaseName)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;");
+            try
+            {
+                await ExecuteAsync(connection, "RESTORE DATABASE @database FROM DISK = @path WITH FILE = @position, REPLACE, CHECKSUM;",
+                    new SqlParameter("@database", databaseName), new SqlParameter("@path", backup.FilePath),
+                    new SqlParameter("@position", backup.Position));
+            }
+            catch (SqlException ex)
+            {
+                throw new BusinessRuleException("restore_failed", $"Phục hồi thất bại. Chi tiết: {ex.Message}", 500);
             }
             finally
             {
@@ -214,12 +250,23 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
 
     private async Task<List<AdminBackupRow>> BackupHistoryAsync(int? backupId, CancellationToken ct)
     {
+        var rows = await ReadBackupHistoryAsync(backupId, ct);
+        return rows.Select(row => new AdminBackupRow(row.Id, Path.GetFileName(row.FilePath), row.FilePath,
+            new DateTimeOffset(row.FinishedAt, TimeZoneInfo.Local.GetUtcOffset(row.FinishedAt)),
+            row.SizeMb, row.CreatedBy, File.Exists(row.FilePath), IsCompatible(row))).ToList();
+    }
+
+    private static bool IsCompatible(BackupHistoryRow row) => row.Description == BackupDescription && row.SetId.HasValue && row.Position > 0;
+
+    private async Task<List<BackupHistoryRow>> ReadBackupHistoryAsync(int? backupId, CancellationToken ct)
+    {
         try
         {
-            var rows = await db.Database.SqlQueryRaw<BackupHistoryRow>("""
+            return await db.Database.SqlQueryRaw<BackupHistoryRow>("""
                 SELECT TOP (50) CAST(b.backup_set_id AS int) AS Id, m.physical_device_name AS FilePath,
                        b.backup_finish_date AS FinishedAt, CAST(b.backup_size / 1048576.0 AS decimal(18,2)) AS SizeMb,
-                       b.user_name AS CreatedBy
+                       b.user_name AS CreatedBy, b.description AS Description, b.backup_set_uuid AS SetId,
+                       CAST(b.position AS int) AS Position
                 FROM msdb.dbo.backupset AS b
                 JOIN msdb.dbo.backupmediafamily AS m ON m.media_set_id = b.media_set_id
                 WHERE b.database_name = @database AND b.type = 'D' AND m.device_type = 2
@@ -229,10 +276,6 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
                 new SqlParameter("@database", DatabaseName),
                 new SqlParameter("@id", System.Data.SqlDbType.Int) { Value = (object?)backupId ?? DBNull.Value })
                 .ToListAsync(ct);
-            return rows.Select(row => new AdminBackupRow(row.Id, Path.GetFileName(row.FilePath), row.FilePath,
-                    new DateTimeOffset(row.FinishedAt, TimeZoneInfo.Local.GetUtcOffset(row.FinishedAt)),
-                    row.SizeMb, row.CreatedBy, File.Exists(row.FilePath)))
-                .ToList();
         }
         catch (SqlException ex)
         {
@@ -287,5 +330,8 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         public DateTime FinishedAt { get; set; }
         public decimal SizeMb { get; set; }
         public string? CreatedBy { get; set; }
+        public string? Description { get; set; }
+        public Guid? SetId { get; set; }
+        public int Position { get; set; }
     }
 }

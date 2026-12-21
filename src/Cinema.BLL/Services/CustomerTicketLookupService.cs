@@ -399,9 +399,10 @@ public sealed class CustomerTicketLookupService(
                     op.Quantity,
                     LineTotal = op.LineAmount ?? (op.UnitPrice * op.Quantity)
                 }).ToList(),
-                LatestRefund = o.RefundRequests
-                    .OrderByDescending(r => r.RequestedAtUtc)
-                    .Select(r => new { r.RequestCode, r.Status, r.RefundFee, r.PaidOrderAmount })
+                LatestRefund = o.RefundRequests.Where(r => !r.IsRecordedInstallment)
+                    .OrderByDescending(r => r.Status == "Approved" || r.Status == "Pending")
+                    .ThenByDescending(r => r.RefundRequestId)
+                    .Select(r => new { r.RequestCode, r.Status, r.RefundFee, r.PriorPaidAmount })
                     .FirstOrDefault()
             })
             .SingleOrDefaultAsync(ct);
@@ -411,10 +412,12 @@ public sealed class CustomerTicketLookupService(
         DateTime nowUtc = DateTime.UtcNow;
         bool isCheckedIn = order.Tickets.Any(t => t.CheckedInAtUtc != null);
         bool isRefunded = order.Status == "Refunded" || order.LatestRefund?.Status == "Refunded" || order.Tickets.All(t => t.CancelledAtUtc != null);
-        bool isRefundPending = !isRefunded && (order.LatestRefund?.Status == "Pending" || order.LatestRefund?.Status == "Approved");
+        bool isRefundApproved = !isRefunded && order.LatestRefund?.Status == "Approved";
+        bool isRefundPending = !isRefunded && (order.LatestRefund?.Status == "Pending" || isRefundApproved);
 
         string status = order.PaymentNeedsReview ? "Chờ xác minh thanh toán" :
             isRefunded ? "Đã hoàn vé"
+            : isRefundApproved ? "Đã duyệt · Chờ hoàn tiền"
             : isRefundPending
                 ? "Chờ duyệt hoàn vé"
                 : isCheckedIn
@@ -426,7 +429,7 @@ public sealed class CustomerTicketLookupService(
         var settings = await settingsService.GetEffectiveSettingsAsync(ct);
         int activeTicketCount = Math.Max(1, order.Tickets.Count(t => t.CancelledAtUtc == null));
         decimal fee = order.LatestRefund?.RefundFee ?? RefundPolicy.Fee(order.TotalAmount, activeTicketCount, settings.FixedRefundFee);
-        decimal net = Math.Max(0, order.TotalAmount - fee);
+        decimal net = Math.Max(0, order.TotalAmount - fee - (order.LatestRefund?.PriorPaidAmount ?? 0));
         var local = ToLocal(order.StartsAtUtc);
         var addOnIds = db.WebVnpayPayments.Where(p => p.OrderId == orderId && p.State == "Paid" && p.AddOnOrderId != null)
             .Select(p => p.AddOnOrderId);
@@ -438,11 +441,12 @@ public sealed class CustomerTicketLookupService(
                 Products = o.OrderProducts.Select(line => new CustomerTicketComboDto(
                     line.ProductNameAtSale, line.Quantity, line.LineAmount ?? line.UnitPrice * line.Quantity)).ToList(),
                 Delivered = o.OrderProducts.Any(line => line.FulfilledAtUtc != null),
-                HasRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved")
+                HasRefund = o.RefundRequests.Any(r => r.Status == "Approved" ||
+                    (r.Status == "Pending" && (r.IsDisruption || order.StartsAtUtc > nowUtc)))
             }).ToListAsync(ct);
         var addOns = addOnOrders.Select(o => new CustomerAddOnDto(o.OrderId, o.OrderCode, o.Total, o.Products,
             o.Status == "Refunded" ? "Đã hoàn tiền" : o.HasRefund ? "Chờ xử lý hoàn tiền" : o.Delivered ? "Đã giao" : "Đã thanh toán",
-            o.Status == "Paid" && !o.HasRefund && !o.Delivered &&
+            o.Status == "Paid" && !o.HasRefund && !o.Delivered && !order.ShowtimeCancelled &&
                 order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes))).ToArray();
 
         var remaining = order.Tickets.Where(t => t.CancelledAtUtc == null && t.CheckedInAtUtc == null)
@@ -452,7 +456,7 @@ public sealed class CustomerTicketLookupService(
             order.OrderId,
             order.OrderCode,
             order.Tickets[0].TicketCode,
-            order.PaymentNeedsReview || order.ShowtimeCancelled ? Guid.Empty : order.Tickets[0].QrToken,
+            order.PaymentNeedsReview || order.ShowtimeCancelled || isRefundApproved ? Guid.Empty : order.Tickets[0].QrToken,
             order.MovieTitle,
             order.FormatCode,
             string.IsNullOrWhiteSpace(order.AgeRating) ? "P" : order.AgeRating,
@@ -470,7 +474,8 @@ public sealed class CustomerTicketLookupService(
                 !isCheckedIn && !isRefundPending && !isRefunded,
             CanRequestRefund: order.Status == "Paid" && !order.PaymentNeedsReview && !order.ShowtimeCancelled && !order.HasDeliveredProducts && !isCheckedIn && !isRefundPending && !isRefunded && order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes),
             RefundCutoffMinutes: settings.RefundCutoffMinutes,
-            QrPayload: remaining.Length > 0 && !isRefunded && !order.PaymentNeedsReview && !order.ShowtimeCancelled ? OrderTicketQr.Create(remaining) : null,
+            QrPayload: remaining.Length > 0 && !isRefunded && !isRefundApproved && !order.PaymentNeedsReview &&
+                !order.ShowtimeCancelled ? OrderTicketQr.Create(remaining) : null,
             AddOns: addOns);
     }
 

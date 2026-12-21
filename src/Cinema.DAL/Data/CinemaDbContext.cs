@@ -428,9 +428,9 @@ public partial class CinemaDbContext : DbContext
 
             entity.HasIndex(e => e.RequestCode, "UQ_RefundRequests_Code").IsUnique();
 
-            entity.HasIndex(e => e.OrderId, "UX_RefundRequests_ActiveOrder")
+            entity.HasIndex(e => new { e.OrderId, e.IsRecordedInstallment }, "UX_RefundRequests_ActiveOrder")
                 .IsUnique()
-                .HasFilter("([Status]<>'Rejected')");
+                .HasFilter("([Status]<>'Rejected' AND [Status]<>'Expired')");
 
             entity.HasIndex(e => e.BankRefundReference, "UX_RefundRequests_BankReference")
                 .IsUnique()
@@ -443,8 +443,9 @@ public partial class CinemaDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(400);
             entity.Property(e => e.RefundAmount)
-                .HasComputedColumnSql("([PaidOrderAmount]-[RefundFee])", false)
-                .HasColumnType("decimal(20, 0)");
+                .HasComputedColumnSql("([PaidOrderAmount]-[RefundFee]-[PriorPaidAmount])", false)
+                .HasColumnType("decimal(21, 0)");
+            entity.Property(e => e.PriorPaidAmount).HasColumnType("decimal(19, 0)");
             entity.Property(e => e.RefundFee).HasColumnType("decimal(19, 0)");
             entity.Property(e => e.RefundMethod)
                 .HasMaxLength(8)

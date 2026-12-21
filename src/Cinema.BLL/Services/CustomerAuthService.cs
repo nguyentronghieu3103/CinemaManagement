@@ -474,10 +474,13 @@ public sealed class CustomerAuthService(
 
         if (account?.Member is null) return null;
         var member = account.Member;
+        DateTime nowUtc = DateTime.UtcNow;
 
         var orders = await db.Orders.AsNoTracking()
-            .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null && !o.PaymentNeedsReview)
+            .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null && !o.PaymentNeedsReview &&
+                o.TicketOrderNavigations.Any())
             .OrderByDescending(o => o.CreatedAtUtc)
+            .ThenByDescending(o => o.OrderId)
             .Take(25)
             .Select(o => new
             {
@@ -489,6 +492,7 @@ public sealed class CustomerAuthService(
                 o.Showtime.FormatCode,
                 Room = o.Showtime.Auditorium.AuditoriumName,
                 o.Showtime.StartsAtUtc,
+                ShowtimeCancelled = o.Showtime.SalesStatus == "Cancelled",
                 Tickets = db.Tickets
                     .Where(t => t.OrderId == o.OrderId)
                     .Select(t => new
@@ -504,15 +508,13 @@ public sealed class CustomerAuthService(
                     op.Quantity,
                     LineTotal = op.LineAmount ?? (op.UnitPrice * op.Quantity)
                 }).ToList(),
-                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
-                HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded")
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" && (r.IsDisruption || o.Showtime.StartsAtUtc > nowUtc)),
+                HasApprovedRefund = o.RefundRequests.Any(r => r.Status == "Approved"),
+                HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded" && !r.IsRecordedInstallment)
             })
             .ToListAsync(ct);
 
-        DateTime nowUtc = DateTime.UtcNow;
-
         var ticketDtos = orders
-            .Where(o => o.Tickets.Count > 0)
             .Select(o =>
             {
                 var local = ToLocal(o.StartsAtUtc);
@@ -520,13 +522,15 @@ public sealed class CustomerAuthService(
                 bool isCheckedIn = o.Tickets.Any(t => t.CheckedInAtUtc != null);
                 string status = isCancelled
                     ? "Đã hủy / hoàn vé"
-                    : o.HasPendingRefund
-                        ? "Chờ duyệt hoàn vé"
-                        : isCheckedIn
+                    : o.HasApprovedRefund ? "Đã duyệt · Chờ hoàn tiền"
+                    : o.HasPendingRefund ? "Chờ duyệt hoàn vé"
+                    : o.ShowtimeCancelled ? "Suất chiếu đã hủy"
+                    : isCheckedIn
                             ? "Đã vào rạp"
                             : "Hợp lệ · Chưa check-in";
 
-                bool isUpcoming = !isCancelled && !isCheckedIn && !o.HasPendingRefund && o.StartsAtUtc >= nowUtc.AddMinutes(-30);
+                bool isUpcoming = !isCancelled && !o.ShowtimeCancelled && !isCheckedIn && !o.HasPendingRefund &&
+                    !o.HasApprovedRefund && o.StartsAtUtc >= nowUtc.AddMinutes(-30);
 
                 return new CustomerOrderTicketDto(
                     o.Tickets[0].TicketCode ?? o.OrderCode,
@@ -553,7 +557,9 @@ public sealed class CustomerAuthService(
                 Amount = o.TotalAmount ?? o.Subtotal,
                 o.CreatedAtUtc,
                 StartsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.StartsAtUtc : null,
-                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved"),
+                ShowtimeCancelled = o.Showtime != null && o.Showtime.SalesStatus == "Cancelled",
+                HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Approved" ||
+                    (r.Status == "Pending" && (r.IsDisruption || o.Showtime!.StartsAtUtc > nowUtc))),
                 TicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null),
                 UncheckedTicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null && t.CheckedInAtUtc == null),
                 ComboQty = o.OrderProducts.Sum(op => (int?)op.Quantity) ?? 0
@@ -578,7 +584,8 @@ public sealed class CustomerAuthService(
         }
 
         int upcomingTickets = memberOrdersSummary
-            .Where(x => !x.HasPendingRefund && x.StartsAtUtc.HasValue && x.StartsAtUtc.Value >= nowUtc.AddMinutes(-30))
+            .Where(x => !x.HasPendingRefund && !x.ShowtimeCancelled && x.StartsAtUtc.HasValue &&
+                x.StartsAtUtc.Value >= nowUtc.AddMinutes(-30))
             .Sum(x => x.UncheckedTicketCount);
 
         var stats = new CustomerDashboardStatsDto(
@@ -705,8 +712,9 @@ public sealed class CustomerAuthService(
             if (member is null)
                 return new(false, "Không tìm thấy hồ sơ hội viên.");
 
-            if (member.SpendablePoints < reward.Cost)
-                return new(false, $"Bạn cần {reward.Cost} điểm để đổi \"{reward.Title}\" nhưng hiện chỉ còn {member.SpendablePoints} điểm.");
+            long available = await LoyaltyReservations.AvailablePointsAsync(db, member, null, ct);
+            if (available < reward.Cost)
+                return new(false, $"Bạn cần {reward.Cost} điểm để đổi \"{reward.Title}\". Hiện có {available} điểm khả dụng.");
 
             string voucher = $"SL-{Guid.NewGuid():N}"[..19].ToUpperInvariant();
 
@@ -760,7 +768,7 @@ public sealed class CustomerAuthService(
         matches.Count == 1 && matches[0].IsActive && matches[0].UserAccountId is null &&
         matches[0].Phone == phone && string.Equals(matches[0].Email, email, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsBirthDateValid(DateOnly? date)
+    internal static bool IsBirthDateValid(DateOnly? date)
     {
         var today = DateOnly.FromDateTime(ToLocal(DateTime.UtcNow).DateTime);
         return date is null || (date <= today && date >= today.AddYears(-120));

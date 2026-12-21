@@ -111,7 +111,7 @@
         const esc = window.StorylineValidator.escapeHtml;
         const box = document.getElementById("lookupResult");
         const isCheckedIn = tk.status.includes("vào rạp");
-        const isRefundPending = tk.status.includes("Chờ duyệt");
+        const isRefundPending = tk.status.includes("Chờ duyệt") || tk.status.includes("Chờ hoàn tiền");
         const isRefunded = tk.status.includes("Đã hoàn");
         const badgeCls = isCheckedIn ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : isRefunded ? "bg-danger" : "bg-success";
         const canAdd = tk.isRealDb ? tk.canAddCombo : (!isCheckedIn && !isRefundPending && !isRefunded);
@@ -145,9 +145,9 @@
                         </div>
 
                         <div class="d-flex flex-wrap gap-2 mt-3">
-                            <button type="button" class="btn-brand btn-sm" onclick="downloadCurrentLookupTicket()">
+                            ${tk.qrPayload ? `<button type="button" class="btn-brand btn-sm" onclick="downloadCurrentLookupTicket()">
                                 <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
-                            </button>
+                            </button>` : ''}
                             ${canAdd ? `<button type="button" class="btn-outline-theme btn-sm" onclick="openAddComboModal()"><i class="bi bi-cup-straw me-1 text-brand"></i>Mua Thêm Bắp Nước</button>` : ''}
                             <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()">
                                 <i class="bi bi-printer me-1"></i>In Vé

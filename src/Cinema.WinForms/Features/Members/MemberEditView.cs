@@ -1,4 +1,5 @@
 using Cinema.Shared.DTOs;
+using Cinema.Shared;
 
 namespace Cinema.WinForms.Features.Members;
 
@@ -7,7 +8,8 @@ public partial class MemberEditView : UserControl
     public MemberEditView()
     {
         InitializeComponent();
-        btnSave.Click += (_, _) => SaveRequested?.Invoke(new PosMemberEdit(txtFullName.Text));
+        btnSave.Click += (_, _) => SaveRequested?.Invoke(new PosMemberEdit(txtFullName.Text,
+            birthDatePicker.Checked ? DateOnly.FromDateTime(birthDatePicker.Value) : null));
     }
 
     internal event EventHandler? CancelRequested;
@@ -25,7 +27,12 @@ public partial class MemberEditView : UserControl
         txtFullName.Text = member.FullName;
         lblPhoneValue.Text = member.Phone;
         lblEmailValue.Text = member.Email ?? "—";
-        lblBirthDateValue.Text = member.BirthDate?.ToString("dd/MM/yyyy") ?? "—";
+        birthDatePicker.MaxDate = DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).Date;
+        birthDatePicker.MinDate = birthDatePicker.MaxDate.AddYears(-120);
+        var birth = member.BirthDate?.ToDateTime(TimeOnly.MinValue);
+        bool validBirth = birth >= birthDatePicker.MinDate && birth <= birthDatePicker.MaxDate;
+        birthDatePicker.Value = validBirth ? birth!.Value : birthDatePicker.MaxDate;
+        birthDatePicker.Checked = validBirth;
         lblTierValue.Text = member.Tier;
         lblTierValue.ForeColor = member.Tier == "Gold" ? Color.FromArgb(146, 64, 14) : ForeColor;
         lblPointsValue.Text = $"{member.SpendablePoints:N0} điểm";

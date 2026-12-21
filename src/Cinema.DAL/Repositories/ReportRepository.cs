@@ -34,7 +34,8 @@ public sealed class ReportRepository(CinemaDbContext db)
             {
                 At = refund.ProcessedAtUtc!.Value,
                 Amount = refund.RefundAmount ?? 0,
-                Concessions = refund.PaidOrderAmount - refund.Order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
+                Concessions = refund.PaidOrderAmount - refund.PriorPaidAmount -
+                    refund.Order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
                 MovieId = refund.Order.ShowtimeId != null ? (int?)refund.Order.Showtime.MovieId : null,
                 MovieTitle = refund.Order.Showtime.Movie.Title,
                 refund.Order.Showtime.Movie.Genre
