@@ -70,7 +70,7 @@ public partial class FrmApprovalQueue : Form
         var selected = Selected;
         bool independentReviewer = selected is not null && selected.RequestedBy != userId;
         btnApprove.Enabled = !busy && independentReviewer && selected?.Status == PosRefundStatus.Pending;
-        btnReject.Enabled = !busy && independentReviewer;
+        btnReject.Enabled = !busy && independentReviewer && selected is { NeedsPayoutReconciliation: false, PriorRefundId: null };
         previous.Enabled = !busy && page > 1;
         next.Enabled = !busy && page < pageCount;
         refresh.Enabled = !busy && api is not null;
@@ -130,7 +130,8 @@ public partial class FrmApprovalQueue : Form
                     $"Người gửi {refund.Requester} · {refund.RequestedAt:dd/MM/yyyy HH:mm}",
                     $"Lý do {refund.Reason}", refund.Note ?? string.Empty,
                     $"Đã trả {OrderDisplay.Money(refund.Paid)} · Phí {OrderDisplay.Money(refund.Fee)} · Hoàn {OrderDisplay.Money(refund.Amount)}",
-                    approve ? order.Quote.Detail : string.Empty
+                    refund.PriorRefundId != null ? $"Đã ghi nhận trước đó {OrderDisplay.Money(refund.PriorPaidAmount)}." :
+                        approve ? order.Quote.Detail : string.Empty
                 ])
             };
             using var note = new TextBox

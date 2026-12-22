@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -14,21 +15,30 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
     private IQueryable<Order> OrderForPos(int orderId) => db.Orders.Where(order =>
         order.OrderId == orderId && order.SalesChannel == "POS" && order.ShowtimeId != null);
 
-    private Task<CheckoutOrder?> ReadOrderAsync(int orderId, CancellationToken ct) =>
-        (from order in OrderForPos(orderId)
+    private Task<CheckoutOrder?> ReadOrderAsync(int orderId, CancellationToken ct)
+    {
+        var showtimesOnSale = db.Showtimes.ForSaleAt(db, DateTime.UtcNow);
+        return (from order in OrderForPos(orderId)
          join member in db.Members on order.MemberId equals (int?)member.MemberId into members
          from member in members.DefaultIfEmpty()
          select new CheckoutOrder(order.OrderId, order.OrderCode, order.CreatedByUserId, order.ShiftId,
              order.ShowtimeId!.Value, order.Showtime.FormatCode, order.Showtime.StartsAtUtc,
-             order.Showtime.SalesStatus == "OnSale" && order.Showtime.Auditorium.IsActive,
+             showtimesOnSale.Any(s => s.ShowtimeId == order.ShowtimeId),
              order.Status, order.TotalAmount ?? 0, order.Subtotal, (int?)member.MemberId, order.PaymentMethod,
              order.PaidAtUtc, order.CashReceived, order.BankReference)).SingleOrDefaultAsync(ct);
+    }
 
     public async Task<PosMember?> FindMemberAsync(string phone, CancellationToken ct)
     {
         var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(member => member.Phone == phone && member.IsActive, ct);
-        return member is null ? null : new(member.MemberId, member.MemberCode, member.FullName, member.TierCode,
-            await AvailablePointsAsync(member, null, ct));
+        if (member is null)
+            return null;
+        var reservedRewards = LoyaltyReservations.ReservedRewards(db, member.MemberId, null, DateTime.UtcNow);
+        return new(member.MemberId, member.MemberCode, member.FullName, member.TierCode,
+            await LoyaltyReservations.AvailablePointsAsync(db, member, null, ct),
+            await db.MemberRewards.CountAsync(reward => reward.MemberId == member.MemberId && reward.Status == "Available" &&
+                (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > DateTime.UtcNow) &&
+                !reservedRewards.Contains(reward.MemberRewardId), ct));
     }
 
     public async Task<PosPaidSale> PayCashAsync(int employeeId, int orderId, PosCashPayment payment,
@@ -37,8 +47,8 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         await using var transaction = await LockOrderAsync(orderId, ct);
         var order = await RequireOrderAsync(orderId, employeeId, ct);
         if (order.Status == "Paid" && order.BankReference is null && order.MemberId == payment.MemberId &&
-            order.Subtotal - order.Total == PosMemberPolicy.GetDiscount(payment.PointsToRedeem) &&
-            (order.CashReceived == payment.CashReceived || (order.Total == 0 && payment.CashReceived == 0)))
+            (order.CashReceived == payment.CashReceived || (order.Total == 0 && payment.CashReceived == 0)) &&
+            await MatchesCashRetryAsync(order, payment, ct))
             return await ReadSaleAsync(order, ct);
 
         if (payment.CashReceived < 0 ||
@@ -51,7 +61,8 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
             throw new PosPaymentException("qr_pending", "Hãy hủy mã QR trước khi thu tiền mặt.");
 
         await EnsureNoVnpayPaymentAsync(orderId, ct);
-        await CompleteAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, payment.CashReceived, null, ct);
+        await CompleteAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, payment.CashReceived, null, ct,
+            useFreeTicket: payment.UseFreeTicket);
         var sale = await ReadSaleAsync(await RequireOrderAsync(orderId, employeeId, ct), ct);
         await transaction.CommitAsync(ct);
         return sale;
@@ -66,7 +77,7 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         await using var transaction = await LockOrderAsync(orderId, ct);
         var order = await RequireOrderAsync(orderId, employeeId, ct);
         await EnsureNoVnpayPaymentAsync(orderId, ct);
-        var quote = await ValidateAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, ct);
+        var quote = await ValidateAsync(order, payment.MemberId, payment.Seats, payment.PointsToRedeem, ct, payment.UseFreeTicket);
         decimal amount = order.Subtotal - quote.Discount;
         if (amount <= 0)
             throw new PosPaymentException("zero_total", "Đơn không cần thu tiền. Chọn Tiền mặt và xác nhận.");
@@ -79,6 +90,8 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
 
         attempt.AttemptId = Guid.NewGuid();
         attempt.MemberId = payment.MemberId;
+        attempt.MemberRewardId = quote.MemberRewardId;
+        attempt.FreeTicketDiscount = quote.FreeTicketDiscount;
         attempt.ExpiresAtUtc = quote.ExpiresAtUtc;
         attempt.Amount = amount;
         attempt.SeatsJson = JsonSerializer.Serialize(payment.Seats);
@@ -135,8 +148,9 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         if (state != "Waiting")
             return new(attemptId, order.Code, attempt.Amount, state);
         var seats = JsonSerializer.Deserialize<PosSeatChoice[]>(attempt.SeatsJson) ?? [];
-        await CompleteAsync(order, attempt.MemberId, seats, PointsForAmount(order, attempt.Amount), null,
-            DemoReference(attemptId), ct);
+        await CompleteAsync(order, attempt.MemberId, seats, PointsForAmount(order, attempt.Amount, attempt.FreeTicketDiscount), null,
+            DemoReference(attemptId), ct, useFreeTicket: attempt.MemberRewardId != null,
+            rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount);
         await transaction.CommitAsync(ct);
         return new(attemptId, order.Code, attempt.Amount, "Paid");
     }
@@ -197,7 +211,8 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
     }
 
     private async Task<CheckoutQuote> ValidateAsync(CheckoutOrder order, int? memberId,
-        IReadOnlyList<PosSeatChoice> choices, long points, CancellationToken ct)
+        IReadOnlyList<PosSeatChoice> choices, long points, CancellationToken ct, bool useFreeTicket = false,
+        int? rewardId = null)
     {
         if (order.Status != "Draft")
             throw new PosPaymentException("draft_unavailable", "Đơn đã được xử lý hoặc đã hủy.");
@@ -244,19 +259,43 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
             ticketTotal + products.Sum(line => line.UnitPrice * line.Quantity) != order.Subtotal)
             throw new PosPaymentException("price_changed", "Giá vé đã thay đổi. Hãy tạo lại đơn.");
 
-        decimal discount = await ValidateDiscountAsync(order, member, points, ticketTotal, ct);
-        return new(seats, prices, products, seats.Min(seat => seat.HoldUntilUtc!.Value), member, ticketTotal, discount);
+        int? freeSeatId = null;
+        int? freeRewardId = null;
+        decimal freeDiscount = 0;
+        if (useFreeTicket)
+        {
+            if (member is null || order.Format != "2D")
+                throw new PosPaymentException("reward_unavailable", "Cần chọn hội viên có quyền vé miễn phí và suất 2D.");
+            var reservedRewards = LoyaltyReservations.ReservedRewards(db, member.MemberId, order.Id, now);
+            freeRewardId = await db.MemberRewards.AsNoTracking()
+                .Where(reward => reward.MemberId == member.MemberId && reward.Status == "Available" &&
+                    (rewardId == null || reward.MemberRewardId == rewardId) &&
+                    (reward.ExpiresAtUtc == null || reward.ExpiresAtUtc > now) && !reservedRewards.Contains(reward.MemberRewardId))
+                .OrderBy(reward => reward.ExpiresAtUtc == null).ThenBy(reward => reward.ExpiresAtUtc)
+                .ThenBy(reward => reward.MemberRewardId).Select(reward => (int?)reward.MemberRewardId).FirstOrDefaultAsync(ct);
+            if (freeRewardId is null)
+                throw new PosPaymentException("reward_unavailable", "Quyền vé miễn phí đã hết hạn hoặc đã được sử dụng.");
+            var freeSeat = expected.OrderByDescending(seat => seat.ExpectedPrice).First();
+            freeSeatId = freeSeat.SeatId;
+            freeDiscount = freeSeat.ExpectedPrice;
+        }
+        decimal discount = await ValidateDiscountAsync(order, member, points, ticketTotal - freeDiscount, ct);
+        return new(seats, prices, products, seats.Min(seat => seat.HoldUntilUtc!.Value), member,
+            ticketTotal, discount + freeDiscount, freeRewardId, freeSeatId, freeDiscount);
     }
 
     private async Task CompleteAsync(CheckoutOrder order, int? memberId, IReadOnlyList<PosSeatChoice> choices,
-        long points, decimal? cash, string? bankReference, CancellationToken ct, string bankMethod = "VietQR")
+        long points, decimal? cash, string? bankReference, CancellationToken ct, string bankMethod = "VietQR",
+        bool useFreeTicket = false, int? rewardId = null, decimal? expectedTotal = null)
     {
-        var quote = await ValidateAsync(order, memberId, choices, points, ct);
+        var quote = await ValidateAsync(order, memberId, choices, points, ct, useFreeTicket, rewardId);
         var now = DateTime.UtcNow;
         if (quote.ExpiresAtUtc <= now)
             throw new PosPaymentException("hold_expired", "Đã hết thời gian giữ ghế.");
 
         decimal total = order.Subtotal - quote.Discount;
+        if (expectedTotal is decimal expected && expected != total)
+            throw new PosPaymentException("price_changed", "Báo giá đã thay đổi. Cần kiểm tra giao dịch.");
         if (cash is decimal received && (received < total || (total == 0 && received != 0)))
             throw new PosPaymentException("invalid_cash", "Số tiền khách đưa không hợp lệ hoặc chưa đủ.");
         string? method = total == 0 ? null : bankReference is null ? "Cash" : bankMethod;
@@ -269,11 +308,12 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
             WHERE OrderId = {order.Id};
             """, ct);
 
-        decimal remainingDiscount = quote.Discount;
+        decimal remainingDiscount = quote.Discount - quote.FreeTicketDiscount;
         foreach (var seat in quote.Seats)
         {
             decimal price = quote.Prices[seat.SeatType];
-            decimal ticketDiscount = Math.Min(price, remainingDiscount);
+            bool isReward = seat.SeatId == quote.FreeSeatId;
+            decimal ticketDiscount = isReward ? 0 : Math.Min(price, remainingDiscount);
             remainingDiscount -= ticketDiscount;
             db.Tickets.Add(new Ticket
             {
@@ -285,6 +325,7 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
                 SeatTypeAtSale = seat.SeatType,
                 FacePrice = price,
                 PosPointDiscount = ticketDiscount,
+                MemberRewardId = isReward ? quote.MemberRewardId : null,
                 TicketCode = $"VE-{Guid.NewGuid():N}",
                 IssuedAtUtc = now
             });
@@ -305,6 +346,14 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         RecordPoints(order, quote, points, earned.Tier, earned.Spendable);
         await db.SaveChangesAsync(ct);
         await PromoteMemberAsync(quote.Member, earned.Tier, ct);
+    }
+
+    private async Task<bool> MatchesCashRetryAsync(CheckoutOrder order, PosCashPayment payment, CancellationToken ct)
+    {
+        var freeTicket = await db.Tickets.Where(t => t.OrderId == order.Id && t.MemberRewardId != null)
+            .Select(t => (decimal?)t.FacePrice).FirstOrDefaultAsync(ct);
+        return payment.UseFreeTicket == freeTicket.HasValue &&
+            order.Subtotal - order.Total == PosMemberPolicy.GetDiscount(payment.PointsToRedeem) + (freeTicket ?? 0);
     }
 
     private async Task<PosPaidSale> ReadSaleAsync(CheckoutOrder order, CancellationToken ct)
@@ -343,7 +392,8 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         int? MemberId, string? Method, DateTime? PaidAtUtc, decimal? CashReceived, string? BankReference);
 
     private sealed record CheckoutQuote(List<ShowtimeSeat> Seats, Dictionary<string, decimal> Prices,
-        List<OrderProduct> Products, DateTime ExpiresAtUtc, Member? Member, decimal TicketTotal, decimal Discount);
+        List<OrderProduct> Products, DateTime ExpiresAtUtc, Member? Member, decimal TicketTotal, decimal Discount, int? MemberRewardId, int? FreeSeatId,
+        decimal FreeTicketDiscount);
 }
 
 public sealed record PosDemoCheckout(Guid AttemptId, string OrderCode, decimal Amount, string State, string? Message = null);

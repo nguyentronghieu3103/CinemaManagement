@@ -18,7 +18,7 @@ public sealed record AdminErrorLogPage(IReadOnlyList<AdminErrorLogRow> Items, in
 
 // ---- Sao lưu & phục hồi ----
 public sealed record AdminBackupRow(int Id, string FileName, string FilePath, DateTimeOffset FinishedAt,
-    decimal SizeMb, string? CreatedBy, bool FileExists);
+    decimal SizeMb, string? CreatedBy, bool FileExists, bool SchemaCompatible = false);
 
 public sealed record AdminBackupOverview(string DatabaseName, string? BackupDirectory, decimal DatabaseSizeMb,
     IReadOnlyList<AdminBackupRow> Items);

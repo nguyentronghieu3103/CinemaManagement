@@ -17,8 +17,46 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
     public async Task<AdminAccountRow> CreateAsync(int actor, AdminAccountInput i, CancellationToken ct)
     { Validate(i); await EnsureUniqueAsync(i, null, ct);
       var a=new UserAccount { LoginName=i.LoginName.Trim(),DisplayName=i.DisplayName.Trim(),Email=Blank(i.Email),Phone=Blank(i.Phone),EmployeeCode=Blank(i.EmployeeCode)??await NextEmployeeCodeAsync(i.Role,ct),RoleCode=i.Role,IsActive=true,MustChangePassword=true,CreatedAtUtc=DateTime.UtcNow }; a.PasswordHash=hasher.HashPassword(a,i.InitialPassword!); db.UserAccounts.Add(a); await Audit(actor,"AccountCreated","UserAccount",a.LoginName,null,ct); await db.SaveChangesAsync(ct); return Row(a); }
-    public async Task<AdminAccountRow> UpdateAsync(int actor,int id,AdminAccountInput i,CancellationToken ct)
-    { var a=await Account(id,ct); bool isCustomer=a.RoleCode=="Customer"; Validate(i,false,isCustomer); await EnsureUniqueAsync(i, id, ct); string targetRole=isCustomer?"Customer":i.Role; if(a.RoleCode=="Admin"&&targetRole!="Admin"&&await db.UserAccounts.CountAsync(x=>x.RoleCode=="Admin"&&x.IsActive,ct)<=1)throw BusinessRuleException.Invalid("last_admin","Không thể hạ quyền Admin cuối cùng."); a.LoginName=i.LoginName.Trim();a.DisplayName=i.DisplayName.Trim();a.Email=Blank(i.Email);a.Phone=Blank(i.Phone);if(!isCustomer)a.EmployeeCode=Blank(i.EmployeeCode)??a.EmployeeCode??await NextEmployeeCodeAsync(targetRole,ct);a.RoleCode=targetRole;a.CredentialVersion++; await Audit(actor,"AccountUpdated","UserAccount",a.LoginName,null,ct);await db.SaveChangesAsync(ct);return Row(a); }
+    public async Task<AdminAccountRow> UpdateAsync(int actor, int id, AdminAccountInput input, CancellationToken ct)
+    {
+        var account = await Account(id, ct);
+        bool isCustomer = account.RoleCode == "Customer";
+        Validate(input, false, isCustomer);
+        await EnsureUniqueAsync(input, id, ct);
+        string role = isCustomer ? "Customer" : input.Role;
+        if (account.RoleCode == "Admin" && role != "Admin" &&
+            await db.UserAccounts.CountAsync(a => a.RoleCode == "Admin" && a.IsActive, ct) <= 1)
+            throw BusinessRuleException.Invalid("last_admin", "Không thể hạ quyền Admin cuối cùng.");
+
+        string? email = Blank(input.Email);
+        string? phone = Blank(input.Phone);
+        if (isCustomer)
+        {
+            await db.Entry(account).Reference(a => a.Member).LoadAsync(ct);
+            if (account.Member is { } member)
+            {
+                if (await db.Members.AnyAsync(m => m.MemberId != member.MemberId &&
+                        ((email != null && m.Email == email) || (phone != null && m.Phone == phone)), ct))
+                    throw BusinessRuleException.Invalid("member_contact_duplicate", "Email hoặc số điện thoại đã thuộc hồ sơ hội viên khác.");
+                member.Email = email;
+                member.Phone = phone ?? member.Phone;
+                member.FullName = input.DisplayName.Trim();
+            }
+        }
+        if (!string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase))
+            account.EmailVerifiedAtUtc = null;
+        account.LoginName = input.LoginName.Trim();
+        account.DisplayName = input.DisplayName.Trim();
+        account.Email = email;
+        account.Phone = isCustomer ? phone ?? account.Phone : phone;
+        if (!isCustomer)
+            account.EmployeeCode = Blank(input.EmployeeCode) ?? account.EmployeeCode ?? await NextEmployeeCodeAsync(role, ct);
+        account.RoleCode = role;
+        account.CredentialVersion++;
+        await Audit(actor, "AccountUpdated", "UserAccount", account.LoginName, null, ct);
+        await db.SaveChangesAsync(ct);
+        return Row(account);
+    }
     public async Task DeleteAccountAsync(int actor,int id,CancellationToken ct)
     { if(actor==id)throw BusinessRuleException.Invalid("self_delete","Không thể tự xóa tài khoản đang đăng nhập."); var a=await Account(id,ct); if(a.RoleCode=="Admin"&&await db.UserAccounts.CountAsync(x=>x.RoleCode=="Admin"&&x.IsActive,ct)<=1)throw BusinessRuleException.Invalid("last_admin","Không thể xóa Admin cuối cùng."); bool hasData=await db.Orders.AnyAsync(o=>o.CreatedByUserId==id,ct)||await db.Shifts.AnyAsync(s=>s.EmployeeUserId==id||s.ReviewedByUserId==id,ct)||await db.RefundRequests.AnyAsync(r=>r.RequestedByUserId==id||r.ApprovedOrRejectedByUserId==id||r.ProcessedByUserId==id,ct)||await db.AuditLogs.AnyAsync(l=>l.ActorUserId==id,ct)||await db.StockMovements.AnyAsync(m=>m.CreatedByUserId==id,ct)||await db.Members.AnyAsync(m=>m.UserAccountId==id,ct); if(hasData)throw new BusinessRuleException("account_in_use","Tài khoản đã gắn với dữ liệu giao dịch/hội viên nên không thể xóa hẳn. Hãy dùng chức năng Khóa tài khoản."); db.UserAccounts.Remove(a); await Audit(actor,"AccountDeleted","UserAccount",a.LoginName,null,ct); await db.SaveChangesAsync(ct); }
     public async Task<AdminAccountRow> StatusAsync(int actor,int id,bool active,CancellationToken ct)

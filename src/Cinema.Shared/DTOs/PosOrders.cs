@@ -20,7 +20,8 @@ public sealed record PosRefundSummary(int Id, int OrderId, string Code, string O
     int RequestedBy, string Requester, DateTimeOffset RequestedAt, string Reason, string? Note,
     string? Reviewer, DateTimeOffset? ReviewedAt, string? ReviewNote,
     decimal Paid, decimal Fee, decimal Amount, string? Payment, DateTimeOffset? ShowtimeStartsAt,
-    string? Processor, DateTimeOffset? ProcessedAt, string? BankReference);
+    string? Processor, DateTimeOffset? ProcessedAt, string? BankReference,
+    bool NeedsPayoutReconciliation = false, int? PriorRefundId = null, decimal PriorPaidAmount = 0);
 
 public sealed record PosOrderDetail(PosOrderRow Order, string? Phone, string Cashier, string? Terminal,
     DateTimeOffset? PaidAt, string? Auditorium, DateTimeOffset? ShowtimeStartsAt,
@@ -31,7 +32,7 @@ public sealed record PosOrderDetail(PosOrderRow Order, string? Phone, string Cas
 
 public sealed record PosRefundInput(string? Reason, string? Note);
 public sealed record PosRefundReview(bool Approve, string? Note);
-public sealed record PosRefundPayout(int RefundId, string? BankReference);
+public sealed record PosRefundPayout(int RefundId, string? BankReference, bool ConfirmedPriorPayout = false);
 public sealed record PosRefundQueue(int Page, int PageCount, int Total, IReadOnlyList<PosRefundSummary> Requests);
 
 public static class PosRefundStatus
@@ -39,5 +40,6 @@ public static class PosRefundStatus
     public const string Pending = "Pending";
     public const string Approved = "Approved";
     public const string Rejected = "Rejected";
+    public const string Expired = "Expired";
     public const string Refunded = "Refunded";
 }

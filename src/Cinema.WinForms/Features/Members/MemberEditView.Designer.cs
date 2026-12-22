@@ -28,7 +28,7 @@ partial class MemberEditView
         lblEmailCaption = new Label();
         lblEmailValue = new Label();
         lblBirthDateCaption = new Label();
-        lblBirthDateValue = new Label();
+        birthDatePicker = new DateTimePicker();
         lblTierCaption = new Label();
         lblTierValue = new Label();
         lblPointsCaption = new Label();
@@ -111,7 +111,7 @@ partial class MemberEditView
         lblTitle.Name = "lblTitle";
         lblTitle.Size = new Size(1100, 48);
         lblTitle.TabIndex = 0;
-        lblTitle.Text = "Cập nhật tên thành viên";
+        lblTitle.Text = "Cập nhật hồ sơ thành viên";
         lblTitle.TextAlign = ContentAlignment.MiddleLeft;
         lblTitle.UseMnemonic = false;
         // 
@@ -298,7 +298,7 @@ partial class MemberEditView
         layoutProfile.Controls.Add(lblEmailCaption, 0, 2);
         layoutProfile.Controls.Add(lblEmailValue, 1, 2);
         layoutProfile.Controls.Add(lblBirthDateCaption, 0, 3);
-        layoutProfile.Controls.Add(lblBirthDateValue, 1, 3);
+        layoutProfile.Controls.Add(birthDatePicker, 1, 3);
         layoutProfile.Controls.Add(lblTierCaption, 0, 4);
         layoutProfile.Controls.Add(lblTierValue, 1, 4);
         layoutProfile.Controls.Add(lblPointsCaption, 0, 5);
@@ -438,20 +438,14 @@ partial class MemberEditView
         lblBirthDateCaption.TextAlign = ContentAlignment.MiddleLeft;
         lblBirthDateCaption.UseMnemonic = false;
         // 
-        // lblBirthDateValue
-        // 
-        lblBirthDateValue.AutoEllipsis = true;
-        lblBirthDateValue.Dock = DockStyle.Fill;
-        lblBirthDateValue.ForeColor = Color.FromArgb(15, 23, 42);
-        lblBirthDateValue.Location = new Point(241, 124);
-        lblBirthDateValue.Margin = new Padding(0);
-        lblBirthDateValue.Name = "lblBirthDateValue";
-        lblBirthDateValue.Padding = new Padding(5, 0, 0, 0);
-        lblBirthDateValue.Size = new Size(264, 38);
-        lblBirthDateValue.TabIndex = 6;
-        lblBirthDateValue.Text = "15/08/1998";
-        lblBirthDateValue.TextAlign = ContentAlignment.MiddleLeft;
-        lblBirthDateValue.UseMnemonic = false;
+        // birthDatePicker
+        //
+        birthDatePicker.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        birthDatePicker.AccessibleName = "Ngày sinh thành viên";
+        birthDatePicker.CustomFormat = "dd/MM/yyyy";
+        birthDatePicker.Format = DateTimePickerFormat.Custom;
+        birthDatePicker.ShowCheckBox = true;
+        birthDatePicker.TabIndex = 6;
         // 
         // lblTierCaption
         // 
@@ -626,7 +620,7 @@ partial class MemberEditView
     private Label lblEmailCaption;
     private Label lblEmailValue;
     private Label lblBirthDateCaption;
-    private Label lblBirthDateValue;
+    private DateTimePicker birthDatePicker;
     private Label lblTierCaption;
     private Label lblTierValue;
     private Label lblPointsCaption;

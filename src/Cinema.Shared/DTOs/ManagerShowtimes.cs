@@ -39,4 +39,4 @@ public sealed record ManagerShowtimeInput(int MovieId, int AuditoriumId, string 
 public sealed record ManagerPricingInput(decimal Standard, decimal Vip, decimal Sweetbox, decimal Surcharge,
     string? SurchargeName);
 
-public sealed record ManagerShowtimeStatusInput(string Status);
+public sealed record ManagerShowtimeStatusInput(string Status, string? DisruptionReason = null);

@@ -10,7 +10,9 @@ public sealed class ManagerPermissionBootstrap(IServiceScopeFactory scopes) : IH
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CinemaDbContext>();
-        if (await db.RolePermissions.AnyAsync(x => x.RoleCode == "Manager", ct)) return;
+        if (await db.RolePermissions.AnyAsync(x => x.RoleCode == "Manager", ct) ||
+            await db.AuditLogs.AnyAsync(log => log.ActionCode == "PermissionsUpdated" &&
+                log.EntityType == "Role" && log.EntityKey == "Manager", ct)) return;
 
         string[] grants = ["reports:View", "reports:Export", "movies:View", "movies:Edit",
             "auditoriums:View", "auditoriums:Edit", "showtimes:View", "showtimes:Create", "showtimes:Edit",

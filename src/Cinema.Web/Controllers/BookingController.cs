@@ -7,6 +7,8 @@ namespace Cinema.Web.Controllers
         [HttpGet]
         public IActionResult SeatSelection(int? showtimeId, string? movieId, string? time, string? room, string? date)
         {
+            if (showtimeId is null or <= 0)
+                return RedirectToAction("Index", "Showtimes");
             ViewBag.ShowtimeId = showtimeId ?? 0;
             ViewBag.MovieId = movieId ?? "1";
             ViewBag.Showtime = time ?? "19:30";

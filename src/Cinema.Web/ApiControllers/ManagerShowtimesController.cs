@@ -28,5 +28,5 @@ public sealed class ManagerShowtimesController(ShowtimeService showtimes) : Mana
     /// <summary>Mở bán / dừng bán / hủy suất.</summary>
     [HttpPut("{id:int}/status")]
     public Task<IActionResult> Status(int id, ManagerShowtimeStatusInput input, CancellationToken ct) =>
-        RunAsync(_ => showtimes.UpdateStatusAsync(id, input, ct));
+        RunAsync(actor => showtimes.UpdateStatusAsync(id, actor, input, ct));
 }

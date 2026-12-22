@@ -106,15 +106,7 @@
                             <input type="tel" id="guestPhone" class="form-control form-control-theme" value="" placeholder="Nhập số điện thoại (VD: 0912345678)" />
                         </div>
 
-                        <!-- Chọn phương thức thanh toán -->
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-secondary-theme">Phương thức thanh toán</label>
-                            <div class="d-flex flex-wrap gap-2" id="payMethodGroup">
-                                <button type="button" class="filter-pill active" onclick="setPayMethod('VietQR (MB Bank)', this)"><i class="bi bi-qr-code me-1"></i>VietQR</button>
-                                <button type="button" class="filter-pill" onclick="setPayMethod('Ví Điện Tử MoMo', this)"><i class="bi bi-wallet2 me-1"></i>MoMo</button>
-                                <button type="button" class="filter-pill" onclick="setPayMethod('Cổng VNPay QR', this)"><i class="bi bi-credit-card me-1"></i>VNPay</button>
-                            </div>
-                        </div>
+                        <p class="small text-secondary-theme">Đơn có số tiền phải trả sẽ chuyển sang VNPAY Sandbox. Vé được xuất khi máy chủ xác nhận giao dịch.</p>
 
                         <!-- Ô nhập mã ưu đãi / Voucher (khớp 100% mã ở Trang Chủ) -->
                         <div class="mb-3">
@@ -128,33 +120,22 @@
 
                         <!-- Dùng điểm hội viên (chỉ bật khi đã đăng nhập & đủ điểm) -->
                         <div class="form-check p-3 rounded-3 mb-3" id="memberPointsBox" style="background: var(--brand-primary-soft); border: 1px dashed var(--brand-primary);">
-                            <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="recalcTotals()" />
+                            <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="refreshPaymentQuote()" />
                             <label class="form-check-label small fw-semibold text-primary-theme" for="chkPoints" id="lblMemberPoints">
-                                Dùng 40 điểm hội viên giảm ngay 40.000đ
+                                Dùng điểm giảm tiền vé theo bội số 100 điểm
                             </label>
                         </div>
+
+                        <label class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="chkFreeTicket" onchange="refreshPaymentQuote()" />
+                            <span class="form-check-label">Dùng một quyền vé 2D miễn phí đã đổi tại quầy</span>
+                        </label>
 
                         <div id="ageAlert" class="alert alert-danger py-2 small d-none">
                             <i class="bi bi-exclamation-triangle-fill me-1"></i>Phim phân loại <strong id="ageAlertCode"></strong>: Vui lòng mang CCCD/VNeID khi vào rạp.
                         </div>
                     </div>
-                    <div class="col-md-6 text-center">
-                        <div class="p-4 rounded-4 bg-white text-dark border d-inline-block" style="max-width: 280px; width: 100%;">
-                            <div class="fw-bold small mb-1" id="qrMethodTitle">QUÉT MÃ VIETQR (MB BANK)</div>
-                            <div class="small text-muted mb-2">STK 0912345678 · Storyline Cinema</div>
-                            <svg width="160" height="160" viewBox="0 0 180 180" class="mb-2">
-                                <rect width="180" height="180" fill="#fff"/>
-                                <rect x="14" y="14" width="44" height="44" fill="#14112e"/><rect x="22" y="22" width="28" height="28" fill="#fff"/><rect x="28" y="28" width="16" height="16" fill="#14112e"/>
-                                <rect x="122" y="14" width="44" height="44" fill="#14112e"/><rect x="130" y="22" width="28" height="28" fill="#fff"/><rect x="136" y="28" width="16" height="16" fill="#14112e"/>
-                                <rect x="14" y="122" width="44" height="44" fill="#14112e"/><rect x="22" y="130" width="28" height="28" fill="#fff"/><rect x="28" y="136" width="16" height="16" fill="#14112e"/>
-                                <rect x="74" y="22" width="16" height="16" fill="#14112e"/><rect x="74" y="74" width="32" height="32" fill="#7c3aed"/>
-                                <rect x="22" y="74" width="16" height="16" fill="#14112e"/><rect x="122" y="74" width="16" height="16" fill="#14112e"/>
-                                <rect x="122" y="122" width="44" height="44" fill="#14112e"/>
-                            </svg>
-                            <div class="fw-bold fs-5 text-brand tabular-nums" id="qrAmt">0đ</div>
-                            <div class="small text-muted">Nội dung: <strong class="text-dark" id="qrRef">VE990128</strong></div>
-                        </div>
-                    </div>
+
                 </div>
             </div>
 
@@ -232,7 +213,6 @@
                     <div class="d-flex justify-content-between"><span class="text-secondary-theme">Tiền vé</span><span class="text-primary-theme" id="sumTicket">0đ</span></div>
                     <div class="d-flex justify-content-between"><span class="text-secondary-theme">Bắp nước</span><span class="text-primary-theme" id="sumCombo">0đ</span></div>
                     <div class="d-flex justify-content-between d-none" id="sumVoucherRow"><span class="text-success" id="sumVoucherLbl">Mã ưu đãi</span><span class="text-success" id="sumVoucherVal">-0đ</span></div>
-                    <div class="d-flex justify-content-between d-none" id="sumDiscRow"><span class="text-success">Giảm điểm hội viên</span><span class="text-success">-40.000đ</span></div>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-baseline mb-4 tabular-nums">
@@ -333,7 +313,6 @@
     let dbSeatRows = [];
     let dbCombos = [];
     let activeOrderId = null;
-    let selectedPayMethod = "VietQR";
 
     let curStep = 1;
     let pickedSeats = [];
@@ -854,55 +833,73 @@
     }
 
     let appliedVoucher = null;
-    const VOUCHERS = {
-        "COUPLE110": { discount: 25000, label: "Giảm 25.000đ (COUPLE110)" },
-        "U22GALAXY": { discount: 20000, label: "Giảm 20.000đ (U22GALAXY)" },
-        "NEWMEM50":  { discount: 30000, label: "Giảm 30.000đ (NEWMEM50)" }
-    };
+    let serverQuote = null;
+    let quoteRevision = 0;
 
-    function setPayMethod(name, btn) {
-        document.querySelectorAll("#payMethodGroup .filter-pill").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        selectedPayMethod = name.toUpperCase().includes("VNPAY") ? "VNPAY" : "VietQR";
-        document.getElementById("qrMethodTitle").innerText = "QUÉT MÃ " + name.toUpperCase();
+    function bookingPayload(voucher = appliedVoucher?.code || null) {
+        return {
+            orderId: activeOrderId,
+            paymentMethod: "VNPAY",
+            usePoints: !!document.getElementById("chkPoints")?.checked,
+            useFreeTicket: !!document.getElementById("chkFreeTicket")?.checked,
+            combos: dbCombos.map(c => ({ productId: c.productId, quantity: comboQty[String(c.productId)] || 0 }))
+                .filter(x => x.quantity > 0),
+            voucherCode: voucher
+        };
+    }
+
+    async function refreshPaymentQuote(voucher = appliedVoucher?.code || null) {
+        if (!activeOrderId) return;
+        const revision = ++quoteRevision;
+        const status = document.getElementById("voucherStatus");
+        try {
+            const response = await fetch("/api/customer/booking/quote", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(bookingPayload(voucher))
+            });
+            const data = await response.json().catch(() => ({}));
+            if (revision !== quoteRevision) return;
+            status.classList.remove("d-none", "text-success", "text-danger");
+            if (!response.ok) {
+                serverQuote = null;
+                appliedVoucher = null;
+                status.classList.add("text-danger");
+                status.textContent = data.message || "Không kiểm tra được ưu đãi.";
+            } else {
+                serverQuote = data;
+                appliedVoucher = voucher ? { code: voucher } : null;
+                status.classList.toggle("d-none", !voucher);
+                status.classList.add("text-success");
+                status.textContent = voucher ? "Đã áp dụng ưu đãi." : "";
+            }
+        } catch {
+            if (revision !== quoteRevision) return;
+            serverQuote = null;
+            window.StorylineToast.show("Không tải được báo giá.", "error");
+        }
+        recalcTotals();
     }
 
     function applyVoucherCode() {
-        const code = (document.getElementById("voucherInput").value || "").trim().toUpperCase();
-        const st = document.getElementById("voucherStatus");
-        st.classList.remove("d-none", "text-success", "text-danger");
-        if (!code || !VOUCHERS[code]) {
-            appliedVoucher = null;
-            st.classList.add("text-danger");
-            st.innerText = "Mã ưu đãi không hợp lệ hoặc đã hết hạn.";
-            recalcTotals();
-            return;
-        }
-        appliedVoucher = { code, ...VOUCHERS[code] };
-        st.classList.add("text-success");
-        st.innerText = `Đã áp dụng: ${appliedVoucher.label}`;
-        window.StorylineToast.show(`Áp dụng mã ${code} thành công!`, "success");
-        recalcTotals();
+        return refreshPaymentQuote(document.getElementById("voucherInput").value.trim().toUpperCase());
     }
 
     function recalcTotals() {
         let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
         let cb = 0; getActiveCombos().forEach(c => cb += (comboQty[String(c.productId ?? c.id)] || 0) * c.price);
-        const vDisc = appliedVoucher ? appliedVoucher.discount : 0;
-        const disc = document.getElementById("chkPoints")?.checked ? 40000 : 0;
-        const fin = Math.max(0, t + cb - vDisc - disc);
+        const vDisc = serverQuote?.discount || 0;
+        const fin = serverQuote?.total ?? t + cb;
 
         document.getElementById("sumSeats").innerText = pickedSeats.length ? pickedSeats.join(", ") : "Chưa chọn";
         document.getElementById("sumTicket").innerText = t.toLocaleString("vi-VN") + "đ";
         document.getElementById("sumCombo").innerText = cb.toLocaleString("vi-VN") + "đ";
         document.getElementById("sumVoucherRow").classList.toggle("d-none", !vDisc);
         if (vDisc) {
-            document.getElementById("sumVoucherLbl").innerText = `Voucher (${appliedVoucher.code})`;
+            document.getElementById("sumVoucherLbl").innerText = "Tổng ưu đãi";
             document.getElementById("sumVoucherVal").innerText = `-${vDisc.toLocaleString("vi-VN")}đ`;
         }
-        document.getElementById("sumDiscRow").classList.toggle("d-none", !disc);
         document.getElementById("sumTotal").innerText = fin.toLocaleString("vi-VN") + "đ";
-        document.getElementById("qrAmt").innerText = fin.toLocaleString("vi-VN") + "đ";
         return fin;
     }
 
@@ -910,6 +907,9 @@
 
     async function releaseActiveHoldIfAny() {
         holdExpiresAtMs = null;
+        serverQuote = null;
+        appliedVoucher = null;
+        quoteRevision++;
         if (!isRealBooking || !activeOrderId) return;
         const oid = activeOrderId;
         activeOrderId = null;
@@ -938,7 +938,7 @@
         const btnNext = document.getElementById("btnNext");
         if (s === 1) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Bắp Nước"; }
         else if (s === 2) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Thanh Toán"; }
-        else if (s === 3) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Xác Nhận Thanh Toán"; }
+        else if (s === 3) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Xác Nhận Thanh Toán"; refreshPaymentQuote(); }
         else { btnNext.style.display = "none"; }
         syncHoldTimer();
     }
@@ -1115,7 +1115,6 @@
                     newCode = data.orderCode;
                     holdSeconds = data.holdSeconds || 600;
                     holdExpiresAtMs = data.holdUntilUtc ? Date.parse(data.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
-                    document.getElementById("qrRef").innerText = data.orderCode;
                     const minsLabel = Math.max(1, Math.round(holdSeconds / 60));
                     window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong ${minsLabel} phút!`, "success");
                 } catch {
@@ -1138,23 +1137,14 @@
             }
             isSubmittingOrder = true;
             btnNext.disabled = true;
-            btnNext.innerText = "Đang xuất vé...";
+            btnNext.innerText = "Đang xử lý đơn...";
 
             if (isRealBooking) {
                 try {
-                    const combosPayload = dbCombos
-                        .map(c => ({ productId: c.productId, quantity: comboQty[String(c.productId)] || 0 }))
-                        .filter(x => x.quantity > 0);
                     const res = await fetch("/api/customer/booking/confirm", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            orderId: activeOrderId,
-                            paymentMethod: selectedPayMethod,
-                            usePoints: !!document.getElementById("chkPoints")?.checked,
-                            combos: combosPayload,
-                            voucherCode: appliedVoucher ? appliedVoucher.code : null
-                        })
+                        body: JSON.stringify(bookingPayload())
                     });
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok) {
@@ -1164,9 +1154,14 @@
                         window.StorylineToast.show(data.message || "Thanh toán thất bại.", "error");
                         return;
                     }
+                    if (res.status === 202 && data.checkoutUrl) {
+                        activeOrderId = null;
+                        window.location.assign(data.checkoutUrl);
+                        return;
+                    }
                     lastBookedTicket = {
                         code: data.primaryTicketCode,
-                        qrToken: data.tickets?.[0]?.qrToken,
+                        qrToken: data.qrPayload,
                         orderCode: data.orderCode,
                         movie: data.movie,
                         room: data.room,
@@ -1197,30 +1192,6 @@
                     window.StorylineToast.show("Lỗi kết nối máy chủ khi xác nhận đặt vé.", "error");
                     return;
                 }
-            } else {
-                const total = recalcTotals();
-                const u = window.StorylineAuth.getUser();
-                if (u) {
-                    const usedPts = document.getElementById("chkPoints")?.checked ? 40 : 0;
-                    const earnedPts = Math.max(5, Math.round(total / 10000));
-                    window.StorylineAuth.updateUserProfile({ points: Math.max(0, (u.points || 0) - usedPts + earnedPts) });
-                }
-                const selectedCombos = window.StorylineData.combos
-                    .filter(c => (comboQty[c.id] || 0) > 0)
-                    .map(c => ({ name: c.name, qty: comboQty[c.id] }));
-
-                lastBookedTicket = {
-                    code: newCode, movie: bkMovie.title, room: bkRoom, format: bkMovie.format,
-                    date: bkDate, time: bkTime, seats: [...pickedSeats], combos: selectedCombos,
-                    total: total, age: bkMovie.age, status: "Chưa soát vé", phone: phone
-                };
-                window.StorylineAuth.addTicket(lastBookedTicket);
-                document.getElementById("doneCode").innerText = newCode;
-                window.StorylineQr.show(document.getElementById("doneQrImg"), newCode);
-                document.getElementById("doneMovie").innerText = bkMovie.title;
-                document.getElementById("doneInfo").innerText = `${bkRoom} · ${bkTime} (${bkDate}) · Ghế: ${pickedSeats.join(", ")}`;
-                document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${newCode}`;
-                window.StorylineToast.show(`Đặt vé thành công! Mã vé ${newCode}`, "success");
             }
         }
         if (curStep < 4) goStep(curStep + 1);
@@ -1323,7 +1294,6 @@
         document.getElementById("sumPoster").src = bkMovie.poster;
         document.getElementById("sumAge").innerText = bkMovie.age;
         document.getElementById("sumTitle").innerText = bkMovie.title;
-        document.getElementById("qrRef").innerText = newCode;
         if (bkMovie.age === "C16" || bkMovie.age === "C18") {
             document.getElementById("ageAlert").classList.remove("d-none");
             document.getElementById("ageAlertCode").innerText = bkMovie.age;
@@ -1369,13 +1339,13 @@
         const lblPts = document.getElementById("lblMemberPoints");
         if (!memberUser) {
             chkPts.disabled = true;
-            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm 40.000đ (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
-        } else if ((memberUser.points || 0) < 40) {
+            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm tiền vé (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
+        } else if ((memberUser.points || 0) < 100) {
             chkPts.disabled = true;
-            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 40 điểm để đổi).`;
+            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 100 điểm để giảm giá vé).`;
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         } else {
-            lblPts.innerText = `Dùng 40 điểm hội viên giảm ngay 40.000đ (đang có ${memberUser.points} điểm)`;
+            lblPts.innerText = `Dùng điểm giảm tiền vé theo mức 100 điểm = 10.000đ (đang có ${memberUser.points} điểm)`;
             if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         }
 

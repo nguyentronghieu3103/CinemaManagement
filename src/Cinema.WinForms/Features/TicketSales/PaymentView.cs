@@ -46,6 +46,7 @@ public partial class PaymentView : UserControl
         Dock = DockStyle.Fill, Margin = new Padding(0), WrapContents = false, Visible = false
     };
     private readonly Label pointsSummary = new() { AutoSize = true, Margin = new Padding(6, 5, 0, 0) };
+    private readonly CheckBox freeTicket = new() { Text = "Dùng quyền vé 2D", AutoSize = true };
 
     public PaymentView()
     {
@@ -54,11 +55,19 @@ public partial class PaymentView : UserControl
         pointsRow.Controls.Add(new Label { Text = "Dùng điểm", AutoSize = true, Margin = new Padding(0, 5, 6, 0) });
         pointsRow.Controls.Add(pointsInput);
         pointsRow.Controls.Add(pointsSummary);
+        pointsRow.Controls.Add(freeTicket);
         layoutMember.RowCount = 4;
         layoutMember.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         layoutMember.Controls.Add(pointsRow, 0, 3);
         pointsInput.ValueChanged += (_, _) =>
         {
+            if (order is { } current)
+                orderBindingSource.DataSource = current.LinesWithPointDiscount(Discount);
+            RefreshPayment();
+        };
+        freeTicket.CheckedChanged += (_, _) =>
+        {
+            UpdatePointsLimit();
             if (order is { } current)
                 orderBindingSource.DataSource = current.LinesWithPointDiscount(Discount);
             RefreshPayment();
@@ -70,7 +79,9 @@ public partial class PaymentView : UserControl
     internal bool IsBusy => busy;
     private long PointsToRedeem => (long)pointsInput.Value;
     private bool ValidPointAmount => PointsToRedeem % PosMemberPolicy.PointsPerDiscount == 0;
-    private decimal Discount => ValidPointAmount ? PosMemberPolicy.GetDiscount(PointsToRedeem) : 0;
+    private decimal FreeTicketDiscount => freeTicket.Checked && order?.Selection.Hold is { } hold
+        ? hold.Seats.Max(seat => seat.ExpectedPrice) : 0;
+    private decimal Discount => FreeTicketDiscount + (ValidPointAmount ? PosMemberPolicy.GetDiscount(PointsToRedeem) : 0);
     private decimal TotalDue => (order?.Total ?? 0) - Discount;
 
     internal void ShowFor(PaymentOrder paymentOrder, InternalPosApiClient? api, string? operatorName = null)
@@ -171,6 +182,8 @@ public partial class PaymentView : UserControl
         txtPhone.ReadOnly = busy || qrMayBePending || recoverCash || confirmed;
         btnFindMember.Enabled = !txtPhone.ReadOnly && !findingMember && order is not null;
         pointsInput.Enabled = !txtPhone.ReadOnly && hasTime && pointsInput.Maximum > 0;
+        freeTicket.Enabled = !txtPhone.ReadOnly && hasTime && member is { AvailableFreeTickets: > 0 } &&
+            order?.Selection.Showtime.Showtime.Format == "2D";
         pointsSummary.Text = !validPoints ? "Dùng bội số 100" :
             Discount > 0 ? $"Giảm {AuditoriumSeat.FormatPrice(Discount)}" : "100 điểm = 10.000 đ";
         if (order is not null)
@@ -235,7 +248,7 @@ public partial class PaymentView : UserControl
         try
         {
             var sale = await client.PayCashAsync(hold.OrderId,
-                new(tendered, member?.MemberId, hold.Seats, PointsToRedeem), CancellationToken.None);
+                new(tendered, member?.MemberId, hold.Seats, PointsToRedeem, freeTicket.Checked), CancellationToken.None);
             Complete(current, sale);
         }
         catch (PosPaymentApiException ex)
@@ -294,7 +307,7 @@ public partial class PaymentView : UserControl
         try
         {
             var result = await client.CreateVnpayQrAsync(hold.OrderId,
-                new(member?.MemberId, hold.Seats, PointsToRedeem), CancellationToken.None);
+                new(member?.MemberId, hold.Seats, PointsToRedeem, freeTicket.Checked), CancellationToken.None);
             lblQrReference.Text = result.OrderCode;
             lblQrAmount.Text = AuditoriumSeat.FormatPrice(result.Amount);
             if (!closed)
@@ -518,13 +531,19 @@ public partial class PaymentView : UserControl
     private void SetPointsRange()
     {
         pointsInput.Value = 0;
-        pointsInput.Maximum = member is null || order is null ? 0 :
-            PosMemberPolicy.MaxRedeemable(member.Points, order.TicketTotal);
+        freeTicket.Checked = false;
+        UpdatePointsLimit();
         pointsRow.Visible = member is not null;
         if (layoutMember.RowStyles.Count > 3)
             layoutMember.RowStyles[3].Height = member is null ? 0 : LogicalToDeviceUnits(32);
         layoutLeft.RowStyles[0].Height = LogicalToDeviceUnits(member is null ? 116 : 148);
         RefreshPayment();
+    }
+
+    private void UpdatePointsLimit()
+    {
+        pointsInput.Maximum = member is null || order is null ? 0 :
+            PosMemberPolicy.MaxRedeemable(member.Points, order.TicketTotal - FreeTicketDiscount);
     }
 
     private string NormalizedPhone() => txtPhone.Text.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
@@ -655,5 +674,5 @@ internal sealed class PaymentOrder(SeatSelectionContext selection, IEnumerable<P
     internal decimal TicketTotal => Selection.TicketSubtotal;
 
     internal IReadOnlyList<PaymentOrderLine> LinesWithPointDiscount(decimal discount) =>
-        discount > 0 ? [.. Lines, new PaymentOrderLine("Giảm điểm thành viên", 1, -discount)] : Lines;
+        discount > 0 ? [.. Lines, new PaymentOrderLine("Ưu đãi thành viên", 1, -discount)] : Lines;
 }

@@ -95,8 +95,9 @@ internal sealed class BackupRestoreView : AdminView
     {
         if (Selected is not { } row)
             return;
-        selected.Text = $"{row.FileName}\n{AdminUi.LocalTime(row.FinishedAt)}";
-        restore.Enabled = row.FileExists;
+        selected.Text = $"{row.FileName}\n{AdminUi.LocalTime(row.FinishedAt)}" +
+            (row.SchemaCompatible ? "" : "\nChưa xác nhận tương thích với phiên bản này.");
+        restore.Enabled = row.SchemaCompatible;
         deleteFile.Enabled = row.FileExists;
     }
 
@@ -119,7 +120,7 @@ internal sealed class BackupRestoreView : AdminView
 
     private async Task RestoreAsync()
     {
-        if (Selected is not { } row)
+        if (Selected is not { SchemaCompatible: true } row)
             return;
         if (!AdminUi.Confirm(FindForm(),
                 $"Phục hồi CSDL về bản {row.FileName} ({AdminUi.LocalTime(row.FinishedAt)})?\n\n" +

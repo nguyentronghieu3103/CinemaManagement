@@ -41,16 +41,16 @@ internal sealed class OpenShiftDialog : Form
 
         var terminals = options?.Terminals.Where(t => t.IsActive).ToList() ?? [];
         var templates = options?.Templates.Where(t => t.IsActive).ToList() ?? [];
-        pickTerminal = terminals.Count > 0;
-        pickShift = templates.Count > 0;
+        pickTerminal = options?.TerminalsConfigured == true || terminals.Count > 0;
+        pickShift = options?.TemplatesConfigured == true || templates.Count > 0;
         foreach (var terminal in terminals)
             terminalPick.Items.Add(new TerminalItem(terminal));
         foreach (var template in templates)
             shiftPick.Items.Add(new ShiftItem(template));
-        if (pickTerminal)
+        if (terminals.Count > 0)
             terminalPick.SelectedItem = terminalPick.Items.Cast<TerminalItem>()
                 .FirstOrDefault(item => item.Terminal.Code == lastTerminal) ?? terminalPick.Items[0];
-        if (pickShift)
+        if (templates.Count > 0)
             shiftPick.SelectedItem = shiftPick.Items.Cast<ShiftItem>().FirstOrDefault(item => IsNow(item.Template)) ?? shiftPick.Items[0];
 
         var layout = new TableLayoutPanel { ColumnCount = 2, RowCount = 5, Padding = new Padding(12), Dock = DockStyle.Fill };
@@ -67,7 +67,13 @@ internal sealed class OpenShiftDialog : Form
         AddField(layout, 3, "Ghi chú", note);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var accept = new Button { Text = "Mở ca", AutoSize = true };
+        bool noActiveOption = pickTerminal && terminals.Count == 0 || pickShift && templates.Count == 0;
+        var accept = new Button { Text = "Mở ca", AutoSize = true, Enabled = !noActiveOption };
+        if (noActiveOption)
+        {
+            note.PlaceholderText = "Chưa có quầy hoặc ca đang hoạt động. Liên hệ Quản lý.";
+            note.ReadOnly = true;
+        }
         var cancel = new Button { Text = "Quay lại", AutoSize = true, DialogResult = DialogResult.Cancel };
         accept.Click += (_, _) =>
         {

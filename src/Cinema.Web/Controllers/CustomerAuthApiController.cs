@@ -327,7 +327,8 @@ public sealed class CustomerAuthApiController(
             new(ClaimTypes.Name, user.Name),
             new(ClaimTypes.Role, "Customer"),
             new(CustomerAuth.MemberIdClaim, user.MemberId.ToString()),
-            new(CustomerAuth.MemberCodeClaim, user.MemberCode)
+            new(CustomerAuth.MemberCodeClaim, user.MemberCode),
+            new(CustomerAuth.CredentialVersionClaim, user.CredentialVersion.ToString())
         };
         if (!string.IsNullOrEmpty(user.Email))
             claims.Add(new(ClaimTypes.Email, user.Email));

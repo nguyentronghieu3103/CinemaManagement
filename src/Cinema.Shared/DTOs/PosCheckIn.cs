@@ -2,15 +2,13 @@ namespace Cinema.Shared.DTOs;
 
 public static class PosCheckInGate
 {
-    public const int OpensBeforeMinutes = 20;
-
-    public static bool IsOpen(DateTimeOffset now, DateTimeOffset startsAt, DateTimeOffset endsAt) =>
-        now >= startsAt.AddMinutes(-OpensBeforeMinutes) && now < endsAt;
+    public static bool IsOpen(DateTimeOffset now, PosCheckInSession session) =>
+        now >= session.GateOpensAt && now < session.GateClosesAt;
 }
 
 public sealed record PosCheckInSession(int ShowtimeId, int AuditoriumId, string AuditoriumName,
     string MovieTitle, string AgeRating, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
-    int SoldCount, int AdmittedCount);
+    int SoldCount, int AdmittedCount, DateTimeOffset GateOpensAt, DateTimeOffset GateClosesAt);
 
 public static class PosTicketScanStatus
 {

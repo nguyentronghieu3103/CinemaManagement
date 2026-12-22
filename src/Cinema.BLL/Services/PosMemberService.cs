@@ -69,13 +69,24 @@ public sealed class PosMemberService(CinemaDbContext db)
         return ToProfile(member);
     }
 
-    public async Task<PosMemberProfile?> EditAsync(int id, PosMemberEdit input, CancellationToken ct)
+    public async Task<PosMemberProfile?> EditAsync(int id, int actor, PosMemberEdit input, CancellationToken ct)
     {
         string name = ValidateName(input.FullName);
+        if (!CustomerAuthService.IsBirthDateValid(input.BirthDate))
+            throw new PosMemberException("invalid_member", "Ngày sinh không hợp lệ.");
         var member = await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct);
         if (member is null)
             return null;
         member.FullName = name;
+        if (input.BirthDate is { } birth && birth != member.BirthDate)
+        {
+            member.BirthDate = birth;
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actor, ActionCode = "MemberBirthDateUpdated", EntityType = "Member",
+                EntityKey = id.ToString(), OccurredAtUtc = DateTime.UtcNow
+            });
+        }
         await db.SaveChangesAsync(ct);
         return ToProfile(member);
     }
@@ -88,7 +99,7 @@ public sealed class PosMemberService(CinemaDbContext db)
         PosMemberActivity[] entries;
         if (purchases)
         {
-            var orders = db.Orders.AsNoTracking().Where(order => order.MemberId == id &&
+            var orders = db.Orders.AsNoTracking().Where(order => order.MemberId == id && !order.PaymentNeedsReview &&
                 (order.Status == "Paid" || order.Status == "Refunded") && order.PaidAtUtc != null);
             total = await orders.CountAsync(ct);
             (page, pages) = PageBounds(page, total, size);

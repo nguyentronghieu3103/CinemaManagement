@@ -27,35 +27,15 @@ public sealed partial class PosCheckoutService
         decimal discount = PosMemberPolicy.GetDiscount(points);
         if (discount > ticketTotal)
             throw new PosPaymentException("invalid_points", "Ưu đãi điểm chỉ áp dụng trong phạm vi tiền vé.");
-        long available = await AvailablePointsAsync(member, order.Id, ct);
+        long available = await LoyaltyReservations.AvailablePointsAsync(db, member, order.Id, ct);
         if (points > available)
             throw new PosPaymentException("insufficient_points", "Điểm khả dụng không đủ. Hãy tra cứu thành viên lại.");
         return discount;
     }
 
-    private async Task<long> AvailablePointsAsync(Member member, int? excludeOrderId, CancellationToken ct)
+    private static long PointsForAmount(CheckoutOrder order, decimal amount, decimal freeTicketDiscount)
     {
-        DateTime now = DateTime.UtcNow;
-        var drafts = db.Orders.AsNoTracking().Where(order => order.Status == "Draft" && order.OrderId != excludeOrderId);
-        decimal reserved = 0;
-        if (await HasDemoSchemaAsync(ct))
-            reserved += await (from attempt in db.PosDemoPayments
-                join order in drafts on attempt.OrderId equals order.OrderId
-                where attempt.MemberId == member.MemberId && !attempt.Cancelled && attempt.ExpiresAtUtc > now &&
-                      attempt.Amount < order.Subtotal
-                select order.Subtotal - attempt.Amount).SumAsync(ct);
-        if (await HasVnpaySchemaAsync(ct))
-            reserved += await (from attempt in db.PosVnpayPayments
-                join order in drafts on attempt.OrderId equals order.OrderId
-                where attempt.MemberId == member.MemberId && (attempt.State == "Waiting" || attempt.State == "Failed") &&
-                      attempt.ExpiresAtUtc > now && attempt.Amount < order.Subtotal
-                select order.Subtotal - attempt.Amount).SumAsync(ct);
-        return (long)Math.Max(0, member.SpendablePoints - reserved / PosMemberPolicy.DiscountPerPoint);
-    }
-
-    private static long PointsForAmount(CheckoutOrder order, decimal amount)
-    {
-        decimal points = (order.Subtotal - amount) / PosMemberPolicy.DiscountPerPoint;
+        decimal points = (order.Subtotal - amount - freeTicketDiscount) / PosMemberPolicy.DiscountPerPoint;
         if (points < 0 || points % PosMemberPolicy.PointsPerDiscount != 0)
             throw new PosPaymentException("price_changed", "Số tiền đã thay đổi. Hãy kiểm tra lượt thanh toán.");
         return (long)points;

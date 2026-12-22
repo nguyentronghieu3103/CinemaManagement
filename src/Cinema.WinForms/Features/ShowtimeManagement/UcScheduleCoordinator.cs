@@ -266,12 +266,19 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             {
                 ManagerShowtimeStatus.OnSale => $"Mở bán suất {target}?",
                 ManagerShowtimeStatus.SalesClosed => $"Dừng bán suất {target}? Vé đã bán vẫn giữ nguyên.",
-                _ => $"Hủy suất {target}? Chỉ hủy được khi chưa có vé bán."
+                _ => $"Hủy suất {target}? Hệ thống sẽ ngừng soát vé và đưa các đơn đã thanh toán vào hàng duyệt hoàn toàn bộ."
             };
             if (MessageBox.Show(FindForm(), question, "Trạng thái suất chiếu", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
-            if (await ManagerUi.RunAsync(this, () => api.UpdateShowtimeStatusAsync(row.Id, status, lifetime.Token)))
+            string? reason = null;
+            if (status == ManagerShowtimeStatus.Cancelled)
+            {
+                reason = Microsoft.VisualBasic.Interaction.InputBox("Nhập lý do hủy suất chiếu.", "Hủy suất chiếu").Trim();
+                if (reason.Length == 0)
+                    return;
+            }
+            if (await ManagerUi.RunAsync(this, () => api.UpdateShowtimeStatusAsync(row.Id, status, lifetime.Token, reason)))
                 await LoadAsync(row.Id);
         }
 

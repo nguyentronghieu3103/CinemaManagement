@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
+using Cinema.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,8 @@ namespace Cinema.Web.Controllers;
 
 [ApiController]
 [Route("api/customer/booking")]
-public sealed class CustomerBookingApiController(CustomerBookingService bookingService) : ControllerBase
+public sealed class CustomerBookingApiController(CustomerBookingService bookingService, WebPaymentService payments,
+    VnpaySandbox vnpay) : ControllerBase
 {
     [HttpGet("showtimes/{showtimeId:int}")]
     public async Task<IActionResult> GetShowtimeBookingData(int showtimeId, CancellationToken ct)
@@ -61,7 +63,9 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
 
         try
         {
-            var result = await bookingService.ConfirmBookingAsync(userId, req, ct);
+            var result = await bookingService.ConfirmBookingAsync(userId, req, vnpay.IsConfigured, false, ct);
+            if (result.Payment is { } payment)
+                return Accepted(new { checkoutUrl = vnpay.BuildCheckoutUrl(payment, HttpContext.Connection.RemoteIpAddress) });
             if (!result.Ok || result.Data is null)
                 return BadRequest(new { message = result.Error ?? "Không thể hoàn tất đặt vé." });
 
@@ -71,6 +75,28 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
         {
             return Conflict(new { message = "Giao dịch gặp xung đột đồng thời. Vui lòng kiểm tra lại đơn vé!" });
         }
+    }
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpPost("quote")]
+    public async Task<IActionResult> Quote(CustomerConfirmBookingRequest req, CancellationToken ct)
+    {
+        if (!TryGetUserId(out int id))
+            return Unauthorized();
+        var result = await bookingService.ConfirmBookingAsync(id, req, false, true, ct);
+        return result.Ok ? Ok(new { total = result.QuotedTotal, discount = result.QuotedDiscount })
+            : BadRequest(new { message = result.Error });
+    }
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpGet("payment/{attemptId:guid}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PaymentStatus(Guid attemptId, CancellationToken ct)
+    {
+        if (!TryGetUserId(out int id))
+            return Unauthorized();
+        var status = await payments.StatusAsync(attemptId, id, ct);
+        return status is null ? NotFound() : Ok(status);
     }
 
     private bool TryGetUserId(out int userId) =>

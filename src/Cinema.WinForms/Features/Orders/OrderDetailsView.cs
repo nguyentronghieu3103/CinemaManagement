@@ -88,9 +88,13 @@ public partial class OrderDetailsView : UserControl
         lblConcessionSummary.Text = "Hóa đơn không có bắp nước.";
         layoutShowtimeNote.Visible = detail.ShowtimeStartsAt is not null || detail.Refund is not null;
         lblShowtimeNote.Text = $"{order.Movie} · {detail.Auditorium} · {detail.ShowtimeStartsAt:dd/MM/yyyy HH:mm}";
-        lblTimeRemaining.Text = detail.Refund is { Status: PosRefundStatus.Refunded } refund
-            ? $"Đã hoàn {OrderDisplay.Money(refund.Amount)}"
-            : detail.Quote.RequestUntil is { } deadline ? $"Hạn gửi và duyệt hoàn {deadline:HH:mm dd/MM}" : string.Empty;
+        lblTimeRemaining.Text = detail.Refund?.Status switch
+        {
+            PosRefundStatus.Refunded => $"Đã hoàn {OrderDisplay.Money(detail.Refund.Amount + detail.Refund.PriorPaidAmount)}",
+            PosRefundStatus.Approved => "Đã duyệt, chờ ghi nhận hoàn tiền",
+            _ => detail.Quote.RequestUntil is { } deadline && detail.Quote.Allowed
+                ? $"Hạn gửi yêu cầu hoàn {deadline:HH:mm dd/MM}" : string.Empty
+        };
         bool isWebOrder = order.Code.StartsWith("WEB-", StringComparison.OrdinalIgnoreCase)
             || (order.Customer is not null && string.Equals(detail.Cashier, order.Customer, StringComparison.OrdinalIgnoreCase));
         lblStaffValue.Text = isWebOrder ? "Đặt trực tuyến (Web)" : detail.Cashier;

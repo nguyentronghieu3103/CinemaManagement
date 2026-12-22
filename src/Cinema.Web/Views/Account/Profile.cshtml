@@ -324,6 +324,11 @@
                         <label class="form-label small fw-semibold text-secondary-theme" for="pfEditEmail">Email nhận vé &amp; OTP</label>
                         <input type="email" id="pfEditEmail" class="form-control form-control-theme" required />
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditBirthDate">Ngày sinh</label>
+                        <input type="date" id="pfEditBirthDate" class="form-control form-control-theme" />
+                        <div class="form-text">Liên hệ rạp nếu cần sửa ngày sinh đã lưu.</div>
+                    </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary-theme" for="pfEditPass">Đổi mật khẩu mới (để trống nếu giữ nguyên)</label>
                         <div class="input-group">
@@ -398,7 +403,7 @@
     function getTicketStatusClass(status) {
         if (!status) return "bg-success";
         if (status.includes("vào rạp")) return "bg-secondary";
-        if (status.includes("Chờ duyệt")) return "bg-warning text-dark";
+        if (status.includes("Chờ duyệt") || status.includes("Chờ hoàn tiền")) return "bg-warning text-dark";
         if (status.includes("hủy")) return "bg-danger";
         return "bg-success";
     }
@@ -408,7 +413,7 @@
         if (filter === "all") return true;
         if (filter === "valid") return s.includes("Hợp lệ");
         if (filter === "used") return s.includes("vào rạp");
-        if (filter === "pending") return s.includes("Chờ duyệt");
+        if (filter === "pending") return s.includes("Chờ duyệt") || s.includes("Chờ hoàn tiền");
         if (filter === "cancelled") return s.includes("hủy");
         return true;
     }
@@ -725,6 +730,9 @@
         document.getElementById("pfEditName").value = u.name || "";
         document.getElementById("pfEditEmail").value = u.email || "";
         document.getElementById("pfEditPhone").value = u.phone || "";
+        const birthInput = document.getElementById("pfEditBirthDate");
+        birthInput.value = u.birthDate || "";
+        birthInput.readOnly = !!u.birthDate;
 
         // Tickets list
         renderTicketsList();
@@ -825,6 +833,7 @@
         const name = document.getElementById("pfEditName").value.trim();
         const email = document.getElementById("pfEditEmail").value.trim();
         const phone = V.cleanPhone(document.getElementById("pfEditPhone").value);
+        const birthDate = document.getElementById("pfEditBirthDate").value || null;
         const newPassword = document.getElementById("pfEditPass").value;
         const confirmPassword = document.getElementById("pfEditPassConfirm").value;
         const msg = document.getElementById("pfSettingsMsg");
@@ -847,7 +856,7 @@
             const res = await fetch("/api/customer/auth/profile", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null })
+                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null, birthDate })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
