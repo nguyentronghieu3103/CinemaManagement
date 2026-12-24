@@ -53,9 +53,12 @@ public static class PermissionCatalog
 
     public static IReadOnlyList<Feature> ForRole(string role) => role == "Employee" ? Employee : Manager;
 
-    /// <summary>Bán vé phải có ca đang mở, nên quyền bán của Nhân viên luôn đi kèm đủ quyền "Mở & bàn giao ca".</summary>
+    /// <summary>Các chức năng của Nhân viên thu hoặc chi tiền, nên phải có ca đang mở.</summary>
+    public static readonly IReadOnlyList<string> NeedsShift = new[] { "sales", "refunds" };
+
+    /// <summary>Bán vé và chi hoàn tiền phải có ca đang mở, nên hai quyền này của Nhân viên luôn đi kèm đủ quyền "Mở & bàn giao ca".</summary>
     public static IEnumerable<AdminPermission> WithRequired(string role, IReadOnlyCollection<AdminPermission> items) =>
-        role == "Employee" && items.Contains(new("sales", Create))
+        role == "Employee" && NeedsShift.Any(feature => items.Contains(new(feature, Create)))
             ? items.Union(Employee.Single(feature => feature.Code == "shifts").Actions.Select(action => new AdminPermission("shifts", action)))
             : items;
 }

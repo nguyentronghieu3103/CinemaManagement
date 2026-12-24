@@ -17,10 +17,24 @@ public partial class ShowtimeSelectionView : UserControl
     public ShowtimeSelectionView()
     {
         InitializeComponent();
+        var counterSale = UiTheme.SecondaryButton("Chỉ bán bắp nước");
+        counterSale.Font = UiTheme.H3;
+        counterSale.Dock = DockStyle.Fill;
+        counterSale.Margin = new Padding(0, 10, 0, 10);
+        counterSale.Click += (_, _) => CounterSaleRequested?.Invoke();
+        var heading = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 1 };
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(190)));
+        heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        heading.Controls.Add(lblTitle, 0, 0);
+        heading.Controls.Add(counterSale, 1, 0);
+        layoutContent.Controls.Add(heading, 0, 1);
     }
 
     public event EventHandler<ShowtimeSelectedEventArgs>? ShowtimeSelected;
     internal event EventHandler? DateChanged;
+    /// <summary>Khách chỉ mua bắp nước: bỏ qua bước chọn suất và ghế.</summary>
+    internal event Action? CounterSaleRequested;
     internal DateOnly SelectedDate => DateOnly.FromDateTime(dateShowtime.Value);
 
     private static DateTime Today => DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).Date;

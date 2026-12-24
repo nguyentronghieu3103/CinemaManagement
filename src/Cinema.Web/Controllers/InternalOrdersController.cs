@@ -11,7 +11,7 @@ namespace Cinema.Web.ApiControllers;
 [Route("api/internal/pos/orders")]
 [Authorize(Policy = InternalAuth.Policy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class InternalOrdersController(PosOrderService orders) : ControllerBase
+public sealed class InternalOrdersController(PosOrderService orders, VnpayReconciliationService vnpay) : ControllerBase
 {
     [HttpGet]
     public Task<IActionResult> List([FromQuery] PosOrderQuery query, CancellationToken ct) =>
@@ -20,6 +20,11 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
     [HttpGet("{id:int}")]
     public Task<IActionResult> Get(int id, CancellationToken ct) =>
         RunAsync(async actor => await orders.GetAsync(id, actor, ct));
+
+    /// <summary>Tra trạng thái giao dịch VNPAY để trả lời khách. Chỉ xem.</summary>
+    [HttpGet("vnpay")]
+    public Task<IActionResult> LookupVnpay(string? search, CancellationToken ct) =>
+        RunAsync(async _ => await vnpay.LookupAsync(search, ct));
 
     [HttpPost("{id:int}/refunds")]
     public Task<IActionResult> RequestRefund(int id, PosRefundInput input, CancellationToken ct) =>
@@ -98,7 +103,7 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
             int status = ex.Code switch
             {
                 "invoice_not_found" or "refund_not_found" => 404,
-                "reason_required" or "reference_required" or "value_too_long" or "invalid_batch" => 400,
+                "reason_required" or "reference_required" or "value_too_long" or "invalid_batch" or "invalid_search" => 400,
                 _ => 409
             };
             return Problem(statusCode: status, detail: ex.Message, extensions: new Dictionary<string, object?>

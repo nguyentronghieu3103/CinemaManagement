@@ -43,6 +43,11 @@ public sealed class InternalShiftsController(PosShiftService shifts, ShiftOption
     public Task<IActionResult> SubmitHandover(int id, PosShiftHandover input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.HandoverAsync(id, actor, input, ct));
 
+    [HttpPost("{id:int}/opening-cash")]
+    [Authorize(Roles = "Employee")]
+    public Task<IActionResult> UpdateOpeningCash(int id, PosOpeningCash input, CancellationToken ct) =>
+        RunAsync(async actor => await shifts.UpdateOpeningCashAsync(id, actor, input, ct));
+
     [HttpGet("reviews")]
     [Authorize(Roles = "Manager,Admin")]
     public Task<IActionResult> ReviewQueue(CancellationToken ct) =>

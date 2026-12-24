@@ -226,7 +226,8 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
                 .Union(db.WebVnpayPayments.Where(payment => payment.State == "Waiting" && payment.ExpiresAtUtc > now)
                     .Select(payment => payment.OrderId))
                 .Union(db.PosVnpayPayments.Where(payment => payment.State == "Waiting" && payment.ExpiresAtUtc > now)
-                    .Select(payment => payment.OrderId));
+                    .Select(payment => payment.OrderId))
+                .Union(db.PendingCounterSales(now).Select(order => order.OrderId));
             return new(true, shifts, await pending.CountAsync(ct));
         }
         catch (SqlException)

@@ -67,7 +67,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         DateTime now = DateTime.UtcNow;
         return new(await UnfinishedShiftsAsync(id, ct), await db.ShowtimeSeats.AnyAsync(seat =>
             seat.HeldByOrderId != null && seat.HoldUntilUtc > now && seat.Order.CreatedByUserId == id &&
-            seat.Order.SalesChannel == "POS" && seat.Order.Status == "Draft", ct));
+            seat.Order.SalesChannel == "POS" && seat.Order.Status == "Draft", ct) ||
+            await db.PendingCounterSales(now).AnyAsync(order => order.CreatedByUserId == id, ct));
     }
 
     private Task<List<AdminOpenShift>> UnfinishedShiftsAsync(int employeeId, CancellationToken ct) =>

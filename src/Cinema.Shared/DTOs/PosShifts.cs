@@ -1,6 +1,8 @@
 namespace Cinema.Shared.DTOs;
 
 public sealed record PosOpenShift(string TerminalCode, string ShiftLabel, decimal OpeningCash, string? Note);
+/// <summary>Sửa quỹ đầu ca nhập nhầm, chỉ khi ca chưa thu hoặc chi tiền mặt lần nào.</summary>
+public sealed record PosOpeningCash(decimal OpeningCash);
 public sealed record PosShiftCount(int Denomination, int Quantity);
 public sealed record PosShiftHandover(IReadOnlyList<PosShiftCount> Counts, string? Note);
 public sealed record PosShiftReview(long Version, bool Approved, string? Note);
@@ -23,6 +25,7 @@ public sealed record PosShiftDetail(PosShiftRow Shift, decimal OpeningCash, deci
     long Version)
 {
     public decimal ExpectedCash => OpeningCash + CashSales - CashRefunds;
+    public bool CanEditOpeningCash => Shift.Status == "Open" && CashSales == 0 && CashRefunds == 0;
 }
 
 public sealed record PosShiftOverview(PosShiftDetail? Current, IReadOnlyList<PosShiftRow> History);

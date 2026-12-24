@@ -8,7 +8,7 @@ namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>
 /// Ma trận quyền theo vai trò (Quản lý, Nhân viên). Bỏ tick "Xem" thì các quyền còn lại của chức năng đó bị bỏ và khóa;
-/// ô xám là thao tác chức năng đó không có. Nhân viên được bán vé thì luôn có đủ quyền "Mở & bàn giao ca".
+/// ô xám là thao tác chức năng đó không có. Nhân viên được bán vé hoặc yêu cầu hoàn vé thì luôn có đủ quyền "Mở & bàn giao ca".
 /// </summary>
 internal sealed class RolePermissionsView : AdminView
 {
@@ -67,7 +67,7 @@ internal sealed class RolePermissionsView : AdminView
         };
 
         var hint = AdminUi.Note("Admin luôn có toàn quyền. Các ô hiển thị dấu gạch ngang (—) là thao tác không tồn tại ở chức năng đó; bỏ tick \"Xem\" sẽ tự khóa các quyền còn lại của dòng. " +
-            "Nhân viên được bán vé thì tự có quyền \"Mở & bàn giao ca\".");
+            "Nhân viên được bán vé hoặc yêu cầu hoàn vé thì tự có quyền \"Mở & bàn giao ca\".");
         hint.UseMnemonic = false;
         hint.Height = 48;
         hint.Margin = new Padding(0, 0, 0, 8);
@@ -151,14 +151,17 @@ internal sealed class RolePermissionsView : AdminView
     }
 
     /// <summary>
-    /// Bán vé cần ca đang mở: khi Nhân viên có quyền bán thì các ô quyền ca được tick và khóa lại.
+    /// Bán vé và chi hoàn tiền cần ca đang mở: khi Nhân viên có một trong hai quyền này thì các ô quyền ca được tick và khóa lại.
     /// Lúc mới tải (grant = false) chỉ khóa ô đã tick, để hiện đúng những gì đang lưu.
     /// </summary>
     private void ApplyShiftRule(bool grant)
     {
-        if (loadedRole != "Employee" || Row("sales") is not { } sales || Row("shifts") is not { Tag: PermissionCatalog.Feature feature } shifts)
+        if (loadedRole != "Employee" || Row("shifts") is not { Tag: PermissionCatalog.Feature feature } shifts)
             return;
-        bool required = sales.Cells[PermissionCatalog.Create].Value is true;
+        string[] requiredBy = PermissionCatalog.NeedsShift.Select(Row).OfType<DataGridViewRow>()
+            .Where(row => row.Cells[PermissionCatalog.Create].Value is true)
+            .Select(row => $"\"{row.Cells["feature"].Value}\"").ToArray();
+        bool required = requiredBy.Length > 0;
         bool wasUpdating = updating;
         updating = true;
         if (required && grant)
@@ -176,7 +179,7 @@ internal sealed class RolePermissionsView : AdminView
                     cell.Style.BackColor = UiTheme.MainBg;
                 }
         foreach (string action in feature.Actions)
-            shifts.Cells[action].ToolTipText = required ? "Cần có vì Nhân viên đang được bán vé." : "";
+            shifts.Cells[action].ToolTipText = required ? $"Cần có vì Nhân viên đang có quyền {string.Join(" và ", requiredBy)}." : "";
         updating = wasUpdating;
     }
 

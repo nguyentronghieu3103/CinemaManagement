@@ -30,6 +30,7 @@ public partial class CheckInSessionView : UserControl
     }
 
     internal event Action<PosCheckInSession>? ScannerRequested;
+    internal event Action<PosCheckInSession>? HistoryRequested;
     internal event EventHandler? RefreshRequested;
 
     internal void ShowLoadMessage(string message, bool canRetry = false)
@@ -81,8 +82,8 @@ public partial class CheckInSessionView : UserControl
             { item.GateOpensAt, item.GateClosesAt })
             .Where(time => time > now).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
         var cards = sessions.Where(item => item.EndsAt > now && (room is null || room == item.AuditoriumId))
-            .Select(item => (Session: item, IsOpen: PosCheckInGate.IsOpen(now, item)))
-            .OrderBy(item => item.IsOpen == preferUpcoming).ThenBy(item => item.Session.StartsAt).ToArray();
+            .Select(item => (Session: item, IsOpen: PosCheckInGate.IsOpen(now, item), IsClosed: now >= item.GateClosesAt))
+            .OrderBy(item => item.IsClosed).ThenBy(item => item.IsOpen == preferUpcoming).ThenBy(item => item.Session.StartsAt).ToArray();
         StylePriority(btnOpenGates, !preferUpcoming);
         StylePriority(btnUpcoming, preferUpcoming);
         layoutShowtimes.SuspendLayout();
@@ -104,17 +105,17 @@ public partial class CheckInSessionView : UserControl
         }
 
         for (int i = 0; i < cards.Length; i++)
-            layoutShowtimes.Controls.Add(CreateCard(cards[i].Session, cards[i].IsOpen), i % 3 * 2, i / 3);
+            layoutShowtimes.Controls.Add(CreateCard(cards[i].Session, cards[i].IsOpen, cards[i].IsClosed), i % 3 * 2, i / 3);
 
         layoutPage.RowStyles[2].Height = rowHeight * layoutShowtimes.RowCount;
         layoutShowtimes.ResumeLayout();
         UpdateScrollSize();
     }
 
-    private Control CreateCard(PosCheckInSession session, bool isOpen)
+    private Control CreateCard(PosCheckInSession session, bool isOpen, bool isClosed)
     {
-        var accent = isOpen ? Color.FromArgb(22, 101, 52) : Color.FromArgb(146, 64, 14);
-        var tint = isOpen ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 243, 199);
+        var accent = isClosed ? Color.FromArgb(71, 85, 105) : isOpen ? Color.FromArgb(22, 101, 52) : Color.FromArgb(146, 64, 14);
+        var tint = isClosed ? Border : isOpen ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 243, 199);
         var panel = new Panel { Dock = DockStyle.Fill, BackColor = Border, Padding = new Padding(1),
             Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(10)) };
         var card = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White,
@@ -126,7 +127,7 @@ public partial class CheckInSessionView : UserControl
 
         var room = CreateLabel(session.AuditoriumName, roomFont, ForeColor);
         card.Controls.Add(room, 0, 0);
-        var status = CreateLabel(isOpen ? "✓ Đang mở cổng" : "◷ Sắp mở cổng", gateFont, accent);
+        var status = CreateLabel(isClosed ? "Đã đóng cổng" : isOpen ? "✓ Đang mở cổng" : "◷ Sắp mở cổng", gateFont, accent);
         status.TextAlign = ContentAlignment.MiddleCenter;
         status.BackColor = tint;
         card.Controls.Add(status, 1, 0);
@@ -151,18 +152,29 @@ public partial class CheckInSessionView : UserControl
         count.TextAlign = ContentAlignment.MiddleRight;
         card.Controls.Add(count, 1, 3);
 
-        var start = CreateButton(isOpen ? "Bắt đầu soát vé suất này  ›" :
+        var start = CreateButton(isClosed ? "Xem lịch sử soát vé  ›" : isOpen ? "Bắt đầu soát vé suất này  ›" :
             $"Cổng soát vé {session.GateOpensAt:HH:mm}–{session.GateClosesAt:HH:mm}", (_, _) =>
         {
-            if (PosCheckInGate.IsOpen(DateTimeOffset.UtcNow, session))
+            if (DateTimeOffset.UtcNow >= session.GateClosesAt)
+                HistoryRequested?.Invoke(session);
+            else if (PosCheckInGate.IsOpen(DateTimeOffset.UtcNow, session))
                 ScannerRequested?.Invoke(session);
             else
                 RefreshRequested?.Invoke(this, EventArgs.Empty);
         });
         start.AccessibleName = $"{start.Text}, {session.AuditoriumName}, {session.MovieTitle}";
-        start.Enabled = isOpen;
-        if (!isOpen)
+        start.Enabled = isOpen || isClosed;
+        if (isClosed)
+        {
+            start.BackColor = Color.White;
+            start.ForeColor = Blue;
+            start.FlatAppearance.BorderSize = 1;
+            start.FlatAppearance.BorderColor = Blue;
+        }
+        else if (!isOpen)
+        {
             start.BackColor = Border;
+        }
         card.Controls.Add(start, 0, 4);
         card.SetColumnSpan(start, 2);
         panel.Controls.Add(card);

@@ -43,6 +43,7 @@ internal sealed class AuditLogView : AdminView
         ("AuditoriumUpdated", "Sửa phòng chiếu"),
         ("AuditoriumDeleted", "Xóa phòng chiếu"),
         ("ShiftOpened", "Mở ca"),
+        ("ShiftOpeningCashChanged", "Sửa quỹ đầu ca"),
         ("ShiftClosed", "Bàn giao ca"),
         ("ShiftResubmitted", "Bàn giao lại sau khi đếm lại quỹ"),
         ("ShiftReconciled", "Duyệt ca"),
@@ -50,6 +51,8 @@ internal sealed class AuditLogView : AdminView
         ("ShiftClosedOnBehalf", "Đóng ca hộ"),
         ("SoldSeatsLocked", "Khóa ghế đã bán"),
         ("MissingRefundsCreated", "Bổ sung khoản hoàn còn thiếu"),
+        ("PosQrCancelled", "Hủy mã QR tại quầy"),
+        ("TicketCheckInUndone", "Hoàn tác vé qua cổng"),
         ("VnpayReconciled", "Đối soát VNPAY"),
         ("LegacyPaymentVerified", "Đơn Web cũ: xác nhận đã thu"),
         ("LegacyPaymentRejected", "Đơn Web cũ: xác nhận chưa thu"),
@@ -66,7 +69,7 @@ internal sealed class AuditLogView : AdminView
     {
         ["Showtime"] = "Suất chiếu", ["Movie"] = "Phim", ["Distributor"] = "Nhà phát hành", ["Auditorium"] = "Phòng chiếu",
         ["UserAccount"] = "Tài khoản", ["Role"] = "Vai trò", ["CinemaSettings"] = "Cấu hình rạp", ["Shift"] = "Ca",
-        ["Member"] = "Thành viên", ["Order"] = "Đơn hàng", ["VnpayPayment"] = "Giao dịch VNPAY",
+        ["Member"] = "Thành viên", ["Order"] = "Đơn hàng", ["Ticket"] = "Vé", ["VnpayPayment"] = "Giao dịch VNPAY",
         ["RefundRequest"] = "Khoản hoàn", ["Database"] = "Dữ liệu"
     };
 
@@ -83,7 +86,7 @@ internal sealed class AuditLogView : AdminView
         ["closingNote"] = "Ghi chú bàn giao", ["reviewNote"] = "Ghi chú duyệt", ["denomination"] = "Mệnh giá", ["quantity"] = "Số lượng",
         ["releasedSeatHolds"] = "Ghế được nhả", ["cancelledStaleOrders"] = "Đơn treo đã hủy", ["path"] = "Tệp", ["filePath"] = "Tệp",
         ["finishedAt"] = "Sao lưu lúc", ["safetyBackup"] = "Bản sao lưu trước phục hồi", ["licenseStart"] = "Bản quyền từ",
-        ["licenseEnd"] = "Bản quyền đến"
+        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc"
     };
 
     private readonly InternalAdminApiClient api;

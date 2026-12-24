@@ -17,15 +17,18 @@ public sealed class ReportRepository(CinemaDbContext db)
 
     public async Task<List<PaidOrderFact>> PaidOrdersAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
-        var sales = await db.Orders.AsNoTracking()
-            .Where(order => !order.PaymentNeedsReview && (order.Status == Paid || order.Status == "Refunded") &&
-                order.PaidAtUtc >= fromUtc && order.PaidAtUtc < toUtc)
-            .Select(order => new PaidOrderFact(
+        // Đơn chỉ bán bắp nước không có suất chiếu nhưng vẫn là doanh thu, nên phải nối ngoài.
+        var sales = await (from order in db.Orders.AsNoTracking()
+            join show in db.Showtimes on order.ShowtimeId equals (int?)show.ShowtimeId into shows
+            from showtime in shows.DefaultIfEmpty()
+            where !order.PaymentNeedsReview && (order.Status == Paid || order.Status == "Refunded") &&
+                order.PaidAtUtc >= fromUtc && order.PaidAtUtc < toUtc
+            select new PaidOrderFact(
                 order.PaidAtUtc!.Value,
                 order.TotalAmount ?? 0,
                 (order.TotalAmount ?? 0) - order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
-                order.TicketOrderNavigations.Count, false, order.ShowtimeId != null ? order.Showtime.MovieId : null,
-                order.Showtime.Movie.Title, order.Showtime.Movie.Genre))
+                order.TicketOrderNavigations.Count, false, showtime == null ? null : (int?)showtime.MovieId,
+                showtime == null ? null : showtime.Movie.Title, showtime == null ? null : showtime.Movie.Genre))
             .ToListAsync(ct);
         var refunds = await db.RefundRequests.AsNoTracking()
             .Where(refund => refund.Status == "Refunded" && !refund.Order.PaymentNeedsReview &&

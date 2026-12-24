@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
@@ -8,6 +9,46 @@ namespace Cinema.BLL.Services;
 
 public sealed partial class PosCheckoutService
 {
+    internal const string QrCancelled = "PosQrCancelled";
+
+    /// <summary>
+    /// Khách đổi ý, không trả VNPAY. Ghế vẫn được giữ để thu tiền mặt. Lượt VNPAY hết hạn ngay,
+    /// nên tiền về sau đó không phát hành vé mà chuyển sang chờ Admin đối soát.
+    /// </summary>
+    public async Task<PosPaymentStatus> CancelVnpayAsync(int employeeId, int orderId, CancellationToken ct)
+    {
+        await RequireOrderAsync(orderId, employeeId, ct);
+        if (await HasVnpaySchemaAsync(ct))
+        {
+            await using var transaction = await LockOrderAsync(orderId, ct);
+            var order = await RequireOrderAsync(orderId, employeeId, ct);
+            var now = DateTime.UtcNow;
+            var attempt = await db.PosVnpayPayments.SingleOrDefaultAsync(item => item.OrderId == orderId, ct);
+            // "Failed" vẫn có thể thành công nếu khách thử lại trên trang VNPAY, nên cũng phải đóng lại.
+            if (order.Status == "Draft" && attempt is { State: "Waiting" or "Failed" } && attempt.ExpiresAtUtc > now)
+            {
+                attempt.State = "Failed";
+                attempt.ExpiresAtUtc = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+                db.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = employeeId, OccurredAtUtc = now, ActionCode = QrCancelled, EntityType = "Order",
+                    EntityKey = orderId.ToString(CultureInfo.InvariantCulture),
+                    DetailsJson = AuditDetails.Json(new { orderCode = order.Code, total = attempt.Amount })
+                });
+                await db.SaveChangesAsync(ct);
+            }
+            await transaction.CommitAsync(ct);
+        }
+        return await GetStatusAsync(employeeId, orderId, ct);
+    }
+
+    internal static Task<bool> IsQrCancelledAsync(CinemaDbContext database, int orderId, CancellationToken ct)
+    {
+        string key = orderId.ToString(CultureInfo.InvariantCulture);
+        return database.AuditLogs.AnyAsync(log => log.EntityType == "Order" && log.EntityKey == key &&
+            log.ActionCode == QrCancelled, ct);
+    }
+
     public async Task<PosVnpayCheckout> StartVnpayAsync(int employeeId, int orderId, PosQrPayment payment,
         CancellationToken ct)
     {
@@ -25,9 +66,11 @@ public sealed partial class PosCheckoutService
         if (amount is < 5_000m or > 9_999_999_999m)
             throw new PosPaymentException("vnpay_amount", "Số tiền nằm ngoài mức hỗ trợ của VNPAY.");
         var attempt = await db.PosVnpayPayments.SingleOrDefaultAsync(item => item.OrderId == orderId, ct);
+        if (attempt is not null && await IsQrCancelledAsync(db, orderId, ct))
+            throw new PosPaymentException("vnpay_cancelled", "Mã QR của đơn này đã hủy. Hãy thu tiền mặt hoặc tạo đơn mới.");
         var now = DateTime.UtcNow;
         if (quote.ExpiresAtUtc <= now)
-            throw new PosPaymentException("hold_expired", "Đã hết thời gian giữ ghế.");
+            throw new PosPaymentException("hold_expired", "Đã hết thời gian giữ đơn.");
 
         string seats = JsonSerializer.Serialize(payment.Seats.OrderBy(seat => seat.SeatId));
         if (attempt is null)
@@ -122,11 +165,15 @@ public sealed partial class PosCheckoutService
         return "00";
     }
 
-    private async Task<string?> GetVnpayStateAsync(int orderId, CancellationToken ct) =>
-        await HasVnpaySchemaAsync(ct)
-            ? await db.PosVnpayPayments.Where(item => item.OrderId == orderId).Select(item => item.State)
-                .SingleOrDefaultAsync(ct)
-            : null;
+    private async Task<string?> GetVnpayStateAsync(int orderId, CancellationToken ct)
+    {
+        if (!await HasVnpaySchemaAsync(ct))
+            return null;
+        string? state = await db.PosVnpayPayments.Where(item => item.OrderId == orderId).Select(item => item.State)
+            .SingleOrDefaultAsync(ct);
+        // Tiền trả bằng mã đã hủy do Admin hoàn riêng, không cản đơn thu tiền mặt.
+        return state is "Review" or "Resolved" && await IsQrCancelledAsync(db, orderId, ct) ? "Failed" : state;
+    }
 
     private async Task EnsureNoVnpayPaymentAsync(int orderId, CancellationToken ct)
     {

@@ -11,14 +11,142 @@ public partial class MainForm
 {
     private CancellationTokenSource? shiftRequest;
     private int? shownClosedOnBehalf;
+    private readonly Panel shiftNotice = new()
+    {
+        Dock = DockStyle.Top, Height = 52, Padding = new Padding(20, 8, 20, 8), BackColor = Color.FromArgb(254, 243, 199), Visible = false
+    };
+    private bool? shiftOpen;
+    private int shiftOpenVersion;
+    private string? lastTerminal;
+    private bool leaveConfirmed;
+    private bool confirmingLeave;
 
     private void WireShiftEvents()
     {
         shiftManagementView.OpenShiftRequested += async terminal => await OpenShiftAsync(terminal);
         shiftManagementView.HandoverRequested += async id => await ShowShiftHandoverAsync(id);
+        shiftManagementView.OpeningCashEditRequested += async shift => await EditOpeningCashAsync(shift);
         shiftManagementView.ReloadRequested += async () => await ShowShiftOverviewAsync();
         shiftHandoverView.BackRequested += async (_, _) => await ShowShiftOverviewAsync();
         shiftHandoverView.HandoverSubmitted += async (id, input) => await SubmitShiftHandoverAsync(id, input);
+
+        var openShift = UiTheme.PrimaryButton("Mở ca");
+        openShift.Dock = DockStyle.Right;
+        openShift.Width = 110;
+        openShift.Click += async (_, _) => await OpenShiftAsync(lastTerminal);
+        shiftNotice.Controls.Add(new Label
+        {
+            Text = "Bạn chưa mở ca nên chưa bán vé được.", Dock = DockStyle.Fill, Font = UiTheme.H3,
+            ForeColor = Color.FromArgb(146, 64, 14), TextAlign = ContentAlignment.MiddleLeft
+        });
+        shiftNotice.Controls.Add(openShift);
+        pnlWorkspace.Controls.Add(shiftNotice);
+        foreach (Control view in new Control[]
+            { showtimeSelectionView, seatSelectionView, concessionSelectionView, paymentView, saleCompletionView })
+            view.VisibleChanged += (_, _) => UpdateShiftNotice();
+    }
+
+    private void SetShiftOpen(bool open)
+    {
+        shiftOpen = open;
+        shiftOpenVersion++;
+        UpdateShiftNotice();
+    }
+
+    private void UpdateShiftNotice()
+    {
+        if (!IsDisposed && !Disposing)
+            shiftNotice.Visible = shiftOpen == false && activeTicketSalesView.Visible;
+    }
+
+    /// <summary>Hỏi máy chủ nhân viên có ca đang mở không. Không hỏi được thì giữ kết quả lần trước.</summary>
+    private async Task CheckOpenShiftAsync()
+    {
+        if (posApi is null)
+            return;
+        int version = shiftOpenVersion;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            var overview = await posApi.GetShiftOverviewAsync(timeout.Token);
+            if (IsDisposed || version != shiftOpenVersion)
+                return;
+            lastTerminal = overview.History.FirstOrDefault()?.Terminal ?? lastTerminal;
+            SetShiftOpen(overview.Current is not null);
+        }
+        catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException or OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>Phiên đã hết và nhân viên chọn Đăng xuất: không bàn giao được nữa nên không hỏi.</summary>
+    internal void LeaveWithoutShiftQuestion() => leaveConfirmed = true;
+
+    /// <summary>Trước khi đăng xuất hoặc tắt app: ca còn mở thì hỏi bàn giao hay vẫn thoát.</summary>
+    private async Task<bool> ConfirmLeaveAsync()
+    {
+        if (confirmingLeave)
+            return false;
+        confirmingLeave = true;
+        try
+        {
+            // Chạy ngầm để phiên đã hết thì không bật ô đăng nhập lại đúng lúc nhân viên muốn thoát.
+            await SessionHandler.InBackgroundAsync(CheckOpenShiftAsync);
+            if (IsDisposed)
+                return false;
+            if (shiftOpen != true)
+                return true;
+
+            var handover = new TaskDialogButton("Bàn giao ca");
+            var leave = new TaskDialogButton("Vẫn thoát");
+            var choice = TaskDialog.ShowDialog(this, new TaskDialogPage
+            {
+                Caption = "Ca còn đang mở",
+                Heading = "Bạn chưa bàn giao ca",
+                Text = "Nếu đã hết giờ làm, hãy đếm tiền và bàn giao ca trước khi thoát.\n" +
+                    "Nếu chỉ nghỉ giữa ca, bạn có thể thoát và đăng nhập lại sau.",
+                Icon = TaskDialogIcon.Warning,
+                AllowCancel = true,
+                Buttons = { handover, leave },
+                DefaultButton = handover
+            });
+            if (choice == leave)
+                return true;
+            if (choice == handover)
+            {
+                while (holdBusy)
+                    await Task.Delay(100);
+                await ShowShiftOverviewAsync();
+                if (shiftManagementView is { Visible: true, CurrentShiftId: int id })
+                    await ShowShiftHandoverAsync(id);
+            }
+            return false;
+        }
+        finally
+        {
+            confirmingLeave = false;
+        }
+    }
+
+    private async Task EditOpeningCashAsync(PosShiftDetail shift)
+    {
+        if (shiftRequest is not null)
+            return;
+        using var dialog = new EditOpeningCashDialog(shift.OpeningCash);
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Amount == shift.OpeningCash)
+            return;
+        await RunShiftAsync(async (api, ct) =>
+        {
+            try
+            {
+                await api.UpdateOpeningCashAsync(shift.Shift.Id, dialog.Amount, ct);
+            }
+            catch (PosPaymentApiException ex) when (ex.Code is "opening_cash_locked" or "shift_not_editable")
+            {
+                MessageBox.Show(this, ex.Message, "Sửa quỹ đầu ca", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            await LoadShiftOverviewAsync(api, ct);
+        });
     }
 
     private async void NavShifts_Click(object? sender, EventArgs e) => await ShowShiftOverviewAsync();
@@ -57,6 +185,8 @@ public partial class MainForm
         var overview = await api.GetShiftOverviewAsync(ct);
         ct.ThrowIfCancellationRequested();
         shiftManagementView.ShowOverview(overview, operatorDisplayName ?? "");
+        lastTerminal = overview.History.FirstOrDefault()?.Terminal ?? lastTerminal;
+        SetShiftOpen(overview.Current is not null);
 
         // Báo một lần cho tới khi nhân viên mở ca mới: ca trước đã được đóng hộ.
         if (overview.Current is null && overview.History.MaxBy(shift => shift.ClosedAt) is { ClosedOnBehalfBy: not null } last &&
@@ -145,6 +275,7 @@ public partial class MainForm
                     }
                     catch (PosPaymentApiException ex) when (ex.Code == "permission_denied")
                     {
+                        SetShiftOpen(false);
                         // Bàn giao đã xong; Admin đã tắt quyền ca nên không còn được xem lịch sử.
                         shiftManagementView.ShowOverview(null, operatorDisplayName ?? "", "Đã gửi bàn giao ca");
                     }
@@ -190,7 +321,7 @@ public partial class MainForm
             }
             else
             {
-                MessageBox.Show(this, ex.Message + "\nChưa xác định được đơn trên máy này. Kiểm tra máy đã giữ ghế hoặc chờ hết hạn.",
+                MessageBox.Show(this, ex.Message + "\nChưa xác định được đơn trên máy này. Kiểm tra máy đã tạo đơn hoặc chờ đơn hết hạn.",
                     "Quản lý ca", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }

@@ -46,12 +46,20 @@ public partial class PaymentView : UserControl
         Dock = DockStyle.Fill, Margin = new Padding(0), WrapContents = false, Visible = false
     };
     private readonly Label pointsSummary = new() { AutoSize = true, Margin = new Padding(6, 5, 0, 0) };
+    private readonly Button cancelQr = UiTheme.DangerOutlineButton("Hủy mã QR, thu tiền mặt");
     private readonly CheckBox freeTicket = new() { Text = "Dùng quyền vé 2D", AutoSize = true };
 
     public PaymentView()
     {
         InitializeComponent();
         gridOrder.DefaultCellStyle.FormatProvider = AuditoriumSeat.MoneyCulture;
+        cancelQr.Dock = DockStyle.Top;
+        cancelQr.Height = 40;
+        cancelQr.Margin = new Padding(0, 8, 0, 0);
+        cancelQr.Visible = false;
+        cancelQr.Click += async (_, _) => await CancelQrAsync();
+        layoutQr.Controls.Add(cancelQr, 0, 3);
+        layoutQr.SetColumnSpan(cancelQr, 2);
         pointsRow.Controls.Add(new Label { Text = "Dùng điểm", AutoSize = true, Margin = new Padding(0, 5, 6, 0) });
         pointsRow.Controls.Add(pointsInput);
         pointsRow.Controls.Add(pointsSummary);
@@ -77,6 +85,9 @@ public partial class PaymentView : UserControl
     internal event EventHandler? BackRequested;
     internal event Action<CompletedSale>? PaymentConfirmed;
     internal bool IsBusy => busy;
+    /// <summary>Chỉ đang chờ khách trả qua QR. Lúc kiểm tra lại đơn tiền mặt thì mọi nút bị khóa nên vẫn phải mời đăng nhập lại.</summary>
+    internal bool IsWaitingForQr => qrMayBePending && !recoverCash;
+    private string HeldItem => order?.Selection.IsCounterSale == true ? "món" : "ghế";
     private long PointsToRedeem => (long)pointsInput.Value;
     private bool ValidPointAmount => PointsToRedeem % PosMemberPolicy.PointsPerDiscount == 0;
     private decimal FreeTicketDiscount => freeTicket.Checked && order?.Selection.Hold is { } hold
@@ -94,8 +105,10 @@ public partial class PaymentView : UserControl
         SeatSelectionContext selection = paymentOrder.Selection;
         ShowtimeOption showtime = selection.Showtime.Showtime;
         lblMovie.Text = selection.Showtime.MovieTitle;
-        lblShowtime.Text = $"{SeatSelectionContext.RoomCaption(showtime.Room)}  ·  {showtime.Format}  ·  {showtime.StartsAt:dd/MM/yyyy HH:mm}";
-        lblSeats.Text = $"Ghế {string.Join(", ", selection.Seats.Select(seat => seat.Code))}";
+        lblShowtime.Text = selection.IsCounterSale ? "Hóa đơn không có vé"
+            : $"{SeatSelectionContext.RoomCaption(showtime.Room)}  ·  {showtime.Format}  ·  {showtime.StartsAt:dd/MM/yyyy HH:mm}";
+        lblSeats.Text = selection.IsCounterSale ? string.Empty
+            : $"Ghế {string.Join(", ", selection.Seats.Select(seat => seat.Code))}";
         orderBindingSource.DataSource = paymentOrder.Lines;
         gridOrder.AutoGenerateColumns = false;
         gridOrder.DataSource = orderBindingSource;
@@ -178,6 +191,8 @@ public partial class PaymentView : UserControl
         bool cash = method == PaymentMethod.Cash;
         btnCash.Enabled = canPay;
         btnQr.Enabled = canPay && !qrFailed && TotalDue >= 5_000 && (!qrMayBePending || picQr.Image is null);
+        cancelQr.Visible = !cash && qrMayBePending && hasTime;
+        cancelQr.Enabled = canPay;
         btnBack.Enabled = !busy && !recoverCash && (!qrMayBePending || !hasTime);
         txtPhone.ReadOnly = busy || qrMayBePending || recoverCash || confirmed;
         btnFindMember.Enabled = !txtPhone.ReadOnly && !findingMember && order is not null;
@@ -195,7 +210,7 @@ public partial class PaymentView : UserControl
         decimal balance = noCharge ? 0 : tendered - TotalDue;
         bool enoughCash = noCharge || (valid && balance >= 0);
         lblCashStatus.Text = holdNotice ?? (order is null ? "Chưa có đơn hàng" :
-            !hasTime ? "Đã hết thời gian giữ ghế. Quay lại để kiểm tra đơn." :
+            !hasTime ? $"Đã hết thời gian giữ {HeldItem}. Quay lại để kiểm tra đơn." :
             noCharge ? "Không cần thu tiền" :
             !valid ? "Tiền khách đưa phải là số nguyên VNĐ" :
             balance == 0 ? "Đã đưa đủ" : enoughCash ? "Tiền thừa trả khách" : "Còn thiếu");
@@ -203,7 +218,7 @@ public partial class PaymentView : UserControl
             ? AuditoriumSeat.FormatPrice(Math.Abs(balance)) : "—";
         lblCashBalance.ForeColor = enoughCash ? Success : Warning;
         layoutCashBalance.BackColor = enoughCash ? Color.FromArgb(240, 253, 244) : Color.FromArgb(255, 251, 235);
-        lblQrStatus.Text = qrNotice ?? (hasTime ? "Quét mã để mở VNPAY Sandbox." : "Đã hết thời gian giữ ghế.");
+        lblQrStatus.Text = qrNotice ?? (hasTime ? "Quét mã để mở VNPAY Sandbox." : $"Đã hết thời gian giữ {HeldItem}.");
         btnConfirm.Text = cash ? TotalDue == 0 ? "XÁC NHẬN ĐƠN" : "XÁC NHẬN ĐÃ THU TIỀN" : "MỞ TRANG VNPAY";
         btnConfirm.Enabled = canPay && (cash ? enoughCash && !qrMayBePending : checkoutUri is not null);
         btnConfirm.BackColor = btnConfirm.Enabled ? Accent : Color.FromArgb(226, 232, 240);
@@ -217,12 +232,12 @@ public partial class PaymentView : UserControl
             return;
 
         var remaining = TimeSpan.FromSeconds(Math.Ceiling((hold.ExpiresAtUtc - DateTimeOffset.UtcNow).TotalSeconds));
-        lblCountdown.Text = remaining > TimeSpan.Zero ? $"Giữ ghế {remaining:mm\\:ss}" : "Hết hạn giữ ghế";
+        lblCountdown.Text = remaining > TimeSpan.Zero ? $"Giữ {HeldItem} {remaining:mm\\:ss}" : $"Hết hạn giữ {HeldItem}";
         if (remaining <= TimeSpan.Zero && !closed)
         {
             closed = true;
             ClearQr();
-            qrNotice = "Đã hết thời gian giữ ghế. Đang kiểm tra kết quả.";
+            qrNotice = $"Đã hết thời gian giữ {HeldItem}. Đang kiểm tra kết quả.";
             RefreshPayment();
         }
     }
@@ -324,6 +339,7 @@ public partial class PaymentView : UserControl
         }
         catch (PosPaymentApiException ex)
         {
+            qrFailed |= ex.Code == "vnpay_cancelled";
             qrMayBePending = wasPending || ex.Code is "draft_unavailable" or "vnpay_existing_payment";
             qrNotice = ex.Message;
         }
@@ -357,7 +373,7 @@ public partial class PaymentView : UserControl
                 if (status.State is "VnpayWaiting" or "Review")
                 {
                     qrNotice = status.State == "Review" ? "VNPAY cần đối soát. Chưa thu thêm tiền." :
-                        "VNPAY đang chờ kết quả. Chưa thể đổi sang tiền mặt.";
+                        "VNPAY đang chờ kết quả. Bấm Hủy mã QR nếu khách muốn trả tiền mặt.";
                     return;
                 }
                 qrMayBePending = false;
@@ -377,6 +393,52 @@ public partial class PaymentView : UserControl
         holdNotice = null;
         SelectMethod(qr: false);
         txtCash.Focus();
+    }
+
+    private async Task CancelQrAsync()
+    {
+        if (!cancelQr.Enabled || api is not { } client || order is not { Selection.Hold: { } hold } current ||
+            MessageBox.Show(this, $"Hủy mã QR để thu tiền mặt? {(HeldItem == "món" ? "Món" : "Ghế")} vẫn được giữ.\n\n" +
+                "Hãy nhắc khách không trả bằng mã này nữa. Nếu khách vẫn trả thì khoản đó không được tính vào đơn này và chờ Admin hoàn.",
+                "Hủy mã QR", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes ||
+            order != current || !qrMayBePending || busy)
+            return;
+
+        busy = true;
+        qrNotice = "Đang kiểm tra kết quả và hủy mã QR…";
+        RefreshPayment();
+        try
+        {
+            var status = await client.CancelVnpayQrAsync(hold.OrderId, CancellationToken.None);
+            if (status.Sale is { } sale)
+            {
+                Complete(current, sale);
+                return;
+            }
+            if (status.State is not ("Failed" or "Waiting"))
+            {
+                // Lần kiểm tra kế tiếp sẽ hiện đúng trạng thái cần đối soát hoặc hết hạn.
+                nextPoll = DateTimeOffset.MinValue;
+                return;
+            }
+            qrMayBePending = false;
+            qrFailed = true;
+            ClearQr();
+            qrNotice = "Mã QR đã hủy.";
+            holdNotice = null;
+            SelectMethod(qr: false);
+        }
+        catch (Exception ex) when (IsRequestError(ex))
+        {
+            qrNotice = RequestMessage(ex);
+        }
+        finally
+        {
+            busy = false;
+            RefreshPayment();
+        }
+        if (method == PaymentMethod.Cash)
+            txtCash.Focus();
     }
 
     internal async Task PollPaymentAsync()
@@ -421,7 +483,7 @@ public partial class PaymentView : UserControl
                 ClearQr();
                 qrNotice = status.State switch
                 {
-                    "Expired" => "Đã hết thời gian giữ ghế.",
+                    "Expired" => $"Đã hết thời gian giữ {HeldItem}.",
                     "Review" => "VNPAY cần đối soát. Chưa thu thêm tiền.",
                     "Failed" => "VNPAY chưa thanh toán thành công. Có thể chọn tiền mặt.",
                     _ => "Lượt thanh toán đã hủy."
@@ -443,7 +505,8 @@ public partial class PaymentView : UserControl
                     holdNotice = message;
                 else
                     qrNotice = message;
-                if (ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                // Hết phiên thì vẫn chờ tiếp; nhân viên bấm nút bất kỳ sẽ được mời đăng nhập lại.
+                if (ex is HttpRequestException { StatusCode: HttpStatusCode.Forbidden })
                     qrMayBePending = recoverCash = false;
             }
         }

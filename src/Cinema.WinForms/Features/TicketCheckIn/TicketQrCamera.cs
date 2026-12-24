@@ -6,8 +6,10 @@ using ZXing.Windows.Compatibility;
 
 namespace Cinema.WinForms.Features.TicketCheckIn;
 
-internal sealed class TicketQrCamera : IDisposable
+/// <param name="recentCode">Mã vừa kiểm tra. Khách thường chưa kịp cất vé, nên bỏ qua mã này cho đến khi nó rời camera.</param>
+internal sealed class TicketQrCamera(string? recentCode) : IDisposable
 {
+    private static readonly TimeSpan RecentCodeGap = TimeSpan.FromSeconds(2);
     private readonly Lock frameLock = new();
     private readonly BarcodeReader reader = new()
     {
@@ -15,8 +17,9 @@ internal sealed class TicketQrCamera : IDisposable
         Options = { PossibleFormats = [BarcodeFormat.QR_CODE], TryHarder = true }
     };
 
-    private (Bitmap Preview, string? Code)? pendingFrame;
+    private (Bitmap Preview, string? Code, bool Repeated)? pendingFrame;
     private long lastFrameAt;
+    private long recentCodeSeenAt;
     private bool foundCode;
     private bool disposed;
 
@@ -67,6 +70,9 @@ internal sealed class TicketQrCamera : IDisposable
             using var stream = new MemoryStream(scope.Buffer.ExtractImage(), writable: false);
             using var image = (Bitmap)Image.FromStream(stream);
             string? code = Decode(image);
+            bool repeated = IsRecent(code, now);
+            if (repeated)
+                code = null;
             var preview = new Bitmap(image);
             lock (frameLock)
             {
@@ -77,7 +83,7 @@ internal sealed class TicketQrCamera : IDisposable
                 }
 
                 pendingFrame?.Preview.Dispose();
-                pendingFrame = (preview, code);
+                pendingFrame = (preview, code, repeated);
                 foundCode = code is not null;
             }
         }
@@ -87,6 +93,16 @@ internal sealed class TicketQrCamera : IDisposable
         }
     }
 
+    private bool IsRecent(string? code, long now)
+    {
+        if (recentCodeSeenAt == 0)
+            recentCodeSeenAt = now;
+        if (code is null || code != recentCode || Stopwatch.GetElapsedTime(recentCodeSeenAt, now) > RecentCodeGap)
+            return false;
+        recentCodeSeenAt = now;
+        return true;
+    }
+
     private string? Decode(Bitmap image)
     {
         string? code = reader.Decode(image)?.Text?.Trim();
@@ -94,7 +110,7 @@ internal sealed class TicketQrCamera : IDisposable
     }
 
     // Ownership of the preview passes to the UI when it takes the frame.
-    internal (Bitmap Preview, string? Code)? TakeFrame()
+    internal (Bitmap Preview, string? Code, bool Repeated)? TakeFrame()
     {
         lock (frameLock)
         {
