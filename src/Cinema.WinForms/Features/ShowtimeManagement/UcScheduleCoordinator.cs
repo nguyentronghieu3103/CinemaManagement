@@ -10,8 +10,9 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
 {
     public partial class UcScheduleCoordinator : UserControl
     {
-        private const int FirstHour = 8;
-        private const int LastHour = 26; // 02:00 hôm sau
+        // Khung giờ mặc định 08:00 đến 02:00 hôm sau, tự nới theo suất sớm nhất và trễ nhất trong ngày.
+        private const int DefaultFirstHour = 8;
+        private const int DefaultLastHour = 26;
         private readonly InternalManagerApiClient? api;
         private readonly CancellationTokenSource lifetime = new();
         private readonly DataGridViewTextBoxColumn colStatus = new() { HeaderText = "Trạng Thái", Name = "colStatus", ReadOnly = true };
@@ -86,7 +87,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             btnOpenSale.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.OnSale);
             btnCloseSale.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.SalesClosed);
             btnCancel.Click += async (_, _) => await ChangeStatusAsync(ManagerShowtimeStatus.Cancelled);
-            gridPrice.SelectionChanged += (_, _) =>
+            gridPrice.CurrentCellChanged += (_, _) =>
             {
                 UpdateActions();
                 tl.Invalidate();
@@ -129,7 +130,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 var hit = blocks.FirstOrDefault(block => block.Box.Contains(e.Location));
                 string text = hit.Row is null ? string.Empty
                     : $"{hit.Row.Movie} · {hit.Row.Format}\n{hit.Row.StartsAt:HH:mm}–{hit.Row.EndsAt:HH:mm} (dọn phòng đến {hit.Row.BusyUntil:HH:mm})\n" +
-                      $"{ManagerShowtimeStatus.Display(hit.Row.SalesStatus)} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp để chọn · nhấp đúp để sửa giá";
+                      $"{hit.Row.StatusText} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp để chọn · nhấp đúp để sửa giá";
                 if (tip.GetToolTip(tl) != text)
                     tip.SetToolTip(tl, text);
             };
@@ -224,7 +225,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 int index = gridPrice.Rows.Add(row.Code, row.Auditorium, $"{row.Movie} ({row.Format})",
                     $"{row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}", ManagerUi.Money(row.Standard), ManagerUi.Money(row.Vip),
                     ManagerUi.Money(row.Sweetbox), ManagerUi.Money(row.Surcharge),
-                    $"{row.SoldTickets}/{row.TotalSeats}", ManagerShowtimeStatus.Display(row.SalesStatus));
+                    $"{row.SoldTickets}/{row.TotalSeats}", row.StatusText);
                 var gridRow = gridPrice.Rows[index];
                 gridRow.Tag = row;
                 if (row.SalesStatus == ManagerShowtimeStatus.Cancelled)
@@ -243,12 +244,17 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         {
             var row = Selected;
             bool upcoming = api is not null && row is not null && row.StartsAt > DateTimeOffset.Now;
-            btnOpenSale.Enabled = upcoming && row!.SalesStatus is ManagerShowtimeStatus.Scheduled or ManagerShowtimeStatus.SalesClosed;
+            bool pastCutoff = upcoming && row!.SalesEndAt <= DateTimeOffset.Now;
+            btnOpenSale.Enabled = upcoming && !pastCutoff && row!.SalesStatus is ManagerShowtimeStatus.Scheduled or ManagerShowtimeStatus.SalesClosed;
             btnCloseSale.Enabled = upcoming && row!.SalesStatus == ManagerShowtimeStatus.OnSale;
-            btnCancel.Enabled = api is not null && row is not null && row.SalesStatus != ManagerShowtimeStatus.Cancelled;
+            // Suất đang chiếu gặp sự cố vẫn hủy được; chiếu xong thì không.
+            bool ended = row is not null && row.EndsAt <= DateTimeOffset.Now;
+            btnCancel.Enabled = api is not null && row is not null && !ended && row.SalesStatus != ManagerShowtimeStatus.Cancelled;
             btnAdd.Enabled = api is not null;
             lblSelectedShowtime.Text = row is null ? string.Empty
-                : $"{row.Movie} · {row.Code} · {row.Auditorium} · {row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}";
+                : $"{row.Movie} · {row.Code} · {row.Auditorium} · {row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}" +
+                  (ended && row.SalesStatus != ManagerShowtimeStatus.Cancelled ? " · đã chiếu xong, không hủy được"
+                      : pastCutoff && row.SalesStatus != ManagerShowtimeStatus.Cancelled ? $" · đã hết giờ bán từ {row.SalesEndAt:HH:mm}" : string.Empty);
         }
 
         private async Task ChangeStatusAsync(string status)
@@ -308,13 +314,20 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             using var gridPen = new Pen(UiTheme.Border);
 
             var roomNames = visibleRows.Select(row => row.Auditorium).Distinct().ToList();
+            var day = DateOnly.FromDateTime(dtpDate.Value).ToDateTime(TimeOnly.MinValue);
+            int firstHour = DefaultFirstHour, lastHour = DefaultLastHour;
+            foreach (var row in visibleRows)
+            {
+                firstHour = Math.Min(firstHour, (int)Math.Floor((row.StartsAt.DateTime - day).TotalHours));
+                lastHour = Math.Max(lastHour, (int)Math.Ceiling((row.BusyUntil.DateTime - day).TotalHours));
+            }
             const int labelWidth = 110, headerHeight = 30, rowHeight = 64;
             int left = labelWidth, right = tl.ClientSize.Width - 16;
-            float hourWidth = (float)(right - left) / (LastHour - FirstHour);
+            float hourWidth = (float)(right - left) / (lastHour - firstHour);
 
-            for (int hour = FirstHour; hour <= LastHour; hour++)
+            for (int hour = firstHour; hour <= lastHour; hour++)
             {
-                float hx = left + (hour - FirstHour) * hourWidth;
+                float hx = left + (hour - firstHour) * hourWidth;
                 g.DrawLine(gridPen, hx, headerHeight - 6, hx, headerHeight + Math.Max(1, roomNames.Count) * rowHeight);
                 g.DrawString($"{hour % 24:00}h", font, muted, hx - 10, 6);
             }
@@ -329,7 +342,6 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 return;
             }
 
-            var day = DateOnly.FromDateTime(dtpDate.Value).ToDateTime(TimeOnly.MinValue);
             for (int i = 0; i < roomNames.Count; i++)
             {
                 float top = headerHeight + i * rowHeight;
@@ -341,9 +353,9 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                     double start = (row.StartsAt.DateTime - day).TotalHours;
                     double busy = (row.BusyUntil.DateTime - day).TotalHours;
                     double end = (row.EndsAt.DateTime - day).TotalHours;
-                    float x1 = left + (float)((Math.Max(start, FirstHour) - FirstHour) * hourWidth);
-                    float x2 = left + (float)((Math.Min(busy, LastHour) - FirstHour) * hourWidth);
-                    float xEnd = left + (float)((Math.Min(end, LastHour) - FirstHour) * hourWidth);
+                    float x1 = left + (float)((Math.Max(start, firstHour) - firstHour) * hourWidth);
+                    float x2 = left + (float)((Math.Min(busy, lastHour) - firstHour) * hourWidth);
+                    float xEnd = left + (float)((Math.Min(end, lastHour) - firstHour) * hourWidth);
                     if (x2 <= x1)
                         continue;
 

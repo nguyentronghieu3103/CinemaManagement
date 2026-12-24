@@ -112,7 +112,7 @@ namespace Cinema.WinForms.Features.Members
             this.btnAdd.Name = "btnAdd";
             this.btnAdd.Size = new System.Drawing.Size(180, 36);
             this.btnAdd.TabIndex = 2;
-            this.btnAdd.Text = "+ \u0110\u0103ng K\u00FD Kh\u00E1ch M\u1EDBi";
+            this.btnAdd.Text = "\u0110\u0103ng k\u00FD";
             this.btnAdd.UseVisualStyleBackColor = false;
             // 
             // grid

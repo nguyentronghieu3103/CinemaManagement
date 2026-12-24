@@ -5,12 +5,16 @@ public sealed record PosShiftCount(int Denomination, int Quantity);
 public sealed record PosShiftHandover(IReadOnlyList<PosShiftCount> Counts, string? Note);
 public sealed record PosShiftReview(long Version, bool Approved, string? Note);
 
+/// <summary>Quản lý đóng ca thay nhân viên. ExpectedCash là tiền mặt phải có mà Quản lý đã thấy khi kiểm đếm.</summary>
+public sealed record PosShiftCloseOnBehalf(long Version, decimal ExpectedCash, IReadOnlyList<PosShiftCount> Counts, string? Reason);
+
 public sealed record PosShiftRow(int Id, string Code, string Employee, string Terminal, string Label,
     DateOnly WorkDate, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string Status,
-    decimal? Difference, string? ReviewNote)
+    decimal? Difference, string? ReviewNote, string? ClosedOnBehalfBy = null)
 {
     public bool NeedsRecount => Status == "Closed" && !string.IsNullOrWhiteSpace(ReviewNote);
     public bool CanReview => Status == "Closed" && !NeedsRecount;
+    public bool CanCloseOnBehalf => Status == "Open" || NeedsRecount;
 }
 
 public sealed record PosShiftDetail(PosShiftRow Shift, decimal OpeningCash, decimal CashSales, decimal CashRefunds,

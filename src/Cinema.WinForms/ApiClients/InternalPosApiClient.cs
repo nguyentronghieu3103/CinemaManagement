@@ -205,6 +205,12 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return await ReadPaymentAsync<PosRefundQueue>(response, ct);
     }
 
+    internal async Task<int> GetPendingRefundCountAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("api/internal/pos/refunds/pending-count", ct);
+        return await ReadPaymentAsync<int>(response, ct);
+    }
+
     internal async Task ReviewRefundAsync(int id, PosRefundReview input, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync($"api/internal/pos/refunds/{id}/review", input, ct);
@@ -231,6 +237,9 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     internal Task<PosShiftReviewDetail> ReviewShiftAsync(int id, PosShiftReview input, CancellationToken ct) =>
         SaveShiftAsync<PosShiftReviewDetail, PosShiftReview>($"{id}/review", input, ct);
+
+    internal Task<PosShiftReviewDetail> CloseShiftOnBehalfAsync(int id, PosShiftCloseOnBehalf input, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftReviewDetail, PosShiftCloseOnBehalf>($"{id}/close-on-behalf", input, ct);
 
     /// <summary>Ca làm mẫu và quầy bán do Quản lý tạo (Quản lý thấy cả mục đang tắt).</summary>
     internal Task<PosShiftOptions> GetShiftOptionsAsync(CancellationToken ct) =>

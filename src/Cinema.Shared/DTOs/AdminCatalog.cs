@@ -24,13 +24,16 @@ public sealed record AdminMovieDetail(int Id, string Title, string Genre, string
     string LicenseStatus, string ReleaseStatus, string? ApprovedBy, DateTimeOffset? ApprovedAt,
     int Showtimes, int UpcomingShowtimes);
 
-/// <summary>Thông tin gốc của phim (Admin nhập). Trạng thái chiếu do Quản lý điều chỉnh.</summary>
+/// <summary>Thông tin gốc của phim (Admin nhập). Trạng thái chiếu tự tính theo ngày khởi chiếu và bản quyền.</summary>
 public sealed record AdminMovieInput(string Title, string Genre, string? Synopsis, string? CastText,
     short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate);
 
 /// <summary>Bản quyền & cấp phép: nhà phát hành, số hợp đồng, thời hạn và trạng thái cho phép chiếu.</summary>
 public sealed record AdminMovieLicenseInput(string? DistributorName, string? ContractNumber, DateOnly? LicenseStart,
     DateOnly? LicenseEnd, string LicenseStatus);
+
+/// <summary>Thêm phim mới kèm thông tin bản quyền.</summary>
+public sealed record AdminMovieCreateInput(AdminMovieInput Movie, AdminMovieLicenseInput License);
 
 // ---- Nhà phát hành (bảng Distributors; phim liên kết theo tên trong Movies.DistributorName) ----
 public sealed record AdminDistributorRow(int Id, string Name, string? ContactName, string? Phone, string? Email,

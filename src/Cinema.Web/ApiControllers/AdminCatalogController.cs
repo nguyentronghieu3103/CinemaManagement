@@ -18,7 +18,7 @@ public sealed class AdminCatalogController(AdminCatalogService catalog, Auditori
     public Task<IActionResult> Movie(int id, CancellationToken ct) => RunAsync(_ => catalog.MovieAsync(id, ct));
 
     [HttpPost("movies")]
-    public Task<IActionResult> CreateMovie(AdminMovieInput input, CancellationToken ct) =>
+    public Task<IActionResult> CreateMovie(AdminMovieCreateInput input, CancellationToken ct) =>
         RunAsync(actor => catalog.CreateMovieAsync(actor, input, ct));
 
     [HttpPut("movies/{id:int}")]

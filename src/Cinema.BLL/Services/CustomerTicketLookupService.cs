@@ -30,7 +30,8 @@ public sealed record CustomerLookupTicketDto(
     bool CanRequestRefund,
     int RefundCutoffMinutes = 60,
     string? QrPayload = null,
-    IReadOnlyList<CustomerAddOnDto>? AddOns = null);
+    IReadOnlyList<CustomerAddOnDto>? AddOns = null,
+    string? DisruptionReason = null);
 
 public sealed record CustomerAddOnDto(int OrderId, string OrderCode, decimal Total,
     IReadOnlyList<CustomerTicketComboDto> Products, string Status, bool CanRequestRefund);
@@ -98,7 +99,7 @@ public sealed class CustomerTicketLookupService(
     public async Task<IReadOnlyList<CustomerComboProductDto>> GetAvailableCombosAsync(CancellationToken ct = default)
     {
         DateTime nowUtc = DateTime.UtcNow;
-        var items = await posConcessions.Catalog(nowUtc).ToListAsync(ct);
+        var items = await posConcessions.Catalog(nowUtc, SaleChannel.Web).ToListAsync(ct);
         var meta = await db.Products.AsNoTracking()
             .Where(p => p.IsActive)
             .ToDictionaryAsync(p => p.ProductId, ct);
@@ -194,7 +195,8 @@ public sealed class CustomerTicketLookupService(
                 return new(false, "Đơn vé đang chờ hoàn tiền, không thể mua thêm bắp nước.");
 
             int[] prodIds = choices.Select(c => c.ProductId).ToArray();
-            var catalog = await posConcessions.Catalog(nowUtc, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
+            var catalog = await posConcessions.Catalog(nowUtc,
+                    notification is null ? SaleChannel.Web : SaleChannel.Any, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
             var lines = new List<OrderProduct>();
             foreach (var choice in choices)
             {
@@ -402,7 +404,8 @@ public sealed class CustomerTicketLookupService(
                 LatestRefund = o.RefundRequests.Where(r => !r.IsRecordedInstallment)
                     .OrderByDescending(r => r.Status == "Approved" || r.Status == "Pending")
                     .ThenByDescending(r => r.RefundRequestId)
-                    .Select(r => new { r.RequestCode, r.Status, r.RefundFee, r.PriorPaidAmount })
+                    .Select(r => new { r.RequestCode, r.Status, r.RefundFee, r.PriorPaidAmount,
+                        r.IsDisruption, Reason = r.DisruptedByUserId == null ? r.Reason : null })
                     .FirstOrDefault()
             })
             .SingleOrDefaultAsync(ct);
@@ -415,11 +418,12 @@ public sealed class CustomerTicketLookupService(
         bool isRefundApproved = !isRefunded && order.LatestRefund?.Status == "Approved";
         bool isRefundPending = !isRefunded && (order.LatestRefund?.Status == "Pending" || isRefundApproved);
 
+        bool isDisrupted = isRefundPending && order.LatestRefund!.IsDisruption;
+
         string status = order.PaymentNeedsReview ? "Chờ xác minh thanh toán" :
             isRefunded ? "Đã hoàn vé"
-            : isRefundApproved ? "Đã duyệt · Chờ hoàn tiền"
             : isRefundPending
-                ? "Chờ duyệt hoàn vé"
+                ? RefundPolicy.CustomerStatus(order.ShowtimeCancelled, isDisrupted, isRefundApproved)
                 : isCheckedIn
                     ? "Đã vào rạp"
                     : order.ShowtimeCancelled ? "Suất chiếu đã hủy"
@@ -456,7 +460,7 @@ public sealed class CustomerTicketLookupService(
             order.OrderId,
             order.OrderCode,
             order.Tickets[0].TicketCode,
-            order.PaymentNeedsReview || order.ShowtimeCancelled || isRefundApproved ? Guid.Empty : order.Tickets[0].QrToken,
+            order.PaymentNeedsReview || order.ShowtimeCancelled || isDisrupted || isRefundApproved ? Guid.Empty : order.Tickets[0].QrToken,
             order.MovieTitle,
             order.FormatCode,
             string.IsNullOrWhiteSpace(order.AgeRating) ? "P" : order.AgeRating,
@@ -475,8 +479,9 @@ public sealed class CustomerTicketLookupService(
             CanRequestRefund: order.Status == "Paid" && !order.PaymentNeedsReview && !order.ShowtimeCancelled && !order.HasDeliveredProducts && !isCheckedIn && !isRefundPending && !isRefunded && order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes),
             RefundCutoffMinutes: settings.RefundCutoffMinutes,
             QrPayload: remaining.Length > 0 && !isRefunded && !isRefundApproved && !order.PaymentNeedsReview &&
-                !order.ShowtimeCancelled ? OrderTicketQr.Create(remaining) : null,
-            AddOns: addOns);
+                !order.ShowtimeCancelled && !isDisrupted ? OrderTicketQr.Create(remaining) : null,
+            AddOns: addOns,
+            DisruptionReason: isDisrupted ? order.LatestRefund!.Reason : null);
     }
 
     private static DateTimeOffset ToLocal(DateTime utc) =>

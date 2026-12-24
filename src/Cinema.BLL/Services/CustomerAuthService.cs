@@ -151,6 +151,9 @@ public sealed class CustomerAuthService(
             return new(false, "Email hoặc số điện thoại đã thuộc một tài khoản Web.");
 
         var matches = await MatchingMembers(normalizedEmail, cleanedPhone).AsNoTracking().ToListAsync(ct);
+        if (matches is [{ IsActive: false, UserAccountId: null } inactive] && inactive.Phone == cleanedPhone &&
+            string.Equals(inactive.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase))
+            return new(false, "Hồ sơ hội viên của bạn đang ngừng. Liên hệ rạp để mở lại rồi đăng ký.");
         if (matches.Count > 0 && !CanLink(matches, normalizedEmail, cleanedPhone))
             return new(false, "Hồ sơ tại quầy cần đúng cả email và số điện thoại. Liên hệ rạp nếu thiếu hoặc cần đổi thông tin.");
 
@@ -370,6 +373,18 @@ public sealed class CustomerAuthService(
         if (existingAccount?.Member is not null)
             return new(true, null, MapUser(existingAccount, existingAccount.Member));
 
+        // Email is held by a staff, locked or unlinked account -> never sign in to it, and creating a second one would break UX_UserAccounts_Email
+        var emailOwner = await db.UserAccounts.AsNoTracking()
+            .Where(u => u.Email == normalizedEmail || u.LoginName == normalizedEmail)
+            .Select(u => new { u.RoleCode, u.IsActive })
+            .FirstOrDefaultAsync(ct);
+        if (emailOwner is not null)
+            return new(false, emailOwner.RoleCode != "Customer"
+                ? "Email này đang thuộc tài khoản nhân viên nên không thể đăng nhập trang khách hàng. Vui lòng dùng email khác."
+                : !emailOwner.IsActive
+                    ? "Tài khoản dùng email này đang bị khóa. Vui lòng liên hệ CSKH."
+                    : "Hồ sơ hội viên chưa được liên kết. Vui lòng liên hệ quầy CSKH.");
+
         // 2. Check if email belongs to an unlinked POS member -> require counter verification instead of silent takeover
         bool posEmailTaken = await db.Members.AsNoTracking()
             .AnyAsync(m => m.Email != null && m.Email == normalizedEmail, ct);
@@ -510,6 +525,7 @@ public sealed class CustomerAuthService(
                 }).ToList(),
                 HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Pending" && (r.IsDisruption || o.Showtime.StartsAtUtc > nowUtc)),
                 HasApprovedRefund = o.RefundRequests.Any(r => r.Status == "Approved"),
+                Disrupted = o.RefundRequests.Any(r => r.IsDisruption && (r.Status == "Pending" || r.Status == "Approved")),
                 HasCompletedRefund = o.Status == "Refunded" || o.RefundRequests.Any(r => r.Status == "Refunded" && !r.IsRecordedInstallment)
             })
             .ToListAsync(ct);
@@ -522,8 +538,8 @@ public sealed class CustomerAuthService(
                 bool isCheckedIn = o.Tickets.Any(t => t.CheckedInAtUtc != null);
                 string status = isCancelled
                     ? "Đã hủy / hoàn vé"
-                    : o.HasApprovedRefund ? "Đã duyệt · Chờ hoàn tiền"
-                    : o.HasPendingRefund ? "Chờ duyệt hoàn vé"
+                    : o.HasApprovedRefund || o.HasPendingRefund
+                        ? RefundPolicy.CustomerStatus(o.ShowtimeCancelled, o.Disrupted, o.HasApprovedRefund)
                     : o.ShowtimeCancelled ? "Suất chiếu đã hủy"
                     : isCheckedIn
                             ? "Đã vào rạp"

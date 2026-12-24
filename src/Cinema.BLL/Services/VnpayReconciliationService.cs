@@ -53,6 +53,14 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
                 RefundPolicy.QueueDisruption(db, id, order.TotalAmount ?? order.Subtotal, actor, now,
                     "Suất chiếu đã hủy. Đơn Web cũ vừa xác minh đã thanh toán.");
             }
+            else if (await db.Showtimes.AnyAsync(s => s.ShowtimeId == order.ShowtimeId && s.StartsAtUtc > now, ct) &&
+                await db.Tickets.Where(t => t.OrderId == id && t.CancelledAtUtc == null)
+                    .Join(db.Seats, t => t.SeatId, s => s.SeatId, (t, s) => s.IsActive).AnyAsync(active => !active, ct))
+            {
+                await ExpireOpenRefundsAsync(id, ct);
+                RefundPolicy.QueueDisruption(db, id, order.TotalAmount ?? order.Subtotal, actor, now,
+                    "Ghế đã bị khóa. Đơn Web cũ vừa xác minh đã thanh toán.");
+            }
         }
         else
         {

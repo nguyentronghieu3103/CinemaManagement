@@ -49,8 +49,15 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
         if (phone is not { Length: 10 } || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
             return HoldProblem(400, "invalid_phone", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
 
-        var member = await checkout.FindMemberAsync(phone, ct);
-        return member is null ? NoContent() : Ok(member);
+        try
+        {
+            var member = await checkout.FindMemberAsync(phone, ct);
+            return member is null ? NoContent() : Ok(member);
+        }
+        catch (PosPaymentException ex)
+        {
+            return HoldProblem(409, ex.Code, ex.Message);
+        }
     }
 
     [HttpPost("~/api/internal/pos/orders/{orderId:int}/pay-cash")]

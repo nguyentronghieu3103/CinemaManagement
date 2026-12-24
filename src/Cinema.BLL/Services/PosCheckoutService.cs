@@ -30,9 +30,11 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
 
     public async Task<PosMember?> FindMemberAsync(string phone, CancellationToken ct)
     {
-        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(member => member.Phone == phone && member.IsActive, ct);
+        var member = await db.Members.AsNoTracking().SingleOrDefaultAsync(member => member.Phone == phone, ct);
         if (member is null)
             return null;
+        if (!member.IsActive)
+            throw new PosPaymentException("member_inactive", PosMemberService.InactiveMessage);
         var reservedRewards = LoyaltyReservations.ReservedRewards(db, member.MemberId, null, DateTime.UtcNow);
         return new(member.MemberId, member.MemberCode, member.FullName, member.TierCode,
             await LoyaltyReservations.AvailablePointsAsync(db, member, null, ct),
@@ -248,7 +250,7 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
         if (products.Count > 0)
         {
             int[] ids = products.Select(line => line.ProductId).ToArray();
-            var stock = await concessions.Catalog(now, ids).ToDictionaryAsync(item => item.ProductId, ct);
+            var stock = await concessions.Catalog(now, SaleChannel.Pos, ids).ToDictionaryAsync(item => item.ProductId, ct);
             if (products.Any(line => !stock.TryGetValue(line.ProductId, out var item) || item.AvailableQuantity < 0))
                 throw new PosPaymentException("product_unavailable", "Bắp nước không còn đủ. Hãy kiểm tra lại giỏ hàng.");
         }

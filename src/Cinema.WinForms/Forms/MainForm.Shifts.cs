@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.ShiftManagement;
 
 namespace Cinema.WinForms.Forms;
@@ -8,6 +10,7 @@ namespace Cinema.WinForms.Forms;
 public partial class MainForm
 {
     private CancellationTokenSource? shiftRequest;
+    private int? shownClosedOnBehalf;
 
     private void WireShiftEvents()
     {
@@ -54,6 +57,27 @@ public partial class MainForm
         var overview = await api.GetShiftOverviewAsync(ct);
         ct.ThrowIfCancellationRequested();
         shiftManagementView.ShowOverview(overview, operatorDisplayName ?? "");
+
+        // Báo một lần cho tới khi nhân viên mở ca mới: ca trước đã được Quản lý đóng hộ.
+        if (overview.Current is null && overview.History.MaxBy(shift => shift.ClosedAt) is { ClosedOnBehalfBy: not null } last &&
+            shownClosedOnBehalf != last.Id)
+        {
+            shownClosedOnBehalf = last.Id;
+            ShowClosedOnBehalf(await api.GetShiftHandoverAsync(last.Id, ct));
+        }
+    }
+
+    private void ShowClosedOnBehalf(PosShiftDetail detail)
+    {
+        if (IsDisposed)
+            return;
+        decimal difference = detail.Shift.Difference ?? 0;
+        MessageBox.Show(this, $"{detail.Shift.ClosedOnBehalfBy} đã đóng hộ ca {detail.Shift.Label} · {detail.Shift.Terminal} của bạn" +
+            $" lúc {detail.ReviewedAt?.ToOffset(CinemaLocalTime.Offset):HH:mm dd/MM/yyyy}.\n\n" +
+            $"Tiền phải có: {AuditoriumSeat.FormatPrice(detail.ExpectedCash)}\n" +
+            $"Đếm được: {AuditoriumSeat.FormatPrice(detail.CountedCash ?? 0)}\n" +
+            $"Chênh lệch: {(difference == 0 ? "không có" : (difference < 0 ? "thiếu " : "thừa ") + AuditoriumSeat.FormatPrice(Math.Abs(difference)))}\n" +
+            $"Lý do: {detail.Shift.ReviewNote}", "Quản lý đã đóng ca hộ", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task OpenShiftAsync(string? terminal)
@@ -88,6 +112,11 @@ public partial class MainForm
             return;
         if (detail.Shift.Status != "Open" && !detail.Shift.NeedsRecount)
         {
+            if (detail.Shift.ClosedOnBehalfBy is not null)
+            {
+                shownClosedOnBehalf = detail.Shift.Id;
+                ShowClosedOnBehalf(detail);
+            }
             await LoadShiftOverviewAsync(api, ct);
             return;
         }

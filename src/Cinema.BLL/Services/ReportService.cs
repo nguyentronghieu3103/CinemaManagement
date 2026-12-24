@@ -38,7 +38,7 @@ public sealed class ReportService(ReportRepository reports)
 
         var orders = await reports.PaidOrdersAsync(fromUtc, toUtc, ct);
         var movies = MovieRevenue(orders);
-        var genres = orders.Where(fact => fact.Genre != null && (fact.Tickets > 0 || fact.Total != fact.Concessions))
+        var genres = orders.Where(fact => fact.Genre != null && (fact.Tickets != 0 || fact.Total != fact.Concessions))
             .GroupBy(fact => fact.Genre!)
             .Select(group => new GenreTicketFact(group.Key, group.Sum(fact => fact.Tickets),
                 group.Sum(fact => fact.Total - fact.Concessions))).ToList();
@@ -46,15 +46,18 @@ public sealed class ReportService(ReportRepository reports)
 
         decimal total = orders.Sum(order => order.Total);
         decimal concessions = orders.Sum(order => order.Concessions);
-        int genreTickets = genres.Sum(genre => genre.Tickets);
+        int refundedTickets = -orders.Where(order => order.IsRefund).Sum(order => order.Tickets);
+        // Thể loại chỉ có vé hoàn trong kỳ thì số vé âm, không tính vào tỷ trọng.
+        int genreTickets = genres.Sum(genre => Math.Max(0, genre.Tickets));
         var genreShares = genres
             .OrderByDescending(genre => genre.Tickets).ThenByDescending(genre => genre.Revenue).ThenBy(genre => genre.Genre)
             .Select(genre => new ManagerGenreShare(genre.Genre, genre.Tickets, genre.Revenue,
-                genreTickets == 0 ? 0 : (double)genre.Tickets / genreTickets))
+                genreTickets == 0 ? 0 : (double)Math.Max(0, genre.Tickets) / genreTickets))
             .ToList();
 
         return new ManagerReportSummary(from, to, DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset),
-            orders.Count(order => !order.IsRefund), orders.Sum(order => order.Tickets), total - concessions, concessions, seats, sold,
+            orders.Count(order => !order.IsRefund), orders.Sum(order => order.Tickets), refundedTickets,
+            total - concessions, concessions, seats, sold,
             genreShares, Rank(movies, 5));
     }
 
@@ -100,7 +103,7 @@ public sealed class ReportService(ReportRepository reports)
     }
 
     private static List<MovieTicketFact> MovieRevenue(IEnumerable<PaidOrderFact> orders) => orders
-        .Where(fact => fact.MovieId != null && (fact.Tickets > 0 || fact.Total != fact.Concessions))
+        .Where(fact => fact.MovieId != null && (fact.Tickets != 0 || fact.Total != fact.Concessions))
         .GroupBy(fact => new { Id = fact.MovieId!.Value, Title = fact.MovieTitle! })
         .Select(group => new MovieTicketFact(group.Key.Id, group.Key.Title, group.Sum(fact => fact.Tickets),
             group.Sum(fact => fact.Total - fact.Concessions))).ToList();

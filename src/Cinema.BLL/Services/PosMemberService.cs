@@ -9,6 +9,8 @@ namespace Cinema.BLL.Services;
 
 public sealed class PosMemberService(CinemaDbContext db)
 {
+    internal const string InactiveMessage = "Hồ sơ thành viên đang ngừng. Nhờ Quản lý mở lại.";
+
     public async Task<PosMemberPage> ListAsync(string? search, string? tier, bool? active, int page, int size,
         CancellationToken ct)
     {
@@ -41,21 +43,20 @@ public sealed class PosMemberService(CinemaDbContext db)
     public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, CancellationToken ct)
     {
         string name = ValidateName(input.FullName);
-        string phone = (input.Phone ?? string.Empty).Replace(" ", "", StringComparison.Ordinal).Trim();
-        string? email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
-        if (phone.Length != 10 || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
-            throw new PosMemberException("invalid_member", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
-        if (email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address) ||
-                !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)))
-            throw new PosMemberException("invalid_member", "Email nhận vé không hợp lệ.");
+        var (phone, email) = ValidateContact(input.Phone, input.Email);
         if (input.BirthDate > DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).DateTime))
             throw new PosMemberException("invalid_member", "Ngày sinh phải từ hôm nay trở về trước.");
         if (input.Gender is not null and not ("Male" or "Female" or "Other"))
             throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
         if (!input.AcceptedTerms)
             throw new PosMemberException("invalid_member", "Khách cần đồng ý điều khoản thành viên.");
-        if (await db.Members.AnyAsync(member => member.Phone == phone || (email != null && member.Email == email), ct))
-            throw new PosMemberException("duplicate_member", "Số điện thoại hoặc email đã có hồ sơ. Hãy tra cứu thành viên.");
+        var existing = await db.Members.AsNoTracking()
+            .Where(member => member.Phone == phone || (email != null && member.Email == email))
+            .Select(member => new { member.IsActive }).ToListAsync(ct);
+        if (existing.Count > 0)
+            throw new PosMemberException("duplicate_member", existing.Any(member => !member.IsActive)
+                ? "Số điện thoại hoặc email thuộc một hồ sơ đang ngừng. Nhờ Quản lý mở lại, không cần đăng ký mới."
+                : "Số điện thoại hoặc email đã có hồ sơ. Hãy tra cứu thành viên.");
 
         var now = DateTime.UtcNow;
         var member = new Member
@@ -133,7 +134,19 @@ public sealed class PosMemberService(CinemaDbContext db)
         return (Math.Clamp(requested, 1, pages), pages);
     }
 
-    private static string ValidateName(string? value)
+    internal static (string Phone, string? Email) ValidateContact(string? rawPhone, string? rawEmail)
+    {
+        string phone = (rawPhone ?? string.Empty).Replace(" ", "", StringComparison.Ordinal).Trim();
+        string? email = string.IsNullOrWhiteSpace(rawEmail) ? null : rawEmail.Trim();
+        if (phone.Length != 10 || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
+            throw new PosMemberException("invalid_member", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
+        if (email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address) ||
+                !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)))
+            throw new PosMemberException("invalid_member", "Email nhận vé không hợp lệ.");
+        return (phone, email);
+    }
+
+    internal static string ValidateName(string? value)
     {
         string name = value?.Trim() ?? string.Empty;
         return name.Length is >= 1 and <= 120 ? name :

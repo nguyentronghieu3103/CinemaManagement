@@ -6,7 +6,10 @@ namespace Cinema.Shared.DTOs;
 /// </summary>
 public sealed record ManagerMemberRow(int Id, string Code, string Name, string Phone, string Tier,
     decimal TotalSpent, long EarnedPoints, long RedeemedPoints, long SpendablePoints, long TierPoints,
-    int AvailableRewards, bool IsActive);
+    int AvailableRewards, bool IsActive, string? Email, DateOnly? BirthDate, bool HasWebAccount);
+
+/// <summary>Phone và Email chỉ đổi được khi khách chưa có tài khoản web, và phải kèm Reason.</summary>
+public sealed record ManagerMemberEdit(string? FullName, DateOnly? BirthDate, string? Phone, string? Email, string? Reason);
 
 public sealed record ManagerMemberPage(IReadOnlyList<ManagerMemberRow> Items, int Total, int Page, int Size);
 

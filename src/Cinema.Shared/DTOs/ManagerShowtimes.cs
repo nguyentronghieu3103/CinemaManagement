@@ -24,9 +24,19 @@ public static class ManagerShowtimeStatus
 public sealed record ManagerShowtimeRow(int Id, string Code, int AuditoriumId, string Auditorium, int MovieId,
     string Movie, string Format, DateTimeOffset StartsAt, DateTimeOffset EndsAt, DateTimeOffset BusyUntil,
     string SalesStatus, int SoldTickets, int TotalSeats, decimal? Standard, decimal? Vip, decimal? Sweetbox,
-    decimal? BaseStandard, decimal? BaseVip, decimal? BaseSweetbox, decimal Surcharge);
+    decimal? BaseStandard, decimal? BaseVip, decimal? BaseSweetbox, decimal Surcharge, DateTimeOffset SalesEndAt)
+{
+    /// <summary>Quầy và web ngừng bán từ SalesEndAt, dù suất vẫn ở trạng thái mở bán.</summary>
+    public string StatusText => SalesStatus == ManagerShowtimeStatus.OnSale && SalesEndAt <= DateTimeOffset.Now
+        ? "Hết giờ bán" : ManagerShowtimeStatus.Display(SalesStatus);
+}
 
-public sealed record ManagerMovieOption(int Id, string Title, int DurationMinutes, string ReleaseStatus);
+/// <summary>Suất sắp chiếu của một phim. PaidOrders/PaidAmount là số hóa đơn và số tiền phải hoàn nếu hủy suất.</summary>
+public sealed record ManagerUpcomingShowtime(int Id, string Code, string Auditorium, DateTimeOffset StartsAt,
+    string SalesStatus, int SoldTickets, int PaidOrders, decimal PaidAmount);
+
+public sealed record ManagerMovieOption(int Id, string Title, int DurationMinutes, string ReleaseStatus,
+    DateOnly? ReleaseDate);
 
 public sealed record ManagerRoomOption(int Id, string Name, bool Supports3D);
 

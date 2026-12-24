@@ -127,11 +127,18 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 UpdateEndTime();
         }
 
-        /// <summary>Lý do không thể xếp suất (giờ đã qua, trùng suất khác cùng phòng) hoặc null nếu hợp lệ.</summary>
+        /// <summary>Lý do không thể xếp suất (giờ đã qua, trước ngày khởi chiếu, trùng suất khác cùng phòng) hoặc null nếu hợp lệ.</summary>
         private string? ScheduleProblem(DateTime busy)
         {
             if (StartLocal <= DateTime.Now)
                 return $"Giờ bắt đầu {StartLocal:HH:mm dd/MM} đã qua. Hãy chọn giờ ở tương lai.";
+            if (cboMovie.SelectedItem is MovieItem { Movie: var movie })
+            {
+                if (movie.ReleaseDate is not { } release)
+                    return "Phim chưa có ngày khởi chiếu. Admin cần nhập ngày khởi chiếu trước.";
+                if (DateOnly.FromDateTime(StartLocal) < release)
+                    return $"Phim khởi chiếu ngày {release:dd/MM/yyyy}. Hãy chọn từ ngày này trở đi.";
+            }
             if (cboRoom.SelectedItem is not RoomItem room)
                 return null;
             var conflict = nearbyShowtimes.FirstOrDefault(s =>

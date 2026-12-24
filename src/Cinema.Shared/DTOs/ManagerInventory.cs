@@ -16,16 +16,23 @@ public static class ManagerProductCategory
 
 /// <summary>Stock là tồn thực tế = tổng mọi biến động kho (nhập, bán, trả, điều chỉnh).</summary>
 public sealed record ManagerProductRow(int Id, string Code, string Name, string Category, string? Description,
-    decimal ListPrice, decimal? SalePrice, long Stock, bool IsActive, bool IsAvailableAtPos, string? LastSupplier)
+    decimal ListPrice, decimal? SalePrice, long Stock, bool IsActive, bool IsAvailableAtPos, bool IsAvailableOnline,
+    string? LastSupplier)
 {
     public decimal PosPrice => SalePrice ?? ListPrice;
+    public bool SellsAtPos => IsActive && IsAvailableAtPos;
+    public bool SellsOnline => IsActive && IsAvailableOnline;
     public decimal Discount => SalePrice is { } sale ? ListPrice - sale : 0;
 }
 
 public sealed record ManagerProductInput(string? Code, string Name, string Category, string? Description,
-    decimal ListPrice, decimal? SalePrice, bool IsAvailableAtPos, bool IsActive);
+    decimal ListPrice, decimal? SalePrice, bool IsAvailableAtPos, bool IsAvailableOnline, bool IsActive);
 
-public sealed record ManagerProductPriceInput(decimal ListPrice, decimal? SalePrice, bool IsAvailableAtPos);
+/// <summary>Hai công tắc bán độc lập, dùng chung một tồn kho.</summary>
+public sealed record ManagerProductSaleInput(bool AtPos, bool Online);
+
+/// <summary>ExpectedStock là tồn đang hiện trên màn hình, để không ghi đè khi tồn vừa thay đổi.</summary>
+public sealed record ManagerStockAdjustInput(long ExpectedStock, long ActualStock, string? Reason);
 
 /// <summary>Chọn ProductId cho món có sẵn, hoặc NewProductName + NewProductCategory để tạo món mới.</summary>
 public sealed record ManagerImportLine(int? ProductId, string? NewProductName, string? NewProductCategory,
@@ -33,10 +40,11 @@ public sealed record ManagerImportLine(int? ProductId, string? NewProductName, s
 
 public sealed record ManagerImportInput(string SupplierName, string? Note, IReadOnlyList<ManagerImportLine> Lines);
 
+/// <summary>Một phiếu nhập, hoặc một lần điều chỉnh tồn (UnitCost = null, Supplier là lý do).</summary>
 public sealed record ManagerReceiptRow(int MovementId, string Code, DateTimeOffset Time, string Supplier,
-    string Product, int Quantity, decimal UnitCost, string CreatedBy)
+    string Product, int Quantity, decimal? UnitCost, string CreatedBy)
 {
-    public decimal Total => Quantity * UnitCost;
+    public decimal? Total => Quantity * UnitCost;
 }
 
 public sealed record ManagerImportResult(string Code, IReadOnlyList<ManagerReceiptRow> Lines);

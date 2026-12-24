@@ -67,8 +67,8 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminMovieDetail> GetMovieAsync(int id, CancellationToken ct) =>
         GetAsync<AdminMovieDetail>($"{Root}/movies/{id}", ct);
 
-    internal Task<AdminMovieDetail> CreateMovieAsync(AdminMovieInput input, CancellationToken ct) =>
-        SendAsync<AdminMovieDetail, AdminMovieInput>(HttpMethod.Post, $"{Root}/movies", input, ct);
+    internal Task<AdminMovieDetail> CreateMovieAsync(AdminMovieCreateInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieCreateInput>(HttpMethod.Post, $"{Root}/movies", input, ct);
 
     internal Task<AdminMovieDetail> UpdateMovieAsync(int id, AdminMovieInput input, CancellationToken ct) =>
         SendAsync<AdminMovieDetail, AdminMovieInput>(HttpMethod.Put, $"{Root}/movies/{id}", input, ct);
@@ -217,8 +217,8 @@ internal sealed class InternalAdminApiClient(HttpClient http)
                 throw new PosPaymentApiException(problem.Code, problem.Detail ?? "Máy chủ từ chối yêu cầu.");
         }
 
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
-            throw new PosPaymentApiException("forbidden", "Tài khoản không có quyền Admin hoặc phiên đăng nhập đã hết hạn.");
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            throw new PosPaymentApiException("forbidden", "Tài khoản không có quyền Admin.");
         response.EnsureSuccessStatusCode();
     }
 

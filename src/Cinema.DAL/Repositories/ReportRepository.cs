@@ -38,11 +38,12 @@ public sealed class ReportRepository(CinemaDbContext db)
                     refund.Order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
                 MovieId = refund.Order.ShowtimeId != null ? (int?)refund.Order.Showtime.MovieId : null,
                 MovieTitle = refund.Order.Showtime.Movie.Title,
-                refund.Order.Showtime.Movie.Genre
+                refund.Order.Showtime.Movie.Genre,
+                Tickets = refund.Order.TicketOrderNavigations.Count
             }).ToListAsync(ct);
         // Allocate the cancellation fee to ticket revenue after reversing the concession portion.
         sales.AddRange(refunds.Select(refund => new PaidOrderFact(refund.At, -refund.Amount,
-            -Math.Clamp(refund.Concessions, 0, refund.Amount), 0, true, refund.MovieId, refund.MovieTitle, refund.Genre)));
+            -Math.Clamp(refund.Concessions, 0, refund.Amount), -refund.Tickets, true, refund.MovieId, refund.MovieTitle, refund.Genre)));
         return sales;
     }
 
@@ -63,10 +64,6 @@ public sealed class ReportRepository(CinemaDbContext db)
         return (seats, sold);
     }
 
-    public Task<int> PendingRefundsAsync(CancellationToken ct)
-    {
-        var now = DateTime.UtcNow;
-        return db.RefundRequests.AsNoTracking().CountAsync(request => request.Status == "Pending" &&
-            !request.Order.PaymentNeedsReview && (request.IsDisruption || request.Order.Showtime.StartsAtUtc > now), ct);
-    }
+    public Task<int> PendingRefundsAsync(CancellationToken ct) =>
+        db.RefundRequests.AsNoTracking().AwaitingReview(DateTime.UtcNow).CountAsync(ct);
 }

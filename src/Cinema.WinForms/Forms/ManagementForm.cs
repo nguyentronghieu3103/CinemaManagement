@@ -20,6 +20,7 @@ namespace Cinema.WinForms.Forms
         private Button[] menuButtons = Array.Empty<Button>();
         private readonly InternalPosApiClient? posApi;
         private readonly InternalManagerApiClient? managerApi;
+        private readonly PendingRefundMonitor? refunds;
         private readonly int userId;
         private readonly Button logout = new()
         {
@@ -43,6 +44,8 @@ namespace Cinema.WinForms.Forms
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
             logout.Click += (_, _) => requestLogout(this);
             logout.Show();
+            refunds = new PendingRefundMonitor(posApi, ShowPendingRefunds);
+            FormClosed += (_, _) => refunds.Dispose();
             MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
         }
 
@@ -123,6 +126,7 @@ namespace Cinema.WinForms.Forms
                 _ => new UcDashboard()
             };
             ShowView(view, menuButtons[index]);
+            _ = refunds?.RefreshAsync();
         }
 
         private void ShowView(UserControl view, Button menuBtn)
@@ -130,11 +134,7 @@ namespace Cinema.WinForms.Forms
             if (view is UcDashboard dashboard)
             {
                 dashboard.RefundQueueRequested += OpenApprovalQueue;
-                dashboard.PendingRefundsChanged += count =>
-                {
-                    lblBadge.Text = count > 99 ? "99+" : count.ToString();
-                    lblBadge.Visible = count > 0;
-                };
+                dashboard.PendingRefundsChanged += ShowPendingRefunds;
             }
             if (contentHost.Controls.Count > 0)
             {
@@ -170,12 +170,21 @@ namespace Cinema.WinForms.Forms
             }
         }
 
+        private void ShowPendingRefunds(int count)
+        {
+            lblBadge.Text = count > 99 ? "99+" : count.ToString();
+            lblBadge.Visible = count > 0;
+        }
+
         private void OpenApprovalQueue()
         {
             if (posApi is null)
                 return;
-            using var f = new FrmApprovalQueue(posApi, userId);
-            f.ShowDialog(this);
+            using (var queue = new FrmApprovalQueue(posApi, userId))
+                queue.ShowDialog(this);
+            _ = refunds?.RefreshAsync();
+            if (contentHost.Controls.Count > 0 && contentHost.Controls[0] is UcDashboard dashboard)
+                _ = dashboard.ReloadAsync();
         }
     }
 }

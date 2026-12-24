@@ -1,12 +1,14 @@
+using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
 /// <summary>Danh mục bắp nước, giá bán tại quầy và phiếu nhập kho.</summary>
-public sealed class InventoryService(ProductRepository products)
+public sealed class InventoryService(ProductRepository products, PosConcessionService concessions, CinemaDbContext db)
 {
     private const decimal MaxPrice = 100_000_000m;
     private const int MaxImportLines = 50;
@@ -49,7 +51,7 @@ public sealed class InventoryService(ProductRepository products)
         };
         products.Add(product);
         await products.SaveAsync(ct);
-        await ApplyFlagsAfterInsertAsync(product, input.IsActive, input.IsAvailableAtPos, ct);
+        await ApplyFlagsAfterInsertAsync(product, input, ct);
         return await RowAsync(product.ProductId, ct);
     }
 
@@ -72,27 +74,57 @@ public sealed class InventoryService(ProductRepository products)
         product.Description = clean.Description;
         product.ListPrice = input.ListPrice;
         product.SalePrice = input.SalePrice;
-        product.IsActive = input.IsActive;
-        product.IsAvailableAtPos = input.IsActive && input.IsAvailableAtPos;
+        SetSale(product, input.IsActive, input.IsAvailableAtPos, input.IsAvailableOnline);
         await products.SaveAsync(ct);
         return await RowAsync(id, ct);
     }
 
-    /// <summary>Đổi giá niêm yết, giá khuyến mãi và công tắc bán tại POS. Giá mới áp dụng cho lượt giữ ghế kế tiếp.</summary>
-    public async Task<ManagerProductRow> UpdatePriceAsync(int id, ManagerProductPriceInput input, CancellationToken ct)
+    /// <summary>Bật hoặc tắt bán món ở quầy và trên web, giữ nguyên giá.</summary>
+    public async Task<ManagerProductRow> SetSaleAsync(int id, ManagerProductSaleInput input, CancellationToken ct)
     {
         if (input is null)
-            throw BusinessRuleException.Invalid("invalid_price", "Thiếu thông tin giá.");
-        ValidatePrice(input.ListPrice, input.SalePrice);
+            throw BusinessRuleException.Invalid("invalid_sale", "Thiếu trạng thái bán.");
         var product = await TrackedAsync(id, ct);
-        // Tick "Mở bán tại POS" là đủ để bán lại món, kể cả món từng bị ngừng kinh doanh.
-        if (input.IsAvailableAtPos)
-            product.IsActive = true;
-
-        product.ListPrice = input.ListPrice;
-        product.SalePrice = input.SalePrice;
-        product.IsAvailableAtPos = input.IsAvailableAtPos;
+        ValidatePrice(product.ListPrice, product.SalePrice, input.AtPos || input.Online);
+        SetSale(product, product.IsActive, input.AtPos, input.Online);
         await products.SaveAsync(ct);
+        return await RowAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Đưa tồn về số đếm thực tế bằng một dòng Adjust, giữ nguyên các phiếu nhập cũ.
+    /// Dùng chung khóa kho với quầy và web để không bán chồng lên số đang điều chỉnh.
+    /// </summary>
+    public async Task<ManagerProductRow> AdjustStockAsync(int id, int actor, ManagerStockAdjustInput input, CancellationToken ct)
+    {
+        string reason = input?.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is 0 or > 400)
+            throw BusinessRuleException.Invalid("reason_required", "Nhập lý do điều chỉnh tồn (tối đa 400 ký tự).");
+        if (input!.ActualStock is < 0 or > 10_000_000)
+            throw BusinessRuleException.Invalid("invalid_quantity", "Số đếm thực tế phải từ 0 đến 10.000.000.");
+
+        await using var transaction = await products.BeginTransactionAsync(ct);
+        await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.Concessions", ct);
+        var row = await RowAsync(id, ct);
+        if (row.Stock != input.ExpectedStock)
+            throw new BusinessRuleException("stock_changed",
+                $"Tồn vừa thay đổi thành {row.Stock:N0}. Tải lại danh sách, đếm lại rồi nhập lần nữa.");
+        long delta = input.ActualStock - row.Stock;
+        if (delta == 0)
+            throw BusinessRuleException.Invalid("stock_unchanged", "Số đếm thực tế đang bằng tồn trên hệ thống.");
+        long available = await concessions.Catalog(DateTime.UtcNow, SaleChannel.Any, [id])
+            .Select(product => product.AvailableQuantity).SingleAsync(ct);
+        long held = row.Stock - available;
+        if (delta < 0 && input.ActualStock < held)
+            throw new BusinessRuleException("stock_held",
+                $"Đang có {held:N0} phần được giữ trong đơn chờ thanh toán. Chờ vài phút rồi thử lại.");
+
+        products.Add(new StockMovement
+        {
+            ProductId = id, MovementType = "Adjust", QuantityDelta = (int)delta, Note = reason, CreatedByUserId = actor
+        });
+        await products.SaveAsync(ct);
+        await transaction.CommitAsync(ct);
         return await RowAsync(id, ct);
     }
 
@@ -220,13 +252,20 @@ public sealed class InventoryService(ProductRepository products)
     /// Cột IsActive/IsAvailableAtPos có giá trị mặc định 1 trong CSDL; EF bỏ qua giá trị false khi INSERT.
     /// Vì vậy cập nhật lại cờ ngay sau khi thêm.
     /// </summary>
-    private async Task ApplyFlagsAfterInsertAsync(Product product, bool isActive, bool atPos, CancellationToken ct)
+    private async Task ApplyFlagsAfterInsertAsync(Product product, ManagerProductInput input, CancellationToken ct)
     {
-        if (isActive && atPos)
+        if (input is { IsActive: true, IsAvailableAtPos: true, IsAvailableOnline: true })
             return;
-        product.IsActive = isActive;
-        product.IsAvailableAtPos = isActive && atPos;
+        SetSale(product, input.IsActive, input.IsAvailableAtPos, input.IsAvailableOnline);
         await products.SaveAsync(ct);
+    }
+
+    /// <summary>Bật bán ở một nơi là đủ để món kinh doanh lại, kể cả món từng bị ngừng.</summary>
+    private static void SetSale(Product product, bool isActive, bool atPos, bool online)
+    {
+        product.IsActive = isActive || atPos || online;
+        product.IsAvailableAtPos = atPos;
+        product.IsAvailableOnline = online;
     }
 
     private async Task<string> NextCodeAsync(string category, CancellationToken ct, IEnumerable<string>? reserved = null)
@@ -261,25 +300,27 @@ public sealed class InventoryService(ProductRepository products)
         string? description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
         if (description is { Length: > 400 })
             throw BusinessRuleException.Invalid("invalid_description", "Mô tả tối đa 400 ký tự.");
-        ValidatePrice(input.ListPrice, input.SalePrice);
+        ValidatePrice(input.ListPrice, input.SalePrice, input.IsAvailableAtPos || input.IsAvailableOnline);
         return (name, input.Category!, description);
     }
 
-    private static void ValidatePrice(decimal listPrice, decimal? salePrice)
+    private static void ValidatePrice(decimal listPrice, decimal? salePrice, bool onSale)
     {
-        if (listPrice <= 0 || listPrice > MaxPrice || listPrice != decimal.Truncate(listPrice))
-            throw BusinessRuleException.Invalid("invalid_price", "Giá niêm yết phải là số nguyên lớn hơn 0 đ.");
+        if (onSale && listPrice == 0)
+            throw BusinessRuleException.Invalid("price_missing", "Món chưa có giá bán. Nhập giá lớn hơn 0 đ trước khi mở bán.");
+        if (listPrice < 0 || listPrice > MaxPrice || listPrice != decimal.Truncate(listPrice))
+            throw BusinessRuleException.Invalid("invalid_price", "Giá niêm yết phải là số nguyên không âm.");
         if (salePrice is { } sale && (sale < 0 || sale > listPrice || sale != decimal.Truncate(sale)))
             throw BusinessRuleException.Invalid("invalid_price", "Giá khuyến mãi phải từ 0 đến giá niêm yết.");
     }
 
     private static ManagerReceiptRow Receipt(ReceiptFact fact)
     {
-        string code = fact.Note is { Length: > 0 } note && note.StartsWith("PN-", StringComparison.Ordinal)
+        string code = fact.UnitCost is not null && fact.Note is { Length: > 0 } note && note.StartsWith("PN-", StringComparison.Ordinal)
             ? note.Split(' ', 2)[0]
-            : $"NK-{fact.MovementId}";
+            : fact.UnitCost is null ? $"DC-{fact.MovementId}" : $"NK-{fact.MovementId}";
         return new ManagerReceiptRow(fact.MovementId, code,
             new DateTimeOffset(DateTime.SpecifyKind(fact.CreatedAtUtc, DateTimeKind.Utc)).ToOffset(CinemaLocalTime.Offset),
-            fact.Supplier, fact.Product, fact.Quantity, fact.UnitCost, fact.CreatedBy);
+            fact.Supplier ?? $"Điều chỉnh: {fact.Note}", fact.Product, fact.Quantity, fact.UnitCost, fact.CreatedBy);
     }
 }

@@ -11,6 +11,7 @@ public partial class FrmApprovalQueue : Form
     private readonly Button previous = UiTheme.SecondaryButton("‹ Trước");
     private readonly Button next = UiTheme.SecondaryButton("Sau ›");
     private readonly Button refresh = UiTheme.SecondaryButton("Tải lại");
+    private readonly Label hint = new() { ForeColor = UiTheme.TextMuted, TextAlign = ContentAlignment.MiddleLeft };
     private readonly InternalPosApiClient? api;
     private readonly int userId;
     private CancellationTokenSource? request;
@@ -34,11 +35,13 @@ public partial class FrmApprovalQueue : Form
         previous.SetBounds(24, 462, 80, 36);
         next.SetBounds(110, 462, 80, 36);
         refresh.SetBounds(196, 462, 100, 36);
-        Controls.AddRange([previous, next, refresh]);
+        card.Height = 326;
+        hint.SetBounds(24, 414, 932, 40);
+        Controls.AddRange([previous, next, refresh, hint]);
         previous.Click += async (_, _) => await LoadAsync(page - 1);
         next.Click += async (_, _) => await LoadAsync(page + 1);
         refresh.Click += async (_, _) => await LoadAsync(page);
-        gridQueue.SelectionChanged += (_, _) => UpdateButtons();
+        gridQueue.CurrentCellChanged += (_, _) => UpdateButtons();
         btnApprove.Click += async (_, _) => await ReviewAsync(true);
         btnReject.Click += async (_, _) => await ReviewAsync(false);
         btnClose.Click += (_, _) => Close();
@@ -70,7 +73,16 @@ public partial class FrmApprovalQueue : Form
         var selected = Selected;
         bool independentReviewer = selected is not null && selected.RequestedBy != userId;
         btnApprove.Enabled = !busy && independentReviewer && selected?.Status == PosRefundStatus.Pending;
-        btnReject.Enabled = !busy && independentReviewer && selected is { NeedsPayoutReconciliation: false, PriorRefundId: null };
+        btnReject.Visible = selected is not { IsDisruption: true };
+        btnReject.Enabled = !busy && independentReviewer;
+        hint.Text = selected switch
+        {
+            null => string.Empty,
+            { Status: PosRefundStatus.Approved } => "Đã duyệt, đang chờ Nhân viên chi tiền cho khách.",
+            _ when !independentReviewer => "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.",
+            { IsDisruption: true } => "Do rạp hủy suất hoặc khóa ghế: khách luôn được hoàn tiền, nên khoản này chỉ duyệt, không từ chối.",
+            _ => string.Empty
+        };
         previous.Enabled = !busy && page > 1;
         next.Enabled = !busy && page < pageCount;
         refresh.Enabled = !busy && api is not null;

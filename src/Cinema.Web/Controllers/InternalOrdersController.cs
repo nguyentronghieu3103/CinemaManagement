@@ -50,6 +50,12 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
     public Task<IActionResult> Queue(int page = 1, CancellationToken ct = default) =>
         RunAsync(async _ => await orders.QueueAsync(page, ct));
 
+    /// <summary>Số khoản hoàn đang chờ duyệt, cho chuông của Quản lý và Admin.</summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/pos/refunds/pending-count")]
+    public Task<IActionResult> PendingCount(CancellationToken ct) =>
+        RunAsync(async _ => await orders.PendingCountAsync(ct));
+
     [Authorize(Roles = "Manager,Admin")]
     [HttpPost("~/api/internal/pos/refunds/{refundId:int}/review")]
     public Task<IActionResult> Review(int refundId, PosRefundReview input, CancellationToken ct) =>

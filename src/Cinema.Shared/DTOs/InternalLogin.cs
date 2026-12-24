@@ -6,6 +6,12 @@ public sealed record InternalLoginRequest(
     [Required, StringLength(100)] string LoginName,
     [Required, StringLength(1024)] string Password);
 
+/// <summary>Tiêu đề gắn vào yêu cầu tự làm mới của WinForms: không tính là "đang dùng" nên không gia hạn phiên.</summary>
+public static class InternalSession
+{
+    public const string BackgroundHeader = "X-Cinema-Background";
+}
+
 public sealed record InternalUser(
     int UserAccountId,
     string DisplayName,

@@ -3,6 +3,7 @@ using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
@@ -30,8 +31,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
 
     public async Task<ManagerMemberDetail> DetailAsync(int id, CancellationToken ct)
     {
-        var row = await members.RowAsync(id, ct)
-            ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
+        var row = await RowAsync(id, ct);
         var history = await members.HistoryAsync(id, 100, ct);
         var orderIds = history.Where(entry => entry.OrderId is not null).Select(entry => entry.OrderId!.Value)
             .Distinct().ToArray();
@@ -48,6 +48,94 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
                 entry.SpendableDelta, entry.TierDelta, entry.Note);
         }).ToList());
     }
+
+    /// <summary>
+    /// Sửa hồ sơ thành viên. Khách đã có tài khoản web đăng nhập bằng số điện thoại và email,
+    /// nên hai thông tin đó do Admin đổi ở phần tài khoản.
+    /// </summary>
+    public async Task<ManagerMemberRow> EditAsync(int actor, int id, ManagerMemberEdit input, CancellationToken ct)
+    {
+        try
+        {
+            string name = PosMemberService.ValidateName(input?.FullName);
+            if (!CustomerAuthService.IsBirthDateValid(input!.BirthDate))
+                throw BusinessRuleException.Invalid("invalid_member", "Ngày sinh không hợp lệ.");
+            var member = await TrackedAsync(id, ct);
+            var changed = new List<string>();
+            if (member.FullName != name)
+            {
+                member.FullName = name;
+                changed.Add("Họ tên");
+            }
+            if (input.BirthDate is { } birth && birth != member.BirthDate)
+            {
+                member.BirthDate = birth;
+                changed.Add("Ngày sinh");
+            }
+
+            string? reason = null;
+            string? newEmail = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
+            bool phoneChanged = (input.Phone ?? string.Empty).Trim() != member.Phone;
+            bool emailChanged = !string.Equals(newEmail, member.Email, StringComparison.OrdinalIgnoreCase);
+            if (phoneChanged || emailChanged)
+            {
+                if (member.UserAccountId is not null)
+                    throw new BusinessRuleException("member_has_account",
+                        "Khách đã có tài khoản web, số điện thoại và email do Admin đổi.");
+                var (phone, email) = PosMemberService.ValidateContact(input.Phone, input.Email);
+                reason = input.Reason?.Trim();
+                if (reason is not { Length: >= 1 and <= 400 })
+                    throw BusinessRuleException.Invalid("reason_required", "Nhập lý do đổi số điện thoại hoặc email (tối đa 400 ký tự).");
+                if (await db.Members.AnyAsync(other => other.MemberId != id &&
+                        (other.Phone == phone || (email != null && other.Email == email)), ct))
+                    throw new BusinessRuleException("duplicate_member", "Số điện thoại hoặc email đã thuộc hồ sơ khác.");
+                member.Phone = phone;
+                member.Email = email;
+                if (phoneChanged)
+                    changed.Add("Số điện thoại");
+                if (emailChanged)
+                    changed.Add("Email");
+            }
+
+            if (changed.Count > 0)
+            {
+                Audit(actor, id, "MemberUpdated", new { changed, reason });
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        catch (PosMemberException ex)
+        {
+            throw BusinessRuleException.Invalid(ex.Code, ex.Message);
+        }
+        return await RowAsync(id, ct);
+    }
+
+    /// <summary>Mở lại hồ sơ đang ngừng, giữ nguyên hạng và điểm.</summary>
+    public async Task<ManagerMemberRow> ReactivateAsync(int actor, int id, CancellationToken ct)
+    {
+        var member = await TrackedAsync(id, ct);
+        if (!member.IsActive)
+        {
+            member.IsActive = true;
+            Audit(actor, id, "MemberReactivated", new { member.MemberCode });
+            await db.SaveChangesAsync(ct);
+        }
+        return await RowAsync(id, ct);
+    }
+
+    private async Task<ManagerMemberRow> RowAsync(int id, CancellationToken ct) =>
+        await members.RowAsync(id, ct)
+        ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
+
+    private async Task<Member> TrackedAsync(int id, CancellationToken ct) =>
+        await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct)
+        ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
+
+    private void Audit(int actor, int id, string action, object details) => db.AuditLogs.Add(new AuditLog
+    {
+        ActorUserId = actor, OccurredAtUtc = DateTime.UtcNow, ActionCode = action, EntityType = "Member",
+        EntityKey = id.ToString(), DetailsJson = System.Text.Json.JsonSerializer.Serialize(details)
+    });
 
     public ManagerLoyaltyRules Rules() => new(
         AmountPerPoint: 1_000m,

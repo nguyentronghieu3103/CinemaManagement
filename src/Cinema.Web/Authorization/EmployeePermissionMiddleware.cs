@@ -26,7 +26,7 @@ public sealed class EmployeePermissionMiddleware(RequestDelegate next)
             {
                 status = 403, code = "permission_denied",
                 detail = "Tài khoản của bạn chưa được Admin cấp quyền cho chức năng này."
-            });
+            }, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
             return;
         }
 

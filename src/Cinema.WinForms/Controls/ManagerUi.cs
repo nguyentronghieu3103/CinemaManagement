@@ -70,6 +70,10 @@ internal static class ManagerUi
         {
             return false;
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            return false; // Người dùng đã chọn Đăng xuất ở cửa sổ hết phiên.
+        }
         catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException
                                        or OperationCanceledException)
         {

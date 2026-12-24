@@ -32,8 +32,6 @@ namespace Cinema.WinForms.Features.Members
             cboTier.Enabled = false; // Hạng khởi tạo luôn là Bạc theo chính sách hệ thống
             numPoints.Value = 0;
             numPoints.Enabled = false;
-            rbMember.Checked = true;
-            rbGuest.Visible = false;
 
             txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
             txtName.TextChanged += (_, _) => errors.SetError(txtName, string.Empty);

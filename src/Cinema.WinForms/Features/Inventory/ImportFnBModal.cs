@@ -9,7 +9,7 @@ namespace Cinema.WinForms.Features.Inventory
 {
     /// <summary>
     /// Phiếu nhập kho bắp nước. Máy chủ ghi trong một transaction: tạo món mới (nếu chọn) rồi cộng số lượng vào tồn kho.
-    /// Món mới được tạo với giá 0 đ và tắt bán POS cho đến khi Quản lý đặt giá.
+    /// Món mới được tạo với giá 0 đ và tắt bán ở quầy và web cho đến khi Quản lý đặt giá.
     /// </summary>
     public partial class ImportFnBModal : Form
     {
@@ -160,7 +160,7 @@ namespace Cinema.WinForms.Features.Inventory
             if (saved && result is not null)
             {
                 MessageBox.Show(this, $"Đã lập phiếu {result.Code}: nhập {line.Quantity:N0} × {line.UnitCost:N0} đ. Tồn kho đã được cộng." +
-                                      (rbNew.Checked ? "\nMón mới đang tắt bán POS – hãy đặt giá bán trước khi mở bán." : string.Empty),
+                                      (rbNew.Checked ? "\nMón mới chưa bán ở đâu. Hãy đặt giá rồi mở bán tại quầy hoặc trên web." : string.Empty),
                     "Nhập kho", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
                 Close();

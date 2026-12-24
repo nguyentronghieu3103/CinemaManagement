@@ -15,6 +15,7 @@ public sealed class PosShiftService(CinemaDbContext db)
     private const string Closed = "Closed";
     private const string Reconciled = "Reconciled";
     private const string ShiftEntity = "Shift";
+    private const string ClosedOnBehalf = "ShiftClosedOnBehalf";
     private static readonly HashSet<int> Denominations = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
 
     public async Task<PosShiftOverview> OverviewAsync(int employeeId, CancellationToken ct)
@@ -96,33 +97,18 @@ public sealed class PosShiftService(CinemaDbContext db)
     public async Task<PosShiftDetail> HandoverAsync(int id, int employeeId, PosShiftHandover input, CancellationToken ct)
     {
         string? note = CleanNote(input.Note, 500);
-        if (input.Counts is not { Count: > 0 and <= 9 } ||
-            input.Counts.Any(count => count is null || !Denominations.Contains(count.Denomination) || count.Quantity < 0) ||
-            input.Counts.Select(count => count.Denomination).Distinct().Count() != input.Counts.Count)
-            throw new PosPaymentException("invalid_counts", "Mệnh giá phải hợp lệ và số tờ không được âm hoặc trùng mệnh giá.");
-
-        decimal counted = input.Counts.Sum(count => (decimal)count.Denomination * count.Quantity);
+        decimal counted = CountedCash(input.Counts);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await LockEmployeeAsync(db, employeeId, ct);
         var shift = await db.Shifts.SingleOrDefaultAsync(item => item.ShiftId == id &&
             item.EmployeeUserId == employeeId, ct) ?? throw Missing();
         bool recount = shift.Status == Closed && !string.IsNullOrWhiteSpace(shift.ReviewNote);
         if (shift.Status != Open && !recount)
-            throw new PosPaymentException("shift_not_editable", "Ca này đã được gửi bàn giao. Hãy tải lại.");
+            throw new PosPaymentException("shift_not_editable", "Ca này đã được gửi bàn giao hoặc Quản lý đã đóng hộ. Hãy tải lại.");
 
         DateTime now = DateTime.UtcNow;
         if (!recount)
-        {
-            bool pending = await db.ShowtimeSeats.AnyAsync(seat => seat.HoldUntilUtc > now &&
-                seat.HeldByOrderId != null && seat.Order.ShiftId == id && seat.Order.Status == "Draft", ct);
-            if (pending)
-                throw new PosPaymentException("shift_payment_pending",
-                    "Ca còn đơn đang giữ ghế. Hoàn tất hoặc hủy đơn trước khi kết ca.");
-            var totals = await TotalsAsync(id, ct);
-            shift.CashReceived = totals.Cash;
-            shift.CashRefunded = totals.Refunded;
-            shift.ClosedAtUtc = now;
-        }
+            await StopSellingAsync(shift, "Ca còn đơn đang giữ ghế. Hoàn tất hoặc hủy đơn trước khi kết ca.", now, ct);
 
         decimal expected = shift.OpeningCash + shift.CashReceived!.Value - shift.CashRefunded!.Value;
         if (counted != expected && note is null)
@@ -132,28 +118,71 @@ public sealed class PosShiftService(CinemaDbContext db)
         shift.CashCounted = counted;
         shift.ClosingNote = note;
         shift.ReviewNote = null;
-        await db.ShiftCashCounts.Where(item => item.ShiftId == id).ExecuteDeleteAsync(ct);
-        db.ShiftCashCounts.AddRange(input.Counts.Where(count => count.Quantity > 0).Select(count => new ShiftCashCount
-        {
-            ShiftId = id, Denomination = count.Denomination, Quantity = count.Quantity
-        }));
+        await ReplaceCountsAsync(id, input.Counts, ct);
         Log(employeeId, id, recount ? "ShiftResubmitted" : "ShiftClosed", new { expected, counted, note, input.Counts }, now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await DetailAsync(id, employeeId, ct);
     }
 
+    /// <summary>
+    /// Quản lý đếm tiền và đóng ca khi nhân viên quên bàn giao hoặc không quay lại kiểm đếm.
+    /// Ca được đối soát xong luôn; lý do và chênh lệch lưu lại cho nhân viên và Admin xem.
+    /// </summary>
+    public async Task<PosShiftReviewDetail> CloseOnBehalfAsync(int id, int actor, PosShiftCloseOnBehalf input, CancellationToken ct)
+    {
+        string reason = CleanNote(input.Reason, 500) ??
+            throw new PosPaymentException("review_note_required", "Nhập lý do đóng ca hộ.");
+        decimal counted = CountedCash(input.Counts);
+        int employeeId = await db.Shifts.Where(item => item.ShiftId == id)
+            .Select(item => (int?)item.EmployeeUserId).SingleOrDefaultAsync(ct) ?? throw Missing();
+        if (actor == employeeId)
+            throw new PosPaymentException("own_shift_review", "Bạn không thể đóng hộ ca do mình mở.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await LockEmployeeAsync(db, employeeId, ct);
+        var shift = await db.Shifts.SingleAsync(item => item.ShiftId == id, ct);
+        bool wasOpen = shift.Status == Open;
+        if (!wasOpen && (shift.Status != Closed || string.IsNullOrWhiteSpace(shift.ReviewNote)))
+            throw new PosPaymentException("shift_review_changed", "Nhân viên vừa gửi bàn giao hoặc ca đã được đối soát. Hãy tải lại.");
+        if (await VersionAsync(id, ct) != input.Version)
+            throw new PosPaymentException("shift_review_changed", "Ca vừa thay đổi. Tải lại trước khi đóng hộ.");
+
+        DateTime now = DateTime.UtcNow;
+        if (wasOpen)
+            await StopSellingAsync(shift, "Ca còn đơn đang giữ ghế chờ thanh toán. Chờ vài phút cho đơn hoàn tất hoặc hết hạn rồi thử lại.", now, ct);
+        decimal expected = shift.OpeningCash + shift.CashReceived!.Value - shift.CashRefunded!.Value;
+        if (expected != input.ExpectedCash)
+            throw new PosPaymentException("shift_review_changed",
+                "Ca vừa có thêm giao dịch tiền mặt trong lúc kiểm đếm. Tải lại và đếm lại quỹ.");
+
+        var previous = new { shift.CashCounted, shift.ClosingNote, shift.ReviewNote };
+        shift.Status = Reconciled;
+        shift.CashCounted = counted;
+        shift.ClosingNote ??= "Quản lý đóng ca hộ.";
+        shift.ReviewNote = reason;
+        shift.ReviewedByUserId = actor;
+        shift.ReviewedAtUtc = now;
+        await ReplaceCountsAsync(id, input.Counts, ct);
+        Log(actor, id, ClosedOnBehalf, new
+        {
+            shift.ShiftCode, wasOpen, expected, counted, difference = counted - expected, reason, input.Counts,
+            previous = wasOpen ? null : previous
+        }, now);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await ReviewDetailAsync(id, ct);
+    }
+
+    /// <summary>Việc cần làm trước: ca chờ duyệt, rồi ca đang mở hoặc chờ đếm lại (cũ nhất trước), rồi lịch sử.</summary>
     public Task<PosShiftRow[]> ReviewQueueAsync(CancellationToken ct) => Rows(db.Shifts.AsNoTracking()
-        .Where(shift => shift.Status != Open)
-        .OrderByDescending(shift => shift.Status == Closed && shift.ReviewNote == null)
+        .OrderBy(shift => shift.Status == Reconciled ? 2 : shift.Status == Closed && shift.ReviewNote == null ? 0 : 1)
+        .ThenBy(shift => shift.Status == Open ? shift.OpenedAtUtc : DateTime.MaxValue)
         .ThenByDescending(shift => shift.ClosedAtUtc).ThenByDescending(shift => shift.ShiftId).Take(100)).ToArrayAsync(ct);
 
     public async Task<PosShiftReviewDetail> ReviewDetailAsync(int id, CancellationToken ct)
     {
         var detail = await DetailAsync(id, null, ct);
-        if (detail.Shift.Status == Open)
-            throw Missing();
-
         var sales = await PaidOrders(id).OrderByDescending(order => order.PaidAtUtc).ThenByDescending(order => order.OrderId)
             .Take(50).Select(order => new PosShiftMovement(Utc(order.PaidAtUtc!.Value),
                 order.OrderCode, "Sale", order.PaymentMethod, order.TotalAmount ?? 0)).ToArrayAsync(ct);
@@ -196,6 +225,36 @@ public sealed class PosShiftService(CinemaDbContext db)
         return await ReviewDetailAsync(id, ct);
     }
 
+    private static decimal CountedCash(IReadOnlyList<PosShiftCount>? counts)
+    {
+        if (counts is not { Count: > 0 and <= 9 } ||
+            counts.Any(count => count is null || !Denominations.Contains(count.Denomination) || count.Quantity < 0) ||
+            counts.Select(count => count.Denomination).Distinct().Count() != counts.Count)
+            throw new PosPaymentException("invalid_counts", "Mệnh giá phải hợp lệ và số tờ không được âm hoặc trùng mệnh giá.");
+        return counts.Sum(count => (decimal)count.Denomination * count.Quantity);
+    }
+
+    /// <summary>Chốt số thu chi của ca đang mở. Nơi gọi giữ khóa ca của nhân viên.</summary>
+    private async Task StopSellingAsync(Shift shift, string pendingMessage, DateTime now, CancellationToken ct)
+    {
+        if (await db.ShowtimeSeats.AnyAsync(seat => seat.HoldUntilUtc > now && seat.HeldByOrderId != null &&
+                seat.Order.ShiftId == shift.ShiftId && seat.Order.Status == "Draft", ct))
+            throw new PosPaymentException("shift_payment_pending", pendingMessage);
+        var totals = await TotalsAsync(shift.ShiftId, ct);
+        shift.CashReceived = totals.Cash;
+        shift.CashRefunded = totals.Refunded;
+        shift.ClosedAtUtc = now;
+    }
+
+    private async Task ReplaceCountsAsync(int id, IReadOnlyList<PosShiftCount> counts, CancellationToken ct)
+    {
+        await db.ShiftCashCounts.Where(item => item.ShiftId == id).ExecuteDeleteAsync(ct);
+        db.ShiftCashCounts.AddRange(counts.Where(count => count.Quantity > 0).Select(count => new ShiftCashCount
+        {
+            ShiftId = id, Denomination = count.Denomination, Quantity = count.Quantity
+        }));
+    }
+
     internal static Task LockEmployeeAsync(CinemaDbContext database, int employeeId, CancellationToken ct) =>
         PosSeatHoldService.LockResourceAsync(database, $"Cinema.Pos.ShiftEmployee:{employeeId}", ct);
 
@@ -224,10 +283,13 @@ public sealed class PosShiftService(CinemaDbContext db)
             tickets?.All ?? 0, tickets?.Cancelled ?? 0);
     }
 
-    private static IQueryable<PosShiftRow> Rows(IQueryable<Shift> query) => query.Select(shift => new PosShiftRow(
+    private IQueryable<PosShiftRow> Rows(IQueryable<Shift> query) => query.Select(shift => new PosShiftRow(
         shift.ShiftId, shift.ShiftCode, shift.EmployeeUser.DisplayName, shift.TerminalCode, shift.ShiftLabel,
         shift.WorkDateLocal, Utc(shift.OpenedAtUtc), shift.ClosedAtUtc == null ? null : Utc(shift.ClosedAtUtc.Value),
-        shift.Status, shift.CashDifference, shift.ReviewNote));
+        shift.Status, shift.CashDifference, shift.ReviewNote,
+        shift.Status == Reconciled && db.AuditLogs.Any(log => log.EntityType == ShiftEntity &&
+            log.EntityKey == shift.ShiftId.ToString() && log.ActionCode == ClosedOnBehalf)
+            ? shift.ReviewedByUser.DisplayName : null));
 
     private async Task<long> VersionAsync(int id, CancellationToken ct)
     {

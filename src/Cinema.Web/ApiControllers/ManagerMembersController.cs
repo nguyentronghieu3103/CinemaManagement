@@ -16,6 +16,14 @@ public sealed class ManagerMembersController(MembershipService members) : Manage
     [HttpGet("{id:int}")]
     public Task<IActionResult> Detail(int id, CancellationToken ct) => RunAsync(_ => members.DetailAsync(id, ct));
 
+    [HttpPut("{id:int}")]
+    public Task<IActionResult> Edit(int id, ManagerMemberEdit input, CancellationToken ct) =>
+        RunAsync(actor => members.EditAsync(actor, id, input, ct));
+
+    [HttpPut("{id:int}/reactivate")]
+    public Task<IActionResult> Reactivate(int id, CancellationToken ct) =>
+        RunAsync(actor => members.ReactivateAsync(actor, id, ct));
+
     [HttpGet("loyalty-rules")]
     public Task<IActionResult> Rules() => RunAsync(_ => Task.FromResult(members.Rules()));
 

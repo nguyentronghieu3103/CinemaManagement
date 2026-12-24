@@ -2,14 +2,29 @@
    STORYLINE CINEMA — PHOTOREALISTIC 3D 360° AUDITORIUM (THREE.JS r160 WEBGL)
    - Physically-calibrated Bright House Lights <-> Dramatic Cinema Dimming
    - Procedural Velvet, Carpet & Acoustic Ribbed Wall Textures (zero lag)
-   - Real Cinema Architecture: Stage Curtains, Glowing EXIT Signs, Row Markers A-H,
+   - Real Cinema Architecture: Stage Curtains, Glowing EXIT Signs, Row Markers,
      Dolby Atmos Wall/Ceiling Speakers, Projection Booth & Volumetric Light Cones
    - Smooth 3D Camera Flight + Full 360° Orbit & First-Person Look + Seat Picking
    ========================================================================== */
 (function () {
     "use strict";
 
-    const ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    // Demo auditorium (8 rows x 14 columns, last row Sweetbox) used when no real seat layout is supplied.
+    function demoLayout() {
+        const seats = [];
+        ["A", "B", "C", "D", "E", "F", "G", "H"].forEach((label, idx) => {
+            const isSweet = label === "H";
+            for (let c = 1; c <= (isSweet ? 7 : 14); c++) {
+                seats.push({
+                    code: `${label}${String(c).padStart(2, "0")}`,
+                    row: idx + 1,
+                    column: isSweet ? c * 2 - 1 : c,
+                    seatType: isSweet ? "Sweetbox" : (idx >= 4 && c >= 4 && c <= 11) ? "VIP" : "Standard"
+                });
+            }
+        });
+        return seats;
+    }
 
     /* ==================== PROCEDURAL PBR TEXTURE GENERATORS ==================== */
     function makeCarpetTexture() {
@@ -124,6 +139,7 @@
             this.heldSeats = new Set(options.heldSeats || []);
             this.accessibleSeats = new Set(options.accessibleSeats || []);
             this.pickedSeats = new Set(options.pickedSeats || []);
+            this.setLayout(options.seats?.length ? options.seats : demoLayout(), options.columnCount);
             this.onSeatClick = options.onSeatClick || (() => {});
             this.onSeatHover = options.onSeatHover || (() => {});
             this.onModeChange = options.onModeChange || (() => {});
@@ -542,20 +558,35 @@
             this.screenTex.needsUpdate = true;
         }
 
+        // Seat codes come from the caller as-is ("A2" and "A02" are different codes), so the hall
+        // never invents a code: position and type are always looked up in this layout.
+        setLayout(seats, columnCount) {
+            this.layout = new Map(seats.map(s => [s.code, s]));
+            const labels = new Map();
+            seats.forEach(s => { if (!labels.has(s.row)) labels.set(s.row, s.code.replace(/\d+$/, "")); });
+            this.rows = [...labels.entries()].sort((a, b) => a[0] - b[0]).map(([row, label]) => ({ row, label }));
+            this.rowIndex = new Map(this.rows.map((r, i) => [r.row, i]));
+            this.columnCount = columnCount ||
+                Math.max(...seats.map(s => s.column + (s.seatType === "Sweetbox" ? 1 : 0)));
+
+            // Fit any room into the same hall: big rooms get tighter rows / smaller chairs.
+            const steps = Math.max(1, this.rows.length - 1);
+            this.rowStep = Math.min(2.05, 14.35 / steps);
+            this.rowRise = Math.min(0.46, 3.22 / steps);
+            this.colStep = Math.min(1, 14 / this.columnCount);
+            this.seatScale = Math.min(1, this.colStep, this.rowStep);
+        }
+
         getSeatCoords(code) {
-            const r = code[0];
-            const rowIdx = Math.max(0, ROWS.indexOf(r));
-            const c = parseInt(code.substring(1), 10) || 7;
-            const z = -4.0 + rowIdx * 2.05;
-            const y = 0.25 + rowIdx * 0.46;
-            let x = 0;
-            if (r === "H") {
-                x = (c - 4) * 2.1;
-            } else {
-                const base = (c - 7.5) * 1.0;
-                x = base + (c <= 7 ? -0.52 : 0.52);
-            }
-            return { x, y, z, rowIdx, col: c, rowChar: r };
+            const seat = this.layout.get(code);
+            const rowIdx = this.rowIndex.get(seat.row);
+            const center = seat.column + (seat.seatType === "Sweetbox" ? 0.5 : 0);
+            const aisle = Math.floor(this.columnCount / 2) + 0.5;
+            return {
+                x: (center - (this.columnCount + 1) / 2) * this.colStep + Math.sign(center - aisle) * 0.52,
+                y: 0.25 + rowIdx * this.rowRise,
+                z: -4.0 + rowIdx * this.rowStep
+            };
         }
 
         getSeatMaterial(code, isHovered = false) {
@@ -563,10 +594,10 @@
             if (this.heldSeats.has(code)) return this.mats.held;
             if (this.pickedSeats.has(code)) return code === this.activeSeat ? this.mats.activePicked : this.mats.picked;
             if (isHovered) return this.mats.hover;
-            if (code.startsWith("H")) return this.mats.sweet;
             if (this.accessibleSeats.has(code)) return this.mats.access;
-            const r = code[0], c = parseInt(code.substring(1), 10);
-            if (["E", "F", "G"].includes(r) && c >= 4 && c <= 11) return this.mats.vip;
+            const type = this.layout.get(code)?.seatType;
+            if (type === "Sweetbox") return this.mats.sweet;
+            if (type === "VIP") return this.mats.vip;
             return this.mats.std;
         }
 
@@ -618,48 +649,64 @@
             const sbHeadGeo = new THREE.CylinderGeometry(0.125, 0.125, 1.56, 12);
             sbHeadGeo.rotateZ(Math.PI / 2);
 
-            ROWS.forEach((r, rowIdx) => {
-                const z = -4.0 + rowIdx * 2.05;
-                const y = 0.25 + rowIdx * 0.46;
+            // Large rooms draw simplified chairs so the scene stays smooth
+            const detailed = this.layout.size <= 220;
+            const step = this.rowStep;
+
+            this.rows.forEach(({ row, label }, rowIdx) => {
+                const z = -4.0 + rowIdx * step;
+                const y = 0.25 + rowIdx * this.rowRise;
 
                 // Elevated stadium step riser with textured carpet & metallic step nose
-                const riser = new THREE.Mesh(new THREE.BoxGeometry(20.0, y + 0.2, 2.06), tierCarpetMat);
+                const riser = new THREE.Mesh(new THREE.BoxGeometry(20.0, y + 0.2, step + 0.01), tierCarpetMat);
                 riser.position.set(0, (y - 0.2) / 2, z);
                 riser.receiveShadow = true;
                 this.scene.add(riser);
 
                 const lip = new THREE.Mesh(new THREE.BoxGeometry(20.0, 0.045, 0.09), stepNoseMat);
-                lip.position.set(0, y + 0.01, z - 1.0);
+                lip.position.set(0, y + 0.01, z - step * 0.49);
                 this.scene.add(lip);
 
                 // Glowing cyan aisle step LED strips
                 [-0.48, 0.48, -8.85, 8.85].forEach(lx => {
-                    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 1.88), stepLedMat);
+                    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, step * 0.92), stepLedMat);
                     led.position.set(lx, y + 0.022, z);
                     this.scene.add(led);
                 });
 
-                // Illuminated Row Letter Markers (A-H) on both sides of the center aisle!
-                const rowTex = makeLabelTexture(r, "#12092e", "#7dd3fc", 64, 64);
+                // Illuminated Row Letter Markers on both sides of the center aisle!
+                const rowTex = makeLabelTexture(label, "#12092e", "#7dd3fc", 64, 64);
                 const rowSignMat = new THREE.MeshBasicMaterial({ map: rowTex });
                 [-0.36, 0.36].forEach(rx => {
                     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), rowSignMat);
                     m.rotation.x = -Math.PI / 2;
-                    m.position.set(rx, y + 0.025, z - 0.65);
+                    m.position.set(rx, y + 0.025, z - step * 0.32);
                     this.scene.add(m);
                 });
 
-                const maxCol = r === "H" ? 7 : 14;
-                for (let c = 1; c <= maxCol; c++) {
-                    const code = `${r}${c < 10 ? "0" + c : c}`;
+                for (const seat of this.layout.values()) {
+                    if (seat.row !== row) continue;
+                    const code = seat.code;
                     const pos = this.getSeatCoords(code);
                     const g = new THREE.Group();
                     g.position.set(pos.x, pos.y, pos.z);
+                    g.scale.setScalar(this.seatScale);
 
                     const mat = this.getSeatMaterial(code);
                     const parts = [];
 
-                    if (r === "H") {
+                    if (!detailed) {
+                        const pair = seat.seatType === "Sweetbox";
+                        const cush = new THREE.Mesh(pair ? sbSeatGeo : seatCoreGeo, mat);
+                        cush.position.set(0, 0.27, -0.04);
+                        const back = new THREE.Mesh(pair ? sbBackGeo : backCoreGeo, mat);
+                        back.position.set(0, 0.68, 0.24);
+                        back.rotation.x = -0.15;
+                        [cush, back].forEach(part => {
+                            part.userData.seatCode = code;
+                            g.add(part); parts.push(part);
+                        });
+                    } else if (seat.seatType === "Sweetbox") {
                         const base = new THREE.Mesh(sbBaseGeo, this.mats.frame);
                         base.position.set(0, 0.12, 0);
                         g.add(base);
@@ -775,6 +822,12 @@
             this.refreshAllSeatColors();
         }
 
+        syncSeatStatus(soldSeats, heldSeats) {
+            this.soldSeats = new Set(soldSeats || []);
+            this.heldSeats = new Set(heldSeats || []);
+            this.refreshAllSeatColors();
+        }
+
         refreshAllSeatColors() {
             this.seatGroups.forEach((parts, code) => {
                 const mat = this.getSeatMaterial(code, code === this.hoveredSeat);
@@ -802,7 +855,7 @@
         }
 
         flyToSeat(code, autoDim = true) {
-            if (!code) return;
+            if (!code || !this.layout.has(code)) return;
             if (this.dimTimer) { clearTimeout(this.dimTimer); this.dimTimer = null; }
 
             const wasOverview = this.mode === "overview";
@@ -811,7 +864,7 @@
             this.refreshAllSeatColors();
 
             const pos = this.getSeatCoords(code);
-            this.targetCamPos.set(pos.x, pos.y + 1.18, pos.z - 0.14);
+            this.targetCamPos.set(pos.x, pos.y + 1.18 * this.seatScale, pos.z - 0.14 * this.seatScale);
             this.targetLookAt.set(0, 4.35, -10.96);
             this.targetFpvYaw = 0;
             this.targetFpvPitch = 0;

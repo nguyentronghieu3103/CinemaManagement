@@ -228,8 +228,8 @@ public partial class MainForm : Form
             {
                 showError((ex as HttpRequestException)?.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                        "Phiên đăng nhập cần được làm mới. Vui lòng đăng xuất và đăng nhập lại.",
+                    HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
+                    HttpStatusCode.Forbidden => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
                     HttpStatusCode.NotFound => notFoundMessage ?? fallback,
                     _ => fallback
                 });
@@ -371,9 +371,12 @@ public partial class MainForm : Form
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
-            concessionSelectionView.ShowHoldNotice((ex as HttpRequestException)?.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                ? "Phiên đăng nhập cần được làm mới. Vui lòng đăng xuất và đăng nhập lại."
-                : "Chưa xác nhận được giữ ghế. Bấm Tiếp tục để thử lại.");
+            concessionSelectionView.ShowHoldNotice((ex as HttpRequestException)?.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
+                HttpStatusCode.Forbidden => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
+                _ => "Chưa xác nhận được giữ ghế. Bấm Tiếp tục để thử lại."
+            });
         }
         finally
         {

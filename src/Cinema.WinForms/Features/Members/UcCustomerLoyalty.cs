@@ -8,7 +8,7 @@ namespace Cinema.WinForms.Features.Members
 {
     public partial class UcCustomerLoyalty : UserControl
     {
-        private const int PageSize = 100;
+        private const int PageSize = 15;
         private readonly InternalManagerApiClient? api;
         private readonly InternalPosApiClient? posApi;
         private readonly CancellationTokenSource lifetime = new();
@@ -16,7 +16,13 @@ namespace Cinema.WinForms.Features.Members
         private static readonly string?[] TierFilterCodes = { null, "Silver", "Gold", "Diamond" };
 
         private readonly ComboBox cboTier = ManagerUi.FilterBox(150, "Tất cả hạng", "Bạc", "Vàng", "Kim cương");
+        private readonly Label lblPage = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Body, Margin = new Padding(8, 8, 8, 0) };
+        private readonly Button btnPrev = PagerButton("‹ Trước");
+        private readonly Button btnNext = PagerButton("Sau ›");
         private ManagerLoyaltyRules? rules;
+        private int page = 1;
+        private int totalPages = 1;
+        private int loadVersion;
 
         public UcCustomerLoyalty()
         {
@@ -31,7 +37,7 @@ namespace Cinema.WinForms.Features.Members
             Load += async (_, _) =>
             {
                 await LoadRulesAsync();
-                await LoadMembersAsync();
+                await LoadMembersAsync(page);
             };
         }
 
@@ -63,18 +69,25 @@ namespace Cinema.WinForms.Features.Members
 
             // Tìm kiếm realtime có debounce để không gọi API theo từng phím.
             txtSearch.TextChanged += (_, _) => { searchDelay.Stop(); searchDelay.Start(); };
-            searchDelay.Tick += async (_, _) => { searchDelay.Stop(); await LoadMembersAsync(); };
+            searchDelay.Tick += async (_, _) => { searchDelay.Stop(); await LoadMembersAsync(1); };
 
             // Lọc theo hạng thẻ (lọc tại máy chủ), đặt cạnh ô tìm kiếm.
             cboTier.Location = new Point(txtSearch.Right + 12, txtSearch.Top);
             pnlHeader.Controls.Add(cboTier);
-            cboTier.SelectedIndexChanged += async (_, _) => await LoadMembersAsync();
+            cboTier.SelectedIndexChanged += async (_, _) => await LoadMembersAsync(1);
+
+            // Thanh chuyển trang dưới bảng, cùng kiểu với màn Danh mục phim.
+            var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 8, 0, 0) };
+            pager.Controls.AddRange([btnNext, lblPage, btnPrev]);
+            Controls.Add(pager);
+            btnPrev.Click += async (_, _) => { if (page > 1) await LoadMembersAsync(page - 1); };
+            btnNext.Click += async (_, _) => { if (page < totalPages) await LoadMembersAsync(page + 1); };
 
             btnAdd.Click += async (_, __) =>
             {
                 using var modal = new RegisterCustomerModal(posApi);
                 if (modal.ShowDialog(FindForm()) == DialogResult.OK)
-                    await LoadMembersAsync();
+                    await LoadMembersAsync(page);
             };
             grid.CellContentClick += async (_, e) =>
             {
@@ -95,8 +108,19 @@ namespace Cinema.WinForms.Features.Members
             };
 
             // Z-order: higher index docks first; Fill docks last (index 0)
-            Controls.SetChildIndex(pnlHeader, 1);
             Controls.SetChildIndex(grid, 0);
+            Controls.SetChildIndex(pager, 1);
+            Controls.SetChildIndex(pnlHeader, 2);
+        }
+
+        private static Button PagerButton(string text)
+        {
+            var button = UiTheme.SecondaryButton(text);
+            button.Width = 96;
+            button.Height = 34;
+            button.Margin = Padding.Empty;
+            button.Enabled = false;
+            return button;
         }
 
         private async Task LoadRulesAsync()
@@ -107,16 +131,34 @@ namespace Cinema.WinForms.Features.Members
                 "Chưa tải được quy tắc tích điểm.");
         }
 
-        private async Task LoadMembersAsync()
+        private async Task LoadMembersAsync(int targetPage)
         {
             if (api is null)
                 return;
+            int version = ++loadVersion;
             await ManagerUi.RunAsync(this, async () =>
             {
                 string? tier = TierFilterCodes[Math.Max(0, cboTier.SelectedIndex)];
-                var page = await api.GetMembersAsync(txtSearch.Text.Trim(), tier, 1, PageSize, lifetime.Token);
+                string search = txtSearch.Text.Trim();
+                var result = await api.GetMembersAsync(search, tier, targetPage, PageSize, lifetime.Token);
+                int pages = Math.Max(1, (result.Total + PageSize - 1) / PageSize);
+                if (targetPage > pages)
+                {
+                    // Danh sách vừa ngắn lại: lùi về trang cuối còn dữ liệu.
+                    targetPage = pages;
+                    result = await api.GetMembersAsync(search, tier, targetPage, PageSize, lifetime.Token);
+                }
+                // Bỏ kết quả cũ nếu người dùng đã tìm, lọc hoặc chuyển trang tiếp.
+                if (version != loadVersion)
+                    return;
+
+                page = targetPage;
+                totalPages = pages;
+                lblPage.Text = $"Trang {page}/{totalPages}";
+                btnPrev.Enabled = page > 1;
+                btnNext.Enabled = page < totalPages;
                 grid.Rows.Clear();
-                foreach (var member in page.Items)
+                foreach (var member in result.Items)
                 {
                     int index = grid.Rows.Add(member.Code, member.IsActive ? member.Name : member.Name + " (ngừng)",
                         member.Phone, ManagerUi.Tier(member.Tier), ManagerUi.Money(member.TotalSpent),
@@ -125,7 +167,7 @@ namespace Cinema.WinForms.Features.Members
                     grid.Rows[index].Tag = member;
                 }
 
-                string shown = page.Total > page.Items.Count ? $"hiển thị {page.Items.Count}/{page.Total}" : $"{page.Total} thành viên";
+                string shown = $"{result.Total} thành viên";
                 lblSubtitle.Text = rules is null
                     ? shown
                     : $"{shown} · Tích 1 điểm/{rules.AmountPerPoint:N0} đ tiền vé (Vàng ×{rules.GoldMultiplier}, Kim cương ×{rules.DiamondMultiplier}) · " +
@@ -141,8 +183,8 @@ namespace Cinema.WinForms.Features.Members
                 return;
             using var modal = new CustomerDetailModal(api, member, rules);
             modal.ShowDialog(FindForm());
-            if (modal.PointsChanged)
-                await LoadMembersAsync();
+            if (modal.MemberChanged)
+                await LoadMembersAsync(page);
         }
     }
 }

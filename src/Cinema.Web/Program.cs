@@ -4,6 +4,7 @@ using Cinema.BLL.Services;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
+using Cinema.Shared.DTOs;
 using Cinema.Web.Authorization;
 using Cinema.Web.Controllers;
 using Cinema.Web.ApiControllers;
@@ -130,7 +131,24 @@ namespace Cinema.Web
                                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                                 options.Cookie.SameSite = SameSiteMode.Strict;
                                 options.ExpireTimeSpan = TimeSpan.FromHours(1);
-                                options.SlidingExpiration = false;
+                                options.SlidingExpiration = true;
+                                // Phiên hết hạn sau 1 giờ không thao tác. Yêu cầu tự làm mới không gia hạn phiên.
+                                options.Events.OnCheckSlidingExpiration = context =>
+                                {
+                                    context.ShouldRenew = context.ElapsedTime > TimeSpan.FromMinutes(5) &&
+                                        !context.Request.Headers.ContainsKey(InternalSession.BackgroundHeader);
+                                    return Task.CompletedTask;
+                                };
+                                options.Events.OnRedirectToLogin = context =>
+                                {
+                                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                                    return Task.CompletedTask;
+                                };
+                                options.Events.OnRedirectToAccessDenied = context =>
+                                {
+                                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                                    return Task.CompletedTask;
+                                };
 
                                 options.Events.OnValidatePrincipal = async context =>
                                 {

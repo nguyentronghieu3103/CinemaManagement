@@ -18,11 +18,12 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
     public async Task<ManagerShowtimeOptions> OptionsAsync(CancellationToken ct)
     {
-        var movies = await showtimes.SchedulableMoviesAsync(ct);
+        DateOnly today = CinemaLocalTime.DateOf(DateTime.UtcNow);
+        var movies = await showtimes.SchedulableMoviesAsync(today, ct);
         var rooms = await showtimes.ActiveRoomsAsync(ct);
         return new ManagerShowtimeOptions(
             movies.Select(movie => new ManagerMovieOption(movie.MovieId, movie.Title, movie.DurationMinutes,
-                movie.ReleaseStatus)).ToList(),
+                movie.StatusOn(today), movie.ReleaseDate)).ToList(),
             rooms.Select(room => new ManagerRoomOption(room.AuditoriumId, room.AuditoriumName, room.Supports3D)).ToList(),
             CleanupMinutes);
     }
@@ -60,13 +61,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         if (startsAt <= now)
             throw BusinessRuleException.Invalid("start_in_past", "Giờ bắt đầu phải ở tương lai.");
-        if (movie.LicenseStatus != "Approved")
-            throw new BusinessRuleException("movie_not_licensed", "Phim chưa được Admin cấp phép chiếu.");
-        if (movie.ReleaseStatus == ManagerMovieStatus.Stopped)
-            throw new BusinessRuleException("movie_stopped", "Phim đã ngừng chiếu.");
-        if (movie.LicenseStartDate is { } licenseStart && localDate < licenseStart ||
-            movie.LicenseEndDate is { } licenseEnd && localDate > licenseEnd)
-            throw new BusinessRuleException("license_window", "Ngày chiếu nằm ngoài thời hạn bản quyền của phim.");
+        EnsureShowable(movie, localDate);
         if (!room.IsActive)
             throw new BusinessRuleException("room_inactive", "Phòng chiếu đang tạm ngưng.");
         if (input.Format == "3D" && !room.Supports3D)
@@ -91,9 +86,9 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         {
             await using var transaction = await showtimes.BeginTransactionAsync(ct);
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{movie.MovieId}", ct);
-            var currentMovie = await showtimes.MovieAsync(movie.MovieId, ct);
-            if (currentMovie is null || !IsWithinLicense(currentMovie, localDate))
-                throw new BusinessRuleException("license_window", "Phim đã đổi trạng thái cấp phép hoặc ngày chiếu nằm ngoài hạn bản quyền.");
+            // Kiểm tra lại sau khi khóa: Admin hoặc Quản lý có thể vừa đổi phim.
+            EnsureShowable(await showtimes.MovieAsync(movie.MovieId, ct)
+                ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim."), localDate);
             await AuditoriumService.LockLayoutAsync(db, room.AuditoriumId, ct);
             var seats = await showtimes.LayoutSeatsAsync(room.AuditoriumId, ct);
             if (!seats.Any(seat => seat.IsActive))
@@ -191,13 +186,13 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         {
             if (showtime.StartsAtUtc <= now)
                 throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể mở bán.");
+            int cutoff = await SalesCutoffAsync(ct);
+            if (showtime.StartsAtUtc <= now.AddMinutes(cutoff))
+                throw new BusinessRuleException("sales_cutoff", $"Đã quá giờ bán, chỉ mở bán được trước giờ chiếu hơn {cutoff} phút.");
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{showtime.MovieId}", ct);
-            var movie = await showtimes.MovieAsync(showtime.MovieId, ct);
-            if (movie is null || movie.LicenseStatus != "Approved" || movie.ReleaseStatus == ManagerMovieStatus.Stopped)
-                throw new BusinessRuleException("movie_not_licensed", "Phim chưa được cấp phép hoặc đã ngừng chiếu.");
-            var showDate = ReportService.LocalDate(showtime.StartsAtUtc);
-            if (!IsWithinLicense(movie, showDate))
-                throw new BusinessRuleException("license_window", "Ngày chiếu nằm ngoài thời hạn bản quyền của phim.");
+            EnsureShowable(await showtimes.MovieAsync(showtime.MovieId, ct)
+                ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim."),
+                ReportService.LocalDate(showtime.StartsAtUtc));
 
             var prices = await PosTicketPricing.GetAsync(db, id, showtime.FormatCode, showtime.StartsAtUtc, ct);
             var missing = (await showtimes.SeatTypesAsync(id, ct)).Where(type => !prices.ContainsKey(type)).ToList();
@@ -206,6 +201,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
                     $"Chưa có giá cho loại ghế: {string.Join(", ", missing.Select(SeatTypeName))}. Hãy cấu hình giá trước khi mở bán.");
         }
 
+        if (status == ManagerShowtimeStatus.Cancelled)
+            EnsureNotEnded(showtime, now);
         if (status == ManagerShowtimeStatus.Cancelled &&
             (await showtimes.HasActiveTicketsAsync(id, ct) || await showtimes.HasActiveHoldsAsync(id, now, ct)))
             throw new BusinessRuleException("showtime_has_tickets",
@@ -232,21 +229,15 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         var showtime = await showtimes.TrackedAsync(id, ct)
             ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
+        var now = DateTime.UtcNow;
+        if (showtime.SalesStatus != ManagerShowtimeStatus.Cancelled)
+            EnsureNotEnded(showtime, now);
         var orders = await paidOrders.Select(o => new { o.OrderId, o.TotalAmount }).ToArrayAsync(ct);
         if (orders.Any(o => !orderIds.Contains(o.OrderId)))
             throw new BusinessRuleException("showtime_orders_changed", "Suất vừa có thêm giao dịch. Tải lại và xác nhận hủy lần nữa.");
 
-        await db.RefundRequests.Where(r => orderIds.Contains(r.OrderId) && !r.IsDisruption && r.Status == "Approved")
-            .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsDisruption, true)
-                .SetProperty(r => r.DisruptedByUserId, (int?)actor), ct);
-        var disruptionIds = await db.RefundRequests.Active()
-            .Where(r => orderIds.Contains(r.OrderId) && r.IsDisruption).Select(r => r.OrderId).ToArrayAsync(ct);
-        await db.RefundRequests.Where(r => orderIds.Contains(r.OrderId) && !r.IsDisruption &&
-                r.Status == "Pending")
-            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
-        var now = DateTime.UtcNow;
-        foreach (var order in orders.Where(o => !disruptionIds.Contains(o.OrderId)))
-            RefundPolicy.QueueDisruption(db, order.OrderId, order.TotalAmount ?? 0, actor, now, reason);
+        await RefundPolicy.DisruptOrdersAsync(db,
+            orders.Select(o => (o.OrderId, o.TotalAmount ?? 0, reason)).ToArray(), actor, now, ct);
 
         showtime.SalesStatus = ManagerShowtimeStatus.Cancelled;
         await db.ShowtimeSeats.Where(s => s.ShowtimeId == id && s.HeldByOrderId != null)
@@ -264,10 +255,28 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         return await RowAsync(id, ct);
     }
 
-    private static bool IsWithinLicense(Movie movie, DateOnly day) =>
-        movie.LicenseStatus == "Approved" && movie.ReleaseStatus != ManagerMovieStatus.Stopped &&
-        (movie.LicenseStartDate == null || day >= movie.LicenseStartDate) &&
-        (movie.LicenseEndDate == null || day <= movie.LicenseEndDate);
+    /// <summary>Suất đã chiếu xong thì khách đã xem phim, nên không hủy để hoàn tiền được nữa.</summary>
+    private static void EnsureNotEnded(Showtime showtime, DateTime now)
+    {
+        if (showtime.EndsAtUtc <= now)
+            throw new BusinessRuleException("showtime_ended",
+                $"Suất đã kết thúc lúc {Local(showtime.EndsAtUtc):HH:mm dd/MM}, không thể hủy.");
+    }
+
+    /// <summary>Phim được cấp phép, chưa ngừng chiếu, ngày chiếu từ ngày khởi chiếu và trong hạn bản quyền.</summary>
+    private static void EnsureShowable(Movie movie, DateOnly day)
+    {
+        if (movie.LicenseStatus != AdminLicenseStatus.Approved)
+            throw new BusinessRuleException("movie_not_licensed", "Phim chưa được Admin cấp phép chiếu.");
+        if (movie.ReleaseStatus == ManagerMovieStatus.Stopped)
+            throw new BusinessRuleException("movie_stopped", "Phim đã ngừng chiếu.");
+        if (movie.ReleaseDate is not { } release)
+            throw new BusinessRuleException("release_date_missing", "Phim chưa có ngày khởi chiếu. Admin cần nhập ngày khởi chiếu trước.");
+        if (day < release)
+            throw new BusinessRuleException("before_release", $"Phim khởi chiếu ngày {release:dd/MM/yyyy}, không xếp được suất trước ngày này.");
+        if (day < movie.LicenseStartDate || day > movie.LicenseEndDate)
+            throw new BusinessRuleException("license_window", "Ngày chiếu nằm ngoài thời hạn bản quyền của phim.");
+    }
 
     private async Task EnsureNoOverlapAsync(int roomId, DateTime startsAt, DateTime busyUntil, int? excludeId,
         CancellationToken ct)
@@ -293,6 +302,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
     {
         var ids = facts.Select(fact => fact.Id).ToArray();
         var rules = (await showtimes.ShowtimeRulesAsync(ids, ct)).ToLookup(rule => rule.ShowtimeId!.Value);
+        int cutoff = await SalesCutoffAsync(ct);
         var rows = new List<ManagerShowtimeRow>(facts.Count);
         foreach (var fact in facts)
         {
@@ -304,11 +314,16 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
                 Local(fact.BusyUntilUtc), fact.SalesStatus, fact.SoldTickets, fact.TotalSeats,
                 Price(prices, "Standard"), Price(prices, "VIP"), Price(prices, "Sweetbox"),
                 Base(own, "Standard"), Base(own, "VIP"), Base(own, "Sweetbox"),
-                own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount)));
+                own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount),
+                Local(fact.StartsAtUtc.AddMinutes(-cutoff))));
         }
 
         return rows;
     }
+
+    /// <summary>Số phút ngừng bán trước giờ chiếu theo Chính sách rạp, cùng giá trị quầy và web đang dùng.</summary>
+    private async Task<int> SalesCutoffAsync(CancellationToken ct) =>
+        await db.CinemaSettings.Select(settings => (int?)settings.SalesCutoffMinutes).FirstOrDefaultAsync(ct) ?? 15;
 
     private static TicketPriceRule BaseRule(int showtimeId, string seatType, string name, decimal amount) => new()
     {

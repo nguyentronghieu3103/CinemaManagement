@@ -220,11 +220,14 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
         if (ticket.CheckedInAtUtc is DateTime checkedInAt)
             return (AlreadyUsed, $"Vé đã qua cổng lúc {LocalTime(checkedInAt):HH:mm dd/MM}.");
         DateTime now = DateTime.UtcNow;
+        if (!session.IsAvailable)
+            return (NotInWindow, "Suất chiếu hiện không nhận khách.");
+        if (await db.RefundRequests.AnyAsync(request => request.OrderId == ticket.OrderId && request.IsDisruption &&
+            (request.Status == PosRefundStatus.Pending || request.Status == PosRefundStatus.Approved), ct))
+            return (RefundHeld, "Hóa đơn có ghế bị rạp khóa, đang chờ hoàn 100%. Mời khách ra quầy để nhận hoàn tiền hoặc đặt lại.");
         if (await db.RefundRequests.AnyAsync(request =>
             request.OrderId == ticket.OrderId && request.Status == PosRefundStatus.Approved, ct))
             return (RefundHeld, "Quản lý đã duyệt hoàn tiền. Vé đang tạm khóa để chờ thực chi.");
-        if (!session.IsAvailable)
-            return (NotInWindow, "Suất chiếu hiện không nhận khách.");
         var gate = session.ToDto(settings);
         if (PosCheckInGate.IsOpen(LocalTime(now), gate))
             return (Valid, "Vé đúng suất và chưa qua cổng. Xác nhận khi khách vào.");

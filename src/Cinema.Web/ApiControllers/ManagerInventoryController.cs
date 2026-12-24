@@ -19,9 +19,13 @@ public sealed class ManagerInventoryController(InventoryService inventory) : Man
     public Task<IActionResult> Update(int id, ManagerProductInput input, CancellationToken ct) =>
         RunAsync(_ => inventory.UpdateAsync(id, input, ct));
 
-    [HttpPut("products/{id:int}/price")]
-    public Task<IActionResult> UpdatePrice(int id, ManagerProductPriceInput input, CancellationToken ct) =>
-        RunAsync(_ => inventory.UpdatePriceAsync(id, input, ct));
+    [HttpPut("products/{id:int}/sale")]
+    public Task<IActionResult> SetSale(int id, ManagerProductSaleInput input, CancellationToken ct) =>
+        RunAsync(_ => inventory.SetSaleAsync(id, input, ct));
+
+    [HttpPut("products/{id:int}/stock")]
+    public Task<IActionResult> AdjustStock(int id, ManagerStockAdjustInput input, CancellationToken ct) =>
+        RunAsync(actor => inventory.AdjustStockAsync(id, actor, input, ct));
 
     /// <summary>Ngừng kinh doanh (xóa mềm) vì món đã có trong hóa đơn và sổ kho.</summary>
     [HttpDelete("products/{id:int}")]

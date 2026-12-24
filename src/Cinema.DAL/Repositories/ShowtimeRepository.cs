@@ -27,9 +27,10 @@ public sealed class ShowtimeRepository(CinemaDbContext db)
             .Where(rule => rule.IsActive && rule.ShowtimeId != null && showtimeIds.Contains(rule.ShowtimeId.Value))
             .ToListAsync(ct);
 
-    public Task<List<Movie>> SchedulableMoviesAsync(CancellationToken ct) =>
+    public Task<List<Movie>> SchedulableMoviesAsync(DateOnly today, CancellationToken ct) =>
         db.Movies.AsNoTracking()
-            .Where(movie => movie.LicenseStatus == "Approved" && movie.ReleaseStatus != "Stopped")
+            .Where(movie => movie.LicenseStatus == "Approved" && movie.ReleaseStatus != "Stopped" &&
+                (movie.LicenseEndDate == null || movie.LicenseEndDate >= today))
             .OrderBy(movie => movie.Title)
             .ToListAsync(ct);
 

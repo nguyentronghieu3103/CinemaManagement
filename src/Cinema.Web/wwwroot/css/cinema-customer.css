@@ -1247,7 +1247,7 @@ select.form-select.form-control-theme {
   box-shadow: 0 4px 20px rgba(139, 92, 246, 0.45);
 }
 
-.seat-grid { display: flex; flex-direction: column; align-items: center; gap: 7px; overflow-x: auto; padding: 10px 0; }
+.seat-grid { display: flex; flex-direction: column; align-items: safe center; gap: 7px; overflow-x: auto; padding: 10px 0; }
 .seat-row { display: flex; align-items: center; gap: 6px; }
 .seat-row-lbl { width: 22px; font-size: 0.76rem; font-weight: 700; color: var(--text-muted); text-align: center; }
 

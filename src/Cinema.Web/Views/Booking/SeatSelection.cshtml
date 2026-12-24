@@ -311,6 +311,7 @@
     let FPV_ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
     let dbSeatsByCode = {};
     let dbSeatRows = [];
+    let dbColumnCount = 0;
     let dbCombos = [];
     let activeOrderId = null;
 
@@ -348,6 +349,27 @@
         if (fmt.includes("3D")) return { std: 120000, vip: 145000, pair: 280000, tag: "3D" };
         return { std: 85000, vip: 105000, pair: 220000, tag: "2D" };
     }
+
+    // Seat facts for the previews. Real rooms use the row/column/type from the database: never build or
+    // split a seat code by hand there, because a room may name its seats "A2" or "A02".
+    function seatInfo(code) {
+        const s = isRealBooking ? dbSeatsByCode[code] : null;
+        const label = code.replace(/\d+$/, "");
+        const rowIdx = Math.max(0, FPV_ROWS.indexOf(label));
+        if (s) {
+            const span = s.seatType === "Sweetbox" ? 2 : 1;
+            return { label, rowIdx, col: s.column, span, type: s.seatType, offset: s.column + (span - 1) / 2 - (dbColumnCount + 1) / 2 };
+        }
+        const num = parseInt(code.substring(label.length), 10) || 7;
+        if (label === "H") return { label, rowIdx, col: num * 2 - 1, span: 2, type: "Sweetbox", offset: (num - 4) * 2 };
+        const vip = ["E", "F", "G"].includes(label) && num >= 4 && num <= 11;
+        return { label, rowIdx, col: num, span: 1, type: vip ? "VIP" : "Standard", offset: num - 7.5 };
+    }
+
+    const seatWeight = code => seatInfo(code).span;
+    const pickedWeight = () => pickedSeats.reduce((sum, c) => sum + seatWeight(c), 0);
+    // The aisle drawn on the map sits after this column (0 = room too narrow for an aisle)
+    const aisleColumn = () => dbColumnCount >= 6 ? Math.floor(dbColumnCount / 2) : 0;
 
     function seatPrice(code) {
         if (isRealBooking && dbSeatsByCode[code]) return dbSeatsByCode[code].price;
@@ -445,14 +467,14 @@
             });
             seatGridBound = true;
         }
+        const scrollLeft = g.scrollLeft; // keep the position in wide rooms
         g.innerHTML = "";
         if (isRealBooking && dbSeatRows.length) {
             dbSeatRows.forEach(rowGroup => {
                 const rowEl = document.createElement("div"); rowEl.className = "seat-row";
                 const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = rowGroup.label;
                 rowEl.appendChild(lbl);
-                const mid = Math.floor(rowGroup.seats.length / 2);
-                rowGroup.seats.forEach((s, idx) => {
+                rowGroup.seats.forEach(s => {
                     const b = document.createElement("button");
                     b.type = "button";
                     b.setAttribute("data-seat", s.code);
@@ -468,12 +490,13 @@
                     }
                     b.title = seatLabel(s.code);
                     rowEl.appendChild(b);
-                    if (idx === mid - 1 && rowGroup.seats.length >= 6) {
+                    if (aisleColumn() && s.column + seatWeight(s.code) - 1 === aisleColumn()) {
                         const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp);
                     }
                 });
                 g.appendChild(rowEl);
             });
+            g.scrollLeft = scrollLeft;
             return;
         }
         FPV_ROWS.forEach(r => {
@@ -525,10 +548,10 @@
             window.StorylineToast.show(`${seatLabel(code)} — không thể chọn.`, "error");
             return;
         }
+        // Only seats that exist in this room can be added (removing is always allowed)
+        if (isRealBooking && !dbSeatsByCode[code] && !pickedSeats.includes(code)) return;
 
         let shouldOpenModal = false;
-        const seatWeight = c => (dbSeatsByCode[c]?.seatType === "Sweetbox" || (!isRealBooking && c.startsWith("H"))) ? 2 : 1;
-        const currentSeatCount = pickedSeats.reduce((sum, c) => sum + seatWeight(c), 0);
         if (pickedSeats.includes(code)) {
             pickedSeats = pickedSeats.filter(x => x !== code);
             activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
@@ -537,7 +560,7 @@
                 else hall3d.flyToOverview();
             }
         } else {
-            if (currentSeatCount + seatWeight(code) > 8) {
+            if (pickedWeight() + seatWeight(code) > 8) {
                 window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế (ghế đôi Sweetbox tính là 2 ghế).", "error");
                 return;
             }
@@ -565,6 +588,14 @@
     /* ==================== SIDEBAR MINI PREVIEW + MULTI-SEAT HELPERS ==================== */
     function getAvailableNeighbor(code) {
         if (!code) return null;
+        if (isRealBooking) {
+            const { label, col, span } = seatInfo(code);
+            const row = dbSeatRows.find(rg => rg.label === label)?.seats || [];
+            const aisle = aisleColumn();
+            const right = row.find(s => s.column === col + span && col + span - 1 !== aisle);
+            const left = row.find(s => s.column + seatWeight(s.code) === col && col - 1 !== aisle);
+            return [right, left].find(s => s && s.status === "Available" && !pickedSeats.includes(s.code))?.code || null;
+        }
         const r = code[0], c = parseInt(code.substring(1), 10) || 1;
         const maxCol = r === "H" ? 7 : 14;
         for (const nextC of [c + 1, c - 1]) {
@@ -579,10 +610,10 @@
     function describePickedGroup() {
         if (!pickedSeats.length) return "Chưa chọn ghế";
         if (pickedSeats.length === 1) return "1 ghế đơn";
-        const rows = [...new Set(pickedSeats.map(s => s[0]))];
+        const infos = pickedSeats.map(seatInfo).sort((a, b) => a.col - b.col);
+        const rows = [...new Set(infos.map(s => s.label))];
         if (rows.length === 1) {
-            const cols = pickedSeats.map(s => parseInt(s.substring(1), 10)).sort((a, b) => a - b);
-            const contiguous = cols.every((v, i) => i === 0 || v === cols[i - 1] + 1);
+            const contiguous = infos.every((s, i) => i === 0 || s.col === infos[i - 1].col + infos[i - 1].span);
             return contiguous ? `${pickedSeats.length} ghế liền kề (Hàng ${rows[0]})` : `${pickedSeats.length} ghế cùng hàng ${rows[0]}`;
         }
         return `${pickedSeats.length} ghế (${rows.length} hàng khác nhau)`;
@@ -613,9 +644,9 @@
         empty.classList.add("d-none");
         document.getElementById("viewSeatCode").innerText = activeSeat;
 
-        const r = activeSeat[0], c = parseInt(activeSeat.substring(1), 10) || 7;
-        const idx = Math.max(0, FPV_ROWS.indexOf(r));
-        const key = idx <= 1 ? "front" : idx <= 5 ? "center" : "back";
+        const info = seatInfo(activeSeat);
+        const depth = info.rowIdx / Math.max(1, FPV_ROWS.length - 1);
+        const key = depth < 0.2 ? "front" : depth < 0.8 ? "center" : "back";
         const sc = MINI_SCENES[key];
         const imgEl = document.getElementById("miniFpvImg");
         if (imgEl.getAttribute("data-scene") !== key) {
@@ -629,11 +660,10 @@
         scr.style.height = `${sc.screen.height}%`;
         scr.style.backgroundImage = `url('${bkMovie.backdrop}')`;
 
-        const centerCol = r === "H" ? 4 : 7.5;
-        const panX = Math.max(-5, Math.min(5, (centerCol - c) * 0.8));
+        const panX = Math.max(-5, Math.min(5, -info.offset * 0.8));
         rig.style.transform = `scale(1.06) translateX(${panX.toFixed(2)}%)`;
 
-        const zone = idx <= 1 ? "Gần màn IMAX" : r === "H" ? "Sweetbox Đôi" : (idx >= 4 && c >= 4 && c <= 11) ? "Chuẩn VIP" : "Tầm nhìn cân bằng";
+        const zone = info.type === "Sweetbox" ? "Sweetbox Đôi" : info.type === "VIP" ? "Chuẩn VIP" : key === "front" ? "Gần màn hình" : "Tầm nhìn cân bằng";
         hud.innerText = `Ghế ${activeSeat} · ${zone}`;
         document.getElementById("viewSeatDesc").innerText = `${describePickedGroup()} · Bấm vào khung trên để xoay 360° trong rạp 3D.`;
 
@@ -674,6 +704,8 @@
             heldSeats: HELD_SEATS,
             accessibleSeats: ACCESS_SEATS,
             pickedSeats: pickedSeats,
+            seats: isRealBooking ? Object.values(dbSeatsByCode) : null,
+            columnCount: isRealBooking ? dbColumnCount : 0,
             onSeatClick: (code) => onSeatClick(code, true),
             onSeatHover: (code, x, y) => {
                 if (!code) { tooltip.classList.add("d-none"); return; }
@@ -691,12 +723,22 @@
     }
 
     function updateModal3dHud() {
-        if (!activeSeat) return;
-        const r = activeSeat[0], c = parseInt(activeSeat.substring(1), 10) || 7;
-        const idx = Math.max(0, FPV_ROWS.indexOf(r));
-        const centerCol = r === "H" ? 4 : 7.5;
-        const distM = (4.2 + idx * 1.8).toFixed(1);
-        const angleDeg = Math.round(Math.abs(centerCol - c) * (r === "H" ? 6 : 4.2));
+        document.getElementById("btnModalUnpick").style.display = activeSeat ? "" : "none";
+        if (!activeSeat) {
+            // Last seat was removed from inside the 3D hall: clear every trace of it
+            document.getElementById("modal3dTitle").innerText = `Chưa chọn ghế (${bkMovie.title})`;
+            document.getElementById("modal3dGroupStatus").innerText = describePickedGroup();
+            document.getElementById("modal3dDist").innerText = "--";
+            document.getElementById("modal3dAngle").innerText = "--";
+            document.getElementById("modal3dPickedBar").innerHTML = "";
+            document.getElementById("btnModalAddNeighbor").style.display = "none";
+            document.getElementById("btnModalOverview").innerHTML = '<i class="bi bi-globe2 me-1"></i>Toàn Cảnh 360°';
+            document.getElementById("modal3dStatusPill").innerHTML = '<i class="bi bi-globe2 me-1 text-info"></i>Bấm vào ghế 3D để chọn';
+            return;
+        }
+        const info = seatInfo(activeSeat);
+        const distM = (4.2 + info.rowIdx * 1.8).toFixed(1);
+        const angleDeg = Math.round(Math.abs(info.offset) * (info.span === 2 ? 3 : 4.2));
 
         document.getElementById("modal3dTitle").innerText = `Ghế ${activeSeat} (${bkMovie.title})`;
         document.getElementById("modal3dGroupStatus").innerText = describePickedGroup();
@@ -709,7 +751,7 @@
 
         const nb = getAvailableNeighbor(activeSeat);
         const nbBtn = document.getElementById("btnModalAddNeighbor");
-        if (nb && pickedSeats.length < 8) {
+        if (nb && pickedWeight() + seatWeight(nb) <= 8) {
             nbBtn.style.display = "inline-flex";
             nbBtn.innerHTML = `<i class="bi bi-plus-lg me-1"></i>Thêm ghế kế bên (${nb})`;
         } else {
@@ -764,11 +806,12 @@
         const nb = getAvailableNeighbor(activeSeat);
         if (!nb) return;
         onSeatClick(nb, true);
+        if (!pickedSeats.includes(nb)) return;
         window.StorylineToast.show(`Đã chọn thêm ghế kế bên ${nb}!`, "success");
     }
 
     function unpickActiveSeat() {
-        if (!activeSeat) return;
+        if (!activeSeat || !pickedSeats.includes(activeSeat)) return;
         const removed = activeSeat;
         onSeatClick(removed, true);
         window.StorylineToast.show(`Đã bỏ chọn ghế ${removed}.`, "info");
@@ -779,7 +822,10 @@
 
     function syncAllUI() {
         renderSeats();
-        if (hall3d) hall3d.syncPickedSeats(pickedSeats, activeSeat);
+        if (hall3d) {
+            hall3d.syncSeatStatus(SOLD_SEATS, HELD_SEATS);
+            hall3d.syncPickedSeats(pickedSeats, activeSeat);
+        }
         syncHoldTimer();
         recalcTotals();
         updateSidebarPreview();
@@ -922,7 +968,10 @@
         // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
         if (curStep === 4 && s < 4) return;
         if (curStep > 1 && s === 1 && isRealBooking && activeOrderId) {
-            releaseActiveHoldIfAny().then(() => loadRealBookingInit(true));
+            // Wait for the old hold to be released, otherwise our own seats come back as "held" and get dropped
+            const next = document.getElementById("btnNext");
+            next.disabled = true;
+            releaseActiveHoldIfAny().then(() => loadRealBookingInit(true)).finally(() => { next.disabled = false; });
         }
         curStep = s;
         lastStepChangeAt = Date.now();
@@ -991,22 +1040,22 @@
             let bestScore = Infinity;
             candidateRows.forEach((rg, rIdx) => {
                 const seats = rg.seats;
-                const mid = Math.floor(seats.length / 2);
-                const segments = seats.length >= 6 ? [seats.slice(0, mid), seats.slice(mid)] : [seats];
-                const rowCenterCol = (seats.length + 1) / 2;
-                for (const seg of segments) {
-                    for (let i = 0; i <= seg.length - count; i++) {
-                        const slice = seg.slice(i, i + count);
-                        if (slice.some(s => s.status !== "Available" || s.seatType === "Sweetbox")) continue;
-                        const leftGap = i;
-                        const rightGap = seg.length - (i + count);
-                        if (leftGap === 1 || rightGap === 1) continue;
-                        const avgCol = slice.reduce((acc, s) => acc + (s.column || 0), 0) / slice.length;
-                        const score = rIdx * 10 + Math.abs(avgCol - rowCenterCol);
-                        if (score < bestScore) {
-                            bestScore = score;
-                            bestBlock = slice.map(s => s.code);
-                        }
+                const aisle = aisleColumn();
+                const isFree = s => !!s && s.status === "Available" && s.seatType !== "Sweetbox";
+                for (let i = 0; i <= seats.length - count; i++) {
+                    const slice = seats.slice(i, i + count);
+                    if (!slice.every(isFree)) continue;
+                    const first = slice[0].column, last = slice[count - 1].column;
+                    if (last - first !== count - 1) continue;
+                    // Splitting over the aisle or leaving one lone seat beside the group is allowed, just less nice
+                    const crossesAisle = aisle && first <= aisle && last > aisle;
+                    const lonely = (near, far) => isFree(near) && !isFree(far);
+                    const leavesLone = lonely(seats[i - 1], seats[i - 2]) || lonely(seats[i + count], seats[i + count + 1]);
+                    const score = rIdx * 100 + Math.abs((first + last) / 2 - (dbColumnCount + 1) / 2)
+                        + (crossesAisle ? 40 : 0) + (leavesLone ? 20 : 0);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestBlock = slice.map(s => s.code);
                     }
                 }
             });
@@ -1088,7 +1137,7 @@
                 holdExpiresAtMs = Date.now() + 600 * 1000;
             } else {
                 const seatIds = pickedSeats.map(code => dbSeatsByCode[code]?.seatId).filter(Boolean);
-                if (!seatIds.length) {
+                if (seatIds.length !== pickedSeats.length) {
                     window.StorylineToast.show("Vui lòng chọn lại ghế hợp lệ.", "error");
                     return;
                 }
@@ -1122,6 +1171,7 @@
                     return;
                 } finally {
                     btnNext.disabled = false;
+                    btnNext.innerText = "Tiếp Tục: Bắp Nước";
                 }
             }
         }
@@ -1248,12 +1298,13 @@
             ACCESS_SEATS = [];
             dbSeatRows = Array.from(rowMap.entries()).map(([label, seats]) => ({ label, seats }));
             FPV_ROWS = dbSeatRows.map(r => r.label);
+            dbColumnCount = data.columnCount;
 
             if (!keepSelection) {
                 pickedSeats = [];
                 activeSeat = null;
             } else {
-                pickedSeats = pickedSeats.filter(c => !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
+                pickedSeats = pickedSeats.filter(c => dbSeatsByCode[c] && !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
                 activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
             }
 

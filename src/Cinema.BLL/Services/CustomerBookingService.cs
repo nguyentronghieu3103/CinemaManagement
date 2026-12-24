@@ -156,7 +156,7 @@ public sealed class CustomerBookingService(
                 s.Price ?? DefaultPrice(s.SeatType)))
             .ToArray();
 
-        var concessionItems = await posConcessions.Catalog(nowUtc).ToListAsync(ct);
+        var concessionItems = await posConcessions.Catalog(nowUtc, SaleChannel.Web).ToListAsync(ct);
         var productMeta = await db.Products.AsNoTracking()
             .Where(p => p.IsActive)
             .ToDictionaryAsync(p => p.ProductId, ct);
@@ -462,7 +462,8 @@ public sealed class CustomerBookingService(
             if (comboChoices.Length > 0)
             {
                 int[] prodIds = comboChoices.Select(c => c.ProductId).ToArray();
-                var catalog = await posConcessions.Catalog(nowUtc, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
+                var catalog = await posConcessions.Catalog(nowUtc,
+                    notification is null ? SaleChannel.Web : SaleChannel.Any, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
                 var quotedProducts = frozen?.Combos.ToDictionary(p => p.ProductId);
                 foreach (var choice in comboChoices)
                 {

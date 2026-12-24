@@ -46,12 +46,14 @@ namespace Cinema.WinForms.Features.Reports
             this.api = api;
             btnExportExcel.Enabled = btnExportPdf.Enabled = true;
             Load += async (_, _) => await LoadAsync(includeTrend: true, silent: false);
-            autoRefresh.Tick += async (_, _) => await LoadAsync(includeTrend: true, silent: true);
+            autoRefresh.Tick += async (_, _) => await SessionHandler.InBackgroundAsync(() => LoadAsync(includeTrend: true, silent: true));
             autoRefresh.Start();
         }
 
         internal event Action? RefundQueueRequested;
         internal event Action<int>? PendingRefundsChanged;
+
+        internal Task ReloadAsync() => LoadAsync(includeTrend: true, silent: true);
 
         private DateOnly RangeFrom => DateOnly.FromDateTime(dtpFrom.Value);
 
@@ -249,7 +251,7 @@ namespace Cinema.WinForms.Features.Reports
                 lblKpi1Value.Text = ManagerUi.Money(s.Total);
                 lblKpi1Desc.Text = $"Vé {ManagerUi.Money(s.TicketRevenue)} · Bắp nước {ManagerUi.Money(s.ConcessionRevenue)}";
                 lblKpi2Value.Text = $"{ManagerUi.Number(s.Tickets)} vé";
-                lblKpi2Desc.Text = $"{ManagerUi.Number(s.Orders)} hóa đơn đã thanh toán";
+                lblKpi2Desc.Text = $"{ManagerUi.Number(s.Orders)} hóa đơn" + (s.RefundedTickets > 0 ? $" · đã trừ {ManagerUi.Number(s.RefundedTickets)} vé hoàn" : string.Empty);
                 lblKpi3Value.Text = ManagerUi.Percent(s.Occupancy);
                 lblKpi3Desc.Text = $"{ManagerUi.Number(s.SoldSeats)} / {ManagerUi.Number(s.Seats)} ghế các suất trong kỳ";
             }

@@ -13,9 +13,15 @@ public sealed class ManagerMoviesController(MovieService movies) : ManagerApiCon
         [FromQuery] int page = 1, [FromQuery] int size = 20, CancellationToken ct = default) =>
         RunAsync(_ => movies.ListAsync(status, search, page, size, ct));
 
-    [HttpPut("{id:int}/status")]
-    public Task<IActionResult> UpdateStatus(int id, ManagerMovieStatusInput input, CancellationToken ct) =>
-        RunAsync(_ => movies.UpdateStatusAsync(id, input, ct));
+    /// <summary>Các suất sắp chiếu của phim, để Quản lý hủy trước khi ngừng chiếu sớm.</summary>
+    [HttpGet("{id:int}/showtimes")]
+    public Task<IActionResult> Showtimes(int id, CancellationToken ct) =>
+        RunAsync(_ => movies.UpcomingShowtimesAsync(id, ct));
+
+    /// <summary>Ngừng chiếu sớm hoặc chiếu lại; Sắp chiếu / Đang chiếu tự tính theo ngày.</summary>
+    [HttpPut("{id:int}/stopped")]
+    public Task<IActionResult> SetStopped(int id, ManagerMovieStopInput input, CancellationToken ct) =>
+        RunAsync(_ => movies.SetStoppedAsync(id, input, ct));
 }
 
 [Route(ManagerRoutes.Prefix + "/auditoriums")]
@@ -29,5 +35,10 @@ public sealed class ManagerAuditoriumsController(AuditoriumService rooms) : Mana
 
     [HttpPut("{id:int}/seat-map")]
     public Task<IActionResult> SaveSeatMap(int id, ManagerSeatMapInput input, CancellationToken ct) =>
-        RunAsync(_ => rooms.SaveSeatMapAsync(id, input, ct));
+        RunAsync(actor => rooms.SaveSeatMapAsync(id, actor, input, ct));
+
+    /// <summary>Hóa đơn bị ảnh hưởng nếu lưu sơ đồ này (ghế sắp khóa đã có người mua). Không ghi dữ liệu; dùng PUT để cần đúng quyền sửa như khi lưu.</summary>
+    [HttpPut("{id:int}/seat-map/impact")]
+    public Task<IActionResult> SeatLockImpact(int id, ManagerSeatMapInput input, CancellationToken ct) =>
+        RunAsync(_ => rooms.LockImpactAsync(id, input, ct));
 }

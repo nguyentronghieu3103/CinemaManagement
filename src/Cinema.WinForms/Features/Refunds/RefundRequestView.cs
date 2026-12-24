@@ -50,7 +50,7 @@ public partial class RefundRequestView : UserControl
         lblEligibilityDetails.Text = refund?.Status switch
         {
             _ when refund?.NeedsPayoutReconciliation == true =>
-                "Suất đã hủy. Kiểm tra chứng từ của khoản đã duyệt trước khi chi. Nếu đã trả, chỉ ghi nhận chứng từ cũ.",
+                "Rạp đã hủy suất hoặc khóa ghế. Kiểm tra chứng từ của khoản đã duyệt trước khi chi. Nếu đã trả, chỉ ghi nhận chứng từ cũ.",
             PosRefundStatus.Pending => $"Đã gửi lúc {refund.RequestedAt:HH:mm dd/MM}. Chờ quản lý duyệt.",
             PosRefundStatus.Approved => order.SettlementBlock ?? $"Duyệt bởi {refund.Reviewer}. Ghi nhận sau khi đã hoàn tiền cho khách.",
             PosRefundStatus.Rejected => (refund.ReviewNote ?? "Quản lý đã từ chối.") +

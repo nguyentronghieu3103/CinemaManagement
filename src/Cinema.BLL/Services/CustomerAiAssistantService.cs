@@ -72,7 +72,7 @@ public sealed class CustomerAiAssistantService(
             .ToListAsync(ct);
 
         var liveCombos = await db.Products.AsNoTracking()
-            .Where(p => p.IsActive)
+            .Where(p => p.IsActive && p.IsAvailableOnline)
             .OrderBy(p => p.ProductId)
             .Take(6)
             .Select(p => new { p.ProductName, Price = p.SalePrice ?? p.ListPrice })

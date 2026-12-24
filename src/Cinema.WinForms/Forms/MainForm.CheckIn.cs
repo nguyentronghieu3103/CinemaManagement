@@ -212,8 +212,8 @@ public partial class MainForm
             {
                 showError((ex as HttpRequestException)?.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                        "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+                    HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
+                    HttpStatusCode.Forbidden => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
                     HttpStatusCode.NotFound => "Không tìm thấy suất hoặc lượt kiểm tra. Vui lòng chọn lại suất.",
                     _ => fallback
                 });

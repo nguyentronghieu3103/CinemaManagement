@@ -15,8 +15,32 @@ internal static class RefundPolicy
                 r.Order.Status == "Paid" && r.Order.Showtime.StartsAtUtc <= now)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
 
+    /// <summary>Trạng thái hiện cho khách khi hóa đơn đang chờ hoàn tiền.</summary>
+    internal static string CustomerStatus(bool showtimeCancelled, bool disrupted, bool approved) =>
+        (showtimeCancelled ? "Suất đã hủy · " : disrupted ? "Ghế bị khóa · " : "") +
+        (approved ? "Đã duyệt · Chờ hoàn tiền" : showtimeCancelled || disrupted ? "Chờ duyệt hoàn 100%" : "Chờ duyệt hoàn vé");
+
     internal static IQueryable<RefundRequest> Active(this IQueryable<RefundRequest> refunds) =>
         refunds.Where(r => !r.IsRecordedInstallment && r.Status != "Rejected" && r.Status != "Expired");
+
+    /// <summary>
+    /// Rạp hủy suất hoặc khóa ghế: mỗi hóa đơn có đúng một khoản hoàn 100%. Khoản khách tự gửi còn chờ duyệt được thay thế;
+    /// khoản đã duyệt được giữ lại để đối soát. Nơi gọi phải giữ khóa hoàn tiền của từng hóa đơn.
+    /// </summary>
+    internal static async Task DisruptOrdersAsync(CinemaDbContext db,
+        IReadOnlyCollection<(int OrderId, decimal Amount, string Reason)> orders, int actor, DateTime now, CancellationToken ct)
+    {
+        var ids = orders.Select(order => order.OrderId).ToArray();
+        await db.RefundRequests.Where(r => ids.Contains(r.OrderId) && !r.IsDisruption && r.Status == "Approved")
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsDisruption, true)
+                .SetProperty(r => r.DisruptedByUserId, (int?)actor), ct);
+        var queued = await db.RefundRequests.Active()
+            .Where(r => ids.Contains(r.OrderId) && r.IsDisruption).Select(r => r.OrderId).ToArrayAsync(ct);
+        await db.RefundRequests.Where(r => ids.Contains(r.OrderId) && !r.IsDisruption && r.Status == "Pending")
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
+        foreach (var order in orders.Where(order => !queued.Contains(order.OrderId)))
+            QueueDisruption(db, order.OrderId, order.Amount, actor, now, order.Reason);
+    }
 
     internal static void QueueDisruption(CinemaDbContext db, int orderId, decimal amount, int actor, DateTime now,
         string reason, RefundRequest? priorPayout = null)

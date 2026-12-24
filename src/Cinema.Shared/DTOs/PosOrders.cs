@@ -21,7 +21,8 @@ public sealed record PosRefundSummary(int Id, int OrderId, string Code, string O
     string? Reviewer, DateTimeOffset? ReviewedAt, string? ReviewNote,
     decimal Paid, decimal Fee, decimal Amount, string? Payment, DateTimeOffset? ShowtimeStartsAt,
     string? Processor, DateTimeOffset? ProcessedAt, string? BankReference,
-    bool NeedsPayoutReconciliation = false, int? PriorRefundId = null, decimal PriorPaidAmount = 0);
+    bool NeedsPayoutReconciliation = false, int? PriorRefundId = null, decimal PriorPaidAmount = 0,
+    bool IsDisruption = false);
 
 public sealed record PosOrderDetail(PosOrderRow Order, string? Phone, string Cashier, string? Terminal,
     DateTimeOffset? PaidAt, string? Auditorium, DateTimeOffset? ShowtimeStartsAt,

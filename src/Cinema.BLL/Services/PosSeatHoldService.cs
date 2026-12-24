@@ -152,7 +152,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         else if (products.Count > 0)
         {
             var ids = products.Select(product => product.ProductId).ToArray();
-            var catalog = (await concessions.Catalog(now, ids).ToListAsync(ct)).ToDictionary(product => product.ProductId);
+            var catalog = (await concessions.Catalog(now, SaleChannel.Pos, ids).ToListAsync(ct)).ToDictionary(product => product.ProductId);
             if (products.Any(choice => !catalog.TryGetValue(choice.ProductId, out var item) || choice.Quantity > item.AvailableQuantity))
                 return new(PosHoldFailure.ProductUnavailable);
             if (products.Any(choice => catalog[choice.ProductId].Price != choice.ExpectedPrice))

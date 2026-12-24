@@ -1,6 +1,7 @@
 using System.Data;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -102,6 +103,9 @@ public sealed class PosOrderService(CinemaDbContext db)
         return new(page, pages, count, rows.Select(ToRefund).ToArray());
     }
 
+    public Task<int> PendingCountAsync(CancellationToken ct) =>
+        db.RefundRequests.AsNoTracking().AwaitingReview(DateTime.UtcNow).CountAsync(ct);
+
     public async Task<int> RequestAsync(int id, int actor, PosRefundInput input, CancellationToken ct)
     {
         string? reason = Clean(input.Reason, 400);
@@ -155,11 +159,11 @@ public sealed class PosOrderService(CinemaDbContext db)
             throw new PosPaymentException("refund_expired", "Yêu cầu đã hết hạn khi suất chiếu bắt đầu.");
         }
         if (request.RequestedByUserId == actor)
-            throw new PosPaymentException("self_review", "Người gửi yêu cầu cần một quản lý khác duyệt.");
+            throw new PosPaymentException("self_review", "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.");
         if (request.Status == Rejected && !input.Approve || request.Status == Approved && input.Approve)
             return id;
-        if (!input.Approve && (request.DisruptedByUserId != null || request.PriorRefundRequestId != null))
-            throw new PosPaymentException("payout_reconciliation", "Khoản hoàn đang đối soát hoặc đã chi một phần. Giữ yêu cầu để ghi nhận đủ chứng từ.");
+        if (!input.Approve && request.IsDisruption)
+            throw new PosPaymentException("disruption_refund", "Khoản hoàn do rạp hủy suất hoặc khóa ghế nên khách luôn được hoàn tiền, không thể từ chối.");
         if (request.Status != Pending && !(request.Status == Approved && !input.Approve))
             throw new PosPaymentException("invalid_review", "Yêu cầu đã đổi trạng thái. Hãy tải lại.");
         if (!input.Approve && note is null)
@@ -195,7 +199,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         if (request.Status != Approved)
             throw new PosPaymentException("not_approved", "Cần quản lý duyệt yêu cầu trước khi ghi nhận hoàn tiền.");
         if (request.DisruptedByUserId != null && !input.ConfirmedPriorPayout)
-            throw new PosPaymentException("payout_reconciliation", "Suất đã hủy. Đối chiếu khoản đã duyệt với chứng từ trước khi xác nhận.");
+            throw new PosPaymentException("payout_reconciliation", "Rạp đã hủy suất hoặc khóa ghế. Đối chiếu khoản đã duyệt với chứng từ trước khi xác nhận.");
 
         // Use the same order of resource locks as checkout before reading data under serializable isolation.
         await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.Concessions", ct);
@@ -271,7 +275,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         PosSeatHoldService.LockResourceAsync(database, $"Cinema.Pos.Refund:{id}", ct);
 
     private static bool CanDeliver(Invoice row, string? refundStatus) =>
-        row.Status == "Paid" && !row.ShowtimeCancelled && refundStatus != Approved;
+        row.Status == "Paid" && !row.ShowtimeCancelled && !row.Disrupted && refundStatus != Approved;
 
     internal async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
         int actor, DateTime now, CancellationToken ct)
@@ -384,6 +388,8 @@ public sealed class PosOrderService(CinemaDbContext db)
             Auditorium = showtime == null ? null : showtime.Auditorium.AuditoriumName,
             StartsAt = showtime == null ? null : showtime.StartsAtUtc,
             ShowtimeCancelled = showtime != null && showtime.SalesStatus == "Cancelled",
+            Disrupted = db.RefundRequests.Any(item => item.OrderId == order.OrderId && item.IsDisruption &&
+                (item.Status == Pending || item.Status == Approved)),
             TicketCount = db.Tickets.Count(ticket => ticket.OrderId == order.OrderId),
             IsAddOn = db.WebVnpayPayments.Any(payment => payment.AddOnOrderId == order.OrderId && payment.State == "Paid"),
             RefundStatus = db.RefundRequests.Where(item => item.OrderId == order.OrderId && !item.IsRecordedInstallment)
@@ -416,7 +422,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         row.Request.RefundAmount ?? row.Request.PaidOrderAmount - row.Request.RefundFee - row.Request.PriorPaidAmount, row.Payment, Local(row.StartsAt),
         row.Processor, Local(row.Request.ProcessedAtUtc), row.Request.BankRefundReference,
         row.Request.DisruptedByUserId != null && row.Request.Status == Approved,
-        row.Request.PriorRefundRequestId, row.Request.PriorPaidAmount);
+        row.Request.PriorRefundRequestId, row.Request.PriorPaidAmount, row.Request.IsDisruption);
 
     private static int Pages(int count) => Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
 
@@ -457,6 +463,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         public int TicketCount { get; init; }
         public bool IsAddOn { get; init; }
         public bool ShowtimeCancelled { get; init; }
+        public bool Disrupted { get; init; }
         public string? RefundStatus { get; init; }
     }
 

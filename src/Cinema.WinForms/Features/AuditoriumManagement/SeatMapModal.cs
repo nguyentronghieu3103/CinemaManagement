@@ -227,6 +227,30 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             var input = new ManagerSeatMapInput(null, edits.ToArray(), original.Seats);
             saving = true;
             UpdateSaveState();
+            ManagerSeatLockImpact[] impact = [];
+            if (!await ManagerUi.RunAsync(this, async () =>
+                    impact = await api.GetSeatLockImpactAsync(auditoriumId, input, lifetime.Token)))
+            {
+                saving = false;
+                UpdateSaveState();
+                return;
+            }
+            int refundCount = impact.Count(order => order.SkipReason is null);
+            if (impact.Length > 0)
+            {
+                using var confirm = new SeatLockImpactModal(impact);
+                if (confirm.ShowDialog(this) != DialogResult.OK)
+                {
+                    saving = false;
+                    UpdateSaveState();
+                    return;
+                }
+                input = input with
+                {
+                    RefundOrderIds = impact.Where(order => order.SkipReason is null).Select(order => order.OrderId).ToArray(),
+                    LockReason = confirm.Reason
+                };
+            }
             bool saved = await ManagerUi.RunAsync(this, async () =>
             {
                 var map = await api.SaveSeatMapAsync(auditoriumId, input, lifetime.Token);
@@ -235,7 +259,8 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             saving = false;
             if (saved)
             {
-                MessageBox.Show(this, "Đã lưu sơ đồ ghế. Các suất sắp chiếu dùng sơ đồ mới khi mở lại màn chọn ghế.",
+                MessageBox.Show(this, "Đã lưu sơ đồ ghế. Các suất sắp chiếu dùng sơ đồ mới khi mở lại màn chọn ghế." +
+                    (refundCount > 0 ? $"\n\nĐã tạo khoản hoàn cho {refundCount} hóa đơn. Người khác (Quản lý hoặc Admin) cần duyệt các khoản này." : ""),
                     "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
             }

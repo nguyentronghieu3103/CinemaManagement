@@ -3,6 +3,7 @@ using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Shared;
+using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
@@ -133,13 +134,15 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             .Where(m => m.LicenseStatus == "Approved");
         var salable = OnSaleShowtimes(nowUtc);
 
+        DateOnly today = CinemaLocalTime.DateOf(nowUtc);
         if (normalizedTab == "now")
         {
-            query = query.Where(m => m.ReleaseStatus == "NowShowing" && salable.Any(s => s.MovieId == m.MovieId));
+            query = query.WithStatus(ManagerMovieStatus.NowShowing, today)
+                .Where(m => salable.Any(s => s.MovieId == m.MovieId));
         }
         else
         {
-            query = query.Where(m => m.ReleaseStatus == "ComingSoon");
+            query = query.WithStatus(ManagerMovieStatus.ComingSoon, today);
         }
 
         if (!string.IsNullOrEmpty(normalizedFormat) && !normalizedFormat.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -463,7 +466,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         var tags = showtimes.Select(s => s.Format).Distinct().ToArray();
         if (tags.Length == 0) tags = ["2D"];
         string poster = NormalizePoster(m.PosterUrl);
-        string category = showtimes.Count > 0 && !string.Equals(m.ReleaseStatus, "ComingSoon", StringComparison.OrdinalIgnoreCase)
+        string category = showtimes.Count > 0 && m.StatusOn(CinemaLocalTime.DateOf(DateTime.UtcNow)) == ManagerMovieStatus.NowShowing
             ? "now"
             : "upcoming";
 
