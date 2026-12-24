@@ -8,8 +8,9 @@ internal sealed class VnpayReconciliationView : AdminView
 {
     private readonly InternalAdminApiClient api;
     private readonly bool legacy;
-    private readonly DataGridView grid = AdminUi.Grid(("channel", "Kênh", 70), ("order", "Đơn hàng", 170),
-        ("amount", "Số tiền", 100), ("state", "Trạng thái", 155), ("bank", "Mã VNPAY", 130));
+    private readonly DataGridView grid = AdminUi.Grid(("channel", "Kênh", 45), ("order", "Đơn hàng", 125),
+        ("customer", "Khách", 110), ("phone", "Điện thoại", 80), ("showtime", "Suất chiếu", 190),
+        ("amount", "Số tiền", 70), ("state", "Trạng thái", 90), ("bank", "Mã VNPAY", 85));
     private readonly TextBox reference = new() { Width = 175, MaxLength = 100, PlaceholderText = "Mã giao dịch đối soát" };
     private readonly TextBox note = new() { Width = 220, MaxLength = 400, PlaceholderText = "Ghi chú đối soát" };
 
@@ -20,6 +21,10 @@ internal sealed class VnpayReconciliationView : AdminView
         this.legacy = legacy;
         if (legacy && grid.Columns["bank"] is { } referenceColumn)
             referenceColumn.HeaderText = "Mã Web cũ";
+        foreach (string column in new[] { "customer", "phone", "showtime" })
+            grid.Columns[column]!.Visible = !legacy;
+        if (!legacy)
+            reference.PlaceholderText = "Mã hoàn (khi đã hoàn)";
         var toolbar = AdminUi.Toolbar();
         var reload = AdminUi.Sized(UiTheme.PrimaryButton("Tải lại"), 85);
         var positive = AdminUi.Sized(UiTheme.PrimaryButton(legacy ? "Xác nhận đã thu" : "Ghi nhận đã hoàn"), 150);
@@ -44,7 +49,7 @@ internal sealed class VnpayReconciliationView : AdminView
             grid.Rows.Clear();
             foreach (var item in legacyRows)
             {
-                int index = grid.Rows.Add("Web", item.OrderCode, item.Amount.ToString("N0"),
+                int index = grid.Rows.Add("Web", item.OrderCode, "", "", "", item.Amount.ToString("N0"),
                     "Chờ chứng từ", item.RecordedReference ?? "—");
                 grid.Rows[index].Tag = item;
             }
@@ -58,9 +63,12 @@ internal sealed class VnpayReconciliationView : AdminView
         grid.Rows.Clear();
         foreach (var item in rows)
         {
-            int index = grid.Rows.Add(item.Channel, item.OrderCode, item.Amount.ToString("N0"),
-                item.State == "Review" ? "Cần đối soát" : "Hết hạn chờ", item.GatewayReference ?? "—");
+            int index = grid.Rows.Add(item.Channel, item.OrderCode,
+                item.Customer ?? (item.Channel == "POS" ? "Khách tại quầy" : "—"), item.Phone ?? "—", item.Showtime ?? "—",
+                item.Amount.ToString("N0"), item.State == "Review" ? "Cần đối soát" : "Hết hạn chờ", item.GatewayReference ?? "—");
             grid.Rows[index].Tag = item;
+            if (item.State == "Review")
+                grid.Rows[index].Cells["state"].Style.ForeColor = UiTheme.Danger;
         }
         grid.ClearSelection();
     }
@@ -89,6 +97,11 @@ internal sealed class VnpayReconciliationView : AdminView
         {
             reference.Clear();
             note.Clear();
+            bool canReview = true;
+            if (legacy && positive && await RunAsync(async () =>
+                    canReview = await api.HasOtherRefundReviewerAsync(CancellationToken.None)) && !canReview)
+                MessageBox.Show(this, "Nếu suất của đơn này đã hủy hoặc ghế đã bị khóa, đơn vừa được đưa vào hàng chờ duyệt hoàn tiền.\n\n" +
+                    ManagerUi.NoRefundReviewer, "Đối soát đơn Web cũ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             await LoadDataAsync();
         }
     }

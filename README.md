@@ -3,7 +3,7 @@
 ## Chạy dự án
 
 1. Cài .NET 10 SDK và SQL Server. Chạy các file trong `databases/` theo thứ tự số trên cùng kết nối hoặc chọn database `CinemaManagement` trước khi chạy từng file. Các script dữ liệu demo là tùy chọn.
-2. Với database hiện có, chạy các script còn thiếu đến `17_Reconcile_Disrupted_Refunds.sql` trước khi cập nhật ứng dụng.
+2. Với database hiện có, chạy các script còn thiếu đến `17_Reconcile_Disrupted_Refunds.sql` và `19_Grant_Manager_Approval_Permissions.sql` trước khi cập nhật ứng dụng. Script 19 cấp cho Quản lý hai quyền "Duyệt hoàn tiền" và "Duyệt ca"; mỗi database chỉ cấp một lần.
 3. Cấu hình `ConnectionStrings:CinemaManagement` cho `Cinema.Web`. Có thể dùng profile `Cinema.WinForms + API` trong solution.
 
 Đặt vé và mua thêm bắp nước trực tuyến dùng VNPAY Sandbox. Cấu hình `Vnpay:TmnCode`, `Vnpay:HashSecret`, `Vnpay:ReturnUrl` và IPN `/payments/vnpay/ipn` với cổng sandbox. IPN xác nhận giao dịch trước khi hệ thống ghi nhận đã trả tiền. Đơn miễn phí có thể hoàn tất ngay. Màn **Đối soát VNPAY** trong WinForms ghi nhận kết quả kiểm tra hoặc khoản hoàn đã thực hiện ngoài ứng dụng.

@@ -80,11 +80,10 @@ internal sealed class AuditoriumsView : AdminView
         string code = "";
         if (!await RunAsync(async () => code = await api.GetNextAuditoriumCodeAsync(CancellationToken.None)))
             return;
-        using var dialog = new AuditoriumDialog(null, code);
-        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.CreateInput is not { } input)
-            return;
         ManagerAuditoriumRow? created = null;
-        if (!await RunAsync(async () => created = await api.CreateAuditoriumAsync(input, CancellationToken.None)) || created is null)
+        using var dialog = new AuditoriumDialog(null, code,
+            async form => created = await api.CreateAuditoriumAsync(form.CreateInput, CancellationToken.None));
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || created is null)
             return;
         AdminUi.Info(FindForm(), $"Đã tạo phòng {created.Name} với {created.Seats} ghế. Có thể chỉnh từng ghế ở \"Sơ đồ ghế\".");
         await ReloadAsync(created.Id);
@@ -97,10 +96,9 @@ internal sealed class AuditoriumsView : AdminView
             AdminUi.Info(FindForm(), "Chọn một phòng chiếu trước.");
             return;
         }
-        using var dialog = new AuditoriumDialog(room, room.Code);
-        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.UpdateInput is not { } input)
-            return;
-        if (await RunAsync(() => api.UpdateAuditoriumAsync(room.Id, input, CancellationToken.None)))
+        using var dialog = new AuditoriumDialog(room, room.Code,
+            form => api.UpdateAuditoriumAsync(room.Id, form.UpdateInput, CancellationToken.None));
+        if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
             await ReloadAsync(room.Id);
     }
 
@@ -141,7 +139,10 @@ internal sealed class AuditoriumsView : AdminView
             await ReloadAsync();
     }
 
-    /// <summary>Hộp thoại thêm phòng (đủ thông số sinh ghế) hoặc sửa phòng (tên, 3D, hoạt động/bảo trì).</summary>
+    /// <summary>
+    /// Hộp thoại thêm phòng (đủ thông số sinh ghế) hoặc sửa phòng (tên, 3D, hoạt động/bảo trì, và kích thước nếu chưa có suất).
+    /// Chỉ đóng khi máy chủ lưu thành công, nên nhập sai thì sửa tiếp ngay trên thông tin đã nhập.
+    /// </summary>
     private sealed class AuditoriumDialog : Form
     {
         private readonly bool creating;
@@ -155,7 +156,7 @@ internal sealed class AuditoriumsView : AdminView
         private readonly NumericUpDown vipTo = AdminUi.Number(0, 26);
         private readonly NumericUpDown sweetboxRows = AdminUi.Number(0, 25);
 
-        internal AuditoriumDialog(ManagerAuditoriumRow? room, string suggestedCode)
+        internal AuditoriumDialog(ManagerAuditoriumRow? room, string suggestedCode, Func<AuditoriumDialog, Task> submit)
         {
             creating = room is null;
             code.Text = suggestedCode;
@@ -166,7 +167,7 @@ internal sealed class AuditoriumsView : AdminView
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(700, creating ? 430 : 230);
+            ClientSize = new Size(700, creating ? 430 : 310);
             Padding = new Padding(22, 18, 22, 16);
 
             var grid = AdminUi.FieldGrid();
@@ -190,6 +191,11 @@ internal sealed class AuditoriumsView : AdminView
             {
                 AdminUi.AddRow(grid, "Tên phòng", name);
                 name.Text = room!.Name;
+                AdminUi.AddRow(grid, "Số hàng", rows, room.HasShowtimes ? "phòng đã có suất chiếu, không đổi được" : "ghế đôi vẫn nằm ở cuối phòng");
+                AdminUi.AddRow(grid, "Số cột", columns, room.HasShowtimes ? null : "tối đa 40");
+                rows.Value = room.Rows;
+                columns.Value = room.Columns;
+                rows.Enabled = columns.Enabled = !room.HasShowtimes;
                 supports3D.Checked = room.Supports3D;
                 isActive.Checked = room.IsActive;
             }
@@ -210,24 +216,29 @@ internal sealed class AuditoriumsView : AdminView
             AcceptButton = ok;
             CancelButton = cancel;
 
-            ok.Click += (_, _) =>
+            bool saving = false;
+            FormClosing += (_, e) => e.Cancel |= saving;
+            ok.Click += async (_, _) =>
             {
                 if (string.IsNullOrWhiteSpace(name.Text))
                 {
                     AdminUi.Info(this, "Cần nhập tên phòng.");
                     return;
                 }
-                DialogResult = DialogResult.OK;
+                saving = true;
+                buttons.Enabled = false;
+                bool saved = await ManagerUi.RunAsync(this, () => submit(this));
+                saving = false;
+                buttons.Enabled = true;
+                if (saved)
+                    DialogResult = DialogResult.OK;
             };
         }
 
-        internal AdminAuditoriumInput? CreateInput => creating
-            ? new AdminAuditoriumInput("", name.Text.Trim(), supports3D.Checked,
-                (short)rows.Value, (short)columns.Value, (short)vipFrom.Value, (short)vipTo.Value, (short)sweetboxRows.Value)
-            : null;
+        internal AdminAuditoriumInput CreateInput => new("", name.Text.Trim(), supports3D.Checked,
+            (short)rows.Value, (short)columns.Value, (short)vipFrom.Value, (short)vipTo.Value, (short)sweetboxRows.Value);
 
-        internal AdminAuditoriumUpdateInput? UpdateInput => creating
-            ? null
-            : new AdminAuditoriumUpdateInput(name.Text.Trim(), supports3D.Checked, isActive.Checked);
+        internal AdminAuditoriumUpdateInput UpdateInput => new(name.Text.Trim(), supports3D.Checked, isActive.Checked,
+            (short)rows.Value, (short)columns.Value);
     }
 }

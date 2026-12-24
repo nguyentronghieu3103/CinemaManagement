@@ -18,7 +18,7 @@ internal sealed class InternalAuthApiClient : IDisposable
             CookieContainer = new CookieContainer(),
             AllowAutoRedirect = false
         });
-        // SessionHandler tự giới hạn 15 giây cho mỗi lần gửi.
+        // SessionHandler tự giới hạn 15 giây cho mỗi lần gửi (riêng sao lưu và phục hồi được chờ lâu hơn).
         http = new HttpClient(session) { BaseAddress = baseAddress, Timeout = Timeout.InfiniteTimeSpan };
     }
 
@@ -41,6 +41,13 @@ internal sealed class InternalAuthApiClient : IDisposable
         LoginName = request.LoginName;
         return result is null ? (null, false, "Phản hồi đăng nhập không hợp lệ.") :
             (new InternalUser(result.UserAccountId, result.DisplayName, result.RoleCode), result.MustChangePassword, null);
+    }
+
+    /// <summary>Bỏ phiên vừa đăng nhập nhầm người, giữ tên đăng nhập của người đang làm việc.</summary>
+    internal async Task DiscardLoginAsync(string loginName)
+    {
+        LoginName = loginName;
+        await LogoutAsync();
     }
 
     public async Task<HttpStatusCode> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct)

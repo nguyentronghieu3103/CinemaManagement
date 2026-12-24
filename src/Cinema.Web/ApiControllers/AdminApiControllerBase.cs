@@ -51,6 +51,9 @@ public abstract class AdminApiControllerBase : ControllerBase
 
     private IActionResult Failure(Exception ex)
     {
+        if (ex is ShowtimesBlockingException blocked)
+            return Problem(statusCode: blocked.Status, detail: blocked.Message, extensions: new Dictionary<string, object?>
+                { ["code"] = blocked.Code, ["showtimes"] = blocked.Showtimes });
         if (ex is BusinessRuleException rule)
         {
             if (rule.Status >= 500)

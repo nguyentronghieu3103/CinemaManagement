@@ -5,6 +5,7 @@ using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Administration;
 using Cinema.WinForms.Features.Refunds;
+using Cinema.WinForms.Features.Shifts;
 
 namespace Cinema.WinForms.Forms
 {
@@ -116,6 +117,7 @@ namespace Cinema.WinForms.Forms
             [
                 new("Nhật ký lỗi", () => new ErrorLogView(adminApi!)),
                 new("Nhật ký hoạt động", () => new AuditLogView(adminApi!)),
+                new("Duyệt ca", () => new UcShiftApproval(posApi!)),
                 new("Đối soát VNPAY", () => new VnpayReconciliationView(adminApi!)),
                 new("Đối soát đơn Web cũ", () => new VnpayReconciliationView(adminApi!, legacy: true))
             ]),

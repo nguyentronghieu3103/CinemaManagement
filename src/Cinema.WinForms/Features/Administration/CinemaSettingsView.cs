@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -207,10 +208,13 @@ internal sealed class CinemaSettingsView : AdminView
             return;
 
         AdminCinemaSettings? saved = null;
+        bool hoursChanged = false;
         bool ok = await RunAsync(async () =>
         {
             // Lấy bản mới nhất để không ghi đè các chính sách vừa được sửa ở màn hình Chính sách rạp.
             var latest = await api.GetSettingsAsync(CancellationToken.None);
+            hoursChanged = (latest.OpensAtLocal, latest.ClosesAtLocal) !=
+                (new TimeOnly(opensAt.Hour, opensAt.Minute), new TimeOnly(closesAt.Hour, closesAt.Minute));
             saved = await api.UpdateSettingsAsync(latest with
             {
                 CinemaName = cinemaName.Text.Trim(),
@@ -228,5 +232,19 @@ internal sealed class CinemaSettingsView : AdminView
         Fill(saved);
         BrandingChanged?.Invoke(saved.CinemaName, logoPreview.Image is { } image ? new Bitmap(image) : null);
         AdminUi.Info(FindForm(), "Đã lưu cấu hình rạp.");
+        if (hoursChanged)
+            await WarnOutsideHoursAsync(new OperatingHours(saved.OpensAtLocal, saved.ClosesAtLocal));
+    }
+
+    /// <summary>Suất đã xếp ngoài giờ mới vẫn giữ nguyên, app chỉ liệt kê cho Admin biết.</summary>
+    private async Task WarnOutsideHoursAsync(OperatingHours hours)
+    {
+        ManagerUpcomingShowtime[] showtimes = [];
+        if (!await RunAsync(async () => showtimes = await api.GetShowtimesOutsideHoursAsync(CancellationToken.None)) || showtimes.Length == 0)
+            return;
+        using var modal = new ShowtimeListModal("Suất ngoài giờ hoạt động mới",
+            $"Giờ hoạt động mới là {hours}. Có {showtimes.Length} suất sắp chiếu bắt đầu ngoài giờ này. " +
+            "App không tự hủy; nếu rạp không chiếu nữa thì nhờ Quản lý hủy các suất này.", showtimes);
+        modal.ShowDialog(FindForm());
     }
 }

@@ -134,7 +134,8 @@ namespace Cinema.WinForms.Forms
             if (view is UcDashboard dashboard)
             {
                 dashboard.RefundQueueRequested += OpenApprovalQueue;
-                dashboard.PendingRefundsChanged += ShowPendingRefunds;
+                // Chuông chỉ lấy số từ API duyệt hoàn, để tắt quyền thì không còn báo số.
+                dashboard.PendingRefundsChanged += async _ => await (refunds?.RefreshAsync() ?? Task.CompletedTask);
             }
             if (contentHost.Controls.Count > 0)
             {

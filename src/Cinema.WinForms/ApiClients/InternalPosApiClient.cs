@@ -217,6 +217,19 @@ internal sealed class InternalPosApiClient(HttpClient http)
         await ReadPaymentAsync<PosOrderDetail>(response, ct);
     }
 
+    /// <summary>Mọi khoản do rạp gây ra mà người đang đăng nhập được duyệt cùng lúc, qua tất cả các trang.</summary>
+    internal async Task<PosRefundPick[]> GetBatchableRefundsAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("api/internal/pos/refunds/batch", ct);
+        return await ReadPaymentAsync<PosRefundPick[]>(response, ct);
+    }
+
+    internal async Task<PosRefundBatchResult> ApproveRefundsAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/refunds/batch", new PosRefundBatch(ids), ct);
+        return await ReadPaymentAsync<PosRefundBatchResult>(response, ct);
+    }
+
     internal Task<PosShiftOverview> GetShiftOverviewAsync(CancellationToken ct) =>
         GetShiftAsync<PosShiftOverview>("my", ct);
 
@@ -285,7 +298,11 @@ internal sealed class InternalPosApiClient(HttpClient http)
     private static string HoldPath(int showtimeId, Guid draftKey) => $"{ShowtimesPath}/{showtimeId}/holds/{draftKey:D}";
 }
 
-internal sealed class PosPaymentApiException(string code, string message) : Exception(message)
+internal sealed class PosPaymentApiException(string code, string message,
+    IReadOnlyList<ManagerUpcomingShowtime>? showtimes = null) : Exception(message)
 {
     internal string Code { get; } = code;
+
+    /// <summary>Các suất đang vướng, khi máy chủ chặn thao tác vì còn suất chiếu.</summary>
+    internal IReadOnlyList<ManagerUpcomingShowtime>? Showtimes { get; } = showtimes;
 }

@@ -91,7 +91,11 @@ public sealed record CustomerProfileDetailDto(
     CustomerUserDto User,
     IReadOnlyList<CustomerOrderTicketDto> Tickets,
     IReadOnlyList<CustomerPointHistoryDto> PointHistory,
-    CustomerDashboardStatsDto Stats);
+    CustomerDashboardStatsDto Stats,
+    IReadOnlyList<CustomerPaymentNoticeDto> PaymentNotices);
+
+/// <summary>Giao dịch VNPAY không thành vé: đang chờ rạp đối soát, hoặc rạp đã hoàn tiền.</summary>
+public sealed record CustomerPaymentNoticeDto(string OrderCode, string? Movie, string? Time, decimal Amount, bool Refunded, string Message);
 
 public sealed record CustomerAuthResult<T>(
     bool Ok,
@@ -111,7 +115,12 @@ public sealed class CustomerAuthService(
     private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
     private static readonly Regex StrongPasswordRegex = new(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$", RegexOptions.Compiled);
 
+    private const string LockedMessage = "Tài khoản đang bị khóa, liên hệ rạp để được hỗ trợ.";
     public const string StrongPasswordErrorMessage = "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.";
+
+    internal static bool IsPhoneValid(string? phone) => phone is not null && VnPhoneRegex.IsMatch(phone);
+
+    internal static bool IsEmailValid(string? email) => email is not null && EmailRegex.IsMatch(email);
 
     public static bool IsStrongPassword(string? password) =>
         !string.IsNullOrEmpty(password) && StrongPasswordRegex.IsMatch(password);
@@ -326,9 +335,9 @@ public sealed class CustomerAuthService(
 
         var account = await db.UserAccounts
             .Include(u => u.Member)
+            .OrderByDescending(u => u.IsActive)
             .FirstOrDefaultAsync(u =>
                 u.RoleCode == "Customer" &&
-                u.IsActive &&
                 (u.Phone == cleanedPhone || u.LoginName == cleanedPhone || u.LoginName == lower || u.Email == lower), ct);
 
         if (account is null)
@@ -337,6 +346,8 @@ public sealed class CustomerAuthService(
         var verify = passwordHasher.VerifyHashedPassword(account, account.PasswordHash, password);
         if (verify == PasswordVerificationResult.Failed)
             return new(false, "Mật khẩu chưa chính xác. Vui lòng kiểm tra lại.");
+        if (!account.IsActive)
+            return new(false, LockedMessage);
 
         if (verify == PasswordVerificationResult.SuccessRehashNeeded)
         {
@@ -382,7 +393,7 @@ public sealed class CustomerAuthService(
             return new(false, emailOwner.RoleCode != "Customer"
                 ? "Email này đang thuộc tài khoản nhân viên nên không thể đăng nhập trang khách hàng. Vui lòng dùng email khác."
                 : !emailOwner.IsActive
-                    ? "Tài khoản dùng email này đang bị khóa. Vui lòng liên hệ CSKH."
+                    ? LockedMessage
                     : "Hồ sơ hội viên chưa được liên kết. Vui lòng liên hệ quầy CSKH.");
 
         // 2. Check if email belongs to an unlinked POS member -> require counter verification instead of silent takeover
@@ -633,7 +644,23 @@ public sealed class CustomerAuthService(
             string.IsNullOrWhiteSpace(pt.Note) ? pt.EntryType : pt.Note,
             ToLocal(pt.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm"))).ToArray();
 
-        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos, stats);
+        var payments = await (from payment in db.WebVnpayPayments.AsNoTracking()
+            join order in db.Orders.AsNoTracking() on payment.OrderId equals order.OrderId
+            where (payment.State == "Review" || payment.State == "Resolved") &&
+                (order.MemberId == member.MemberId || order.CreatedByUserId == userAccountId)
+            orderby payment.CreatedAtUtc descending
+            select new
+            {
+                order.OrderCode, payment.Amount, payment.State, Movie = order.Showtime.Movie.Title,
+                StartsAtUtc = (DateTime?)order.Showtime.StartsAtUtc
+            }).Take(10).ToListAsync(ct);
+        var notices = payments.Select(payment => new CustomerPaymentNoticeDto(payment.OrderCode, payment.Movie,
+            payment.StartsAtUtc is { } start ? ToLocal(start).ToString("HH:mm dd/MM/yyyy") : null, payment.Amount,
+            payment.State == "Resolved", payment.State == "Resolved"
+                ? "Rạp đã hoàn tiền cho giao dịch này."
+                : "Giao dịch cần đối soát. Nếu đã bị trừ tiền, hãy liên hệ rạp trước khi thanh toán tiếp.")).ToArray();
+
+        return new CustomerProfileDetailDto(MapUser(account, member), ticketDtos, historyDtos, stats, notices);
     }
 
     public async Task<CustomerAuthResult<CustomerUserDto>> UpdateProfileAsync(

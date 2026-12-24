@@ -3,7 +3,7 @@ using Cinema.WinForms.ApiClients;
 
 namespace Cinema.WinForms.Features.Refunds;
 
-/// <summary>Đếm khoản hoàn chờ duyệt mỗi phút và khi được gọi. Lỗi mạng thì giữ số cũ.</summary>
+/// <summary>Đếm khoản hoàn chờ duyệt mỗi phút và khi được gọi. Lỗi mạng thì giữ số cũ; bị tắt quyền duyệt thì về 0.</summary>
 internal sealed class PendingRefundMonitor : IDisposable
 {
     private readonly InternalPosApiClient api;
@@ -36,6 +36,11 @@ internal sealed class PendingRefundMonitor : IDisposable
                 if (!lifetime.IsCancellationRequested && !again)
                     changed(count);
             }
+        }
+        catch (PosPaymentApiException ex) when (ex.Code == "permission_denied")
+        {
+            if (!lifetime.IsCancellationRequested)
+                changed(0);
         }
         catch (Exception ex) when (ex is HttpRequestException or PosPaymentApiException or JsonException or OperationCanceledException)
         {

@@ -8,7 +8,7 @@ internal sealed class SeatLockImpactModal : Form
 {
     private readonly TextBox reason = new() { MaxLength = 200, PlaceholderText = "Ví dụ: ghế gãy tay vịn, chờ sửa" };
 
-    internal SeatLockImpactModal(IReadOnlyList<ManagerSeatLockImpact> impact)
+    internal SeatLockImpactModal(IReadOnlyList<ManagerSeatLockImpact> impact, bool canReview = true)
     {
         var refunds = impact.Where(order => order.SkipReason is null).ToArray();
         Text = "Ghế đã có người mua";
@@ -20,7 +20,9 @@ internal sealed class SeatLockImpactModal : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(920, 470);
+        // Không còn ai duyệt thì chỉ cảnh báo, vẫn cho khóa ghế.
+        int warningHeight = canReview || refunds.Length == 0 ? 0 : 52;
+        ClientSize = new Size(920, 470 + warningHeight);
 
         var note = new Label
         {
@@ -47,15 +49,21 @@ internal sealed class SeatLockImpactModal : Form
         reason.SetBounds(120, 366, 780, 26);
         reason.Visible = refunds.Length > 0;
         var confirm = refunds.Length > 0 ? UiTheme.DangerOutlineButton("Khóa ghế và hoàn tiền") : UiTheme.PrimaryButton("Khóa ghế");
-        confirm.SetBounds(550, 416, 200, 36);
+        var warning = new Label
+        {
+            Bounds = new Rectangle(20, 402, 880, 44), Text = "⚠ " + ManagerUi.NoRefundReviewer, Visible = warningHeight > 0,
+            Padding = new Padding(10, 4, 10, 4), TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = ColorTranslator.FromHtml("#FEF3C7"), ForeColor = ColorTranslator.FromHtml("#92400E")
+        };
+        confirm.SetBounds(550, 416 + warningHeight, 200, 36);
         confirm.Enabled = refunds.Length == 0;
         confirm.DialogResult = DialogResult.OK;
         reason.TextChanged += (_, _) => confirm.Enabled = reason.Text.Trim().Length > 0;
         var back = UiTheme.SecondaryButton("Hủy thao tác");
-        back.SetBounds(760, 416, 140, 36);
+        back.SetBounds(760, 416 + warningHeight, 140, 36);
         back.DialogResult = DialogResult.Cancel;
         CancelButton = back;
-        Controls.AddRange([note, grid, reasonLabel, reason, confirm, back]);
+        Controls.AddRange([note, grid, reasonLabel, reason, warning, confirm, back]);
     }
 
     internal string Reason => reason.Text.Trim();

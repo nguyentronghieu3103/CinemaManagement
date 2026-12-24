@@ -84,7 +84,7 @@ public partial class ShiftManagementView : UserControl
             labels[1].Text = $"{row.Label} · {row.Terminal}";
             labels[1].ForeColor = UiTheme.TextMain;
             labels[2].Text = row.Difference is decimal difference ? AuditoriumSeat.FormatPrice(difference) : "—";
-            labels[3].Text = row.ClosedOnBehalfBy is null ? StatusText(row) : "QL đóng hộ";
+            labels[3].Text = row.ClosedOnBehalfBy is null ? StatusText(row) : "Đã đóng hộ";
             foreach (var label in labels)
             {
                 label.Visible = true;

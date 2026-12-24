@@ -6,7 +6,10 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Administration;
 
-/// <summary>Quản lý tài khoản nội bộ: tìm kiếm, lọc, thêm, sửa, khóa/mở khóa và đặt lại mật khẩu.</summary>
+/// <summary>
+/// Quản lý tài khoản nội bộ: tìm kiếm, lọc, thêm, sửa, khóa/mở khóa và đặt lại mật khẩu.
+/// Tài khoản khách: sửa họ tên, số điện thoại, email và khóa/mở khóa.
+/// </summary>
 internal sealed class AccountManagementView : AdminView
 {
     private const int PageSize = 50;
@@ -38,7 +41,7 @@ internal sealed class AccountManagementView : AdminView
     private readonly Label errInitialPassword = AdminUi.ErrorLabel();
     private readonly Label customerNote = new()
     {
-        Text = "Tài khoản khách hàng — không đổi vai trò hay đặt lại mật khẩu nội bộ tại đây.",
+        Text = "Tài khoản khách hàng: sửa được họ tên, số điện thoại, email. Tên đăng nhập tự đổi theo số điện thoại hoặc email mới.",
         AutoSize = true,
         MaximumSize = new Size(310, 0),
         ForeColor = UiTheme.Amber,
@@ -206,12 +209,11 @@ internal sealed class AccountManagementView : AdminView
             role.SelectedIndex = -1;
         customerNote.Visible = !internalRole;
         initialPasswordHost.Visible = initialPasswordLabel.Visible = false;
-        resetPassword.Enabled = toggleStatus.Enabled = save.Enabled = internalRole;
-        deleteAccount.Enabled = true;
+        SetLoginReadOnly(!internalRole);
+        save.Enabled = true;
         toggleStatus.Text = row.IsActive ? "Khóa" : "Mở khóa";
         toggleStatus.Visible = true;
-        resetPassword.Visible = true;
-        deleteAccount.Visible = true;
+        resetPassword.Visible = deleteAccount.Visible = internalRole;
         save.Text = "LƯU THAY ĐỔI (F2)";
     }
 
@@ -224,6 +226,7 @@ internal sealed class AccountManagementView : AdminView
         detailTitle.Text = "THÊM TÀI KHOẢN";
         foreach (var box in new[] { login, displayName, email, phone, employeeCode, initialPassword })
             box.Clear();
+        SetLoginReadOnly(false);
         role.Enabled = true;
         role.SelectedIndex = 0;
         customerNote.Visible = false;
@@ -234,10 +237,17 @@ internal sealed class AccountManagementView : AdminView
         login.Focus();
     }
 
+    private void SetLoginReadOnly(bool readOnly)
+    {
+        login.ReadOnly = readOnly;
+        login.BackColor = readOnly ? UiTheme.MainBg : UiTheme.CardBg;
+    }
+
     private async Task SaveAsync()
     {
         ClearErrors();
-        string? roleCode = AdminUi.RoleCode(role.Text);
+        bool customer = !creating && selected?.Role == "Customer";
+        string? roleCode = customer ? selected!.Role : AdminUi.RoleCode(role.Text);
         bool valid = true;
 
         if (string.IsNullOrWhiteSpace(login.Text) || login.Text.Trim().Length < 3)
@@ -291,7 +301,8 @@ internal sealed class AccountManagementView : AdminView
             return;
 
         var input = new AdminAccountInput(login.Text.Trim(), displayName.Text.Trim(), Blank(email.Text), Blank(phone.Text),
-            Blank(employeeCode.Text), roleCode!, creating ? initialPassword.Text : null);
+            Blank(employeeCode.Text), roleCode!, creating ? initialPassword.Text : null, selected?.DisplayName);
+        string? oldLogin = selected?.LoginName;
         AdminAccountRow? saved = null;
         bool ok = await RunAsync(async () => saved = creating
             ? await api.CreateAccountAsync(input, CancellationToken.None)
@@ -301,7 +312,9 @@ internal sealed class AccountManagementView : AdminView
 
         AdminUi.Info(FindForm(), creating
             ? $"Đã tạo tài khoản {saved.LoginName}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu."
-            : $"Đã lưu tài khoản {saved.LoginName}.");
+            : customer && saved.LoginName != oldLogin
+                ? $"Đã lưu. Từ giờ khách đăng nhập web bằng {saved.LoginName}, mật khẩu giữ nguyên."
+                : $"Đã lưu tài khoản {saved.LoginName}.");
         creating = false;
         await ReloadAsync(saved.Id);
     }
@@ -324,10 +337,32 @@ internal sealed class AccountManagementView : AdminView
         if (selected is not { } row)
             return;
         string verb = row.IsActive ? "khóa" : "mở khóa";
-        if (!AdminUi.Confirm(FindForm(), $"Bạn chắc chắn muốn {verb} tài khoản {row.LoginName}?"))
+        string effect = row is { Role: "Customer", IsActive: true }
+            ? "\nKhách bị đăng xuất khỏi web và không đăng nhập lại được cho đến khi mở khóa. Vé đã mua vẫn còn hiệu lực." : "";
+        if (row is { IsActive: true, Role: not "Customer" })
+        {
+            AdminAccountWork? work = null;
+            if (!await RunAsync(async () => work = await api.GetAccountWorkAsync(row.Id, CancellationToken.None)) || work is null)
+                return;
+            effect = WorkWarning(work);
+        }
+        if (!AdminUi.Confirm(FindForm(), $"Bạn chắc chắn muốn {verb} tài khoản {row.LoginName}?{effect}"))
             return;
         if (await RunAsync(() => api.SetAccountStatusAsync(row.Id, !row.IsActive, CancellationToken.None)))
             await ReloadAsync(row.Id);
+    }
+
+    /// <summary>Khóa giữa ca vẫn được (có khi cần khóa gấp), nhưng Admin phải biết việc gì còn dở.</summary>
+    private static string WorkWarning(AdminAccountWork work)
+    {
+        string text = string.Concat(work.Shifts.Select(shift => shift.NeedsRecount
+            ? $"\n\nNhân viên còn ca {shift.Code} ở quầy {shift.Terminal} đang chờ đếm lại quỹ."
+            : $"\n\nNhân viên đang mở ca {shift.Code} ở quầy {shift.Terminal}. Quầy vẫn bị chiếm cho đến khi ca được đóng."));
+        if (work.Shifts.Count > 0)
+            text += "\nSau khi khóa, vào mục Duyệt ca để đóng ca hộ.";
+        if (work.HasPendingOrder)
+            text += "\n\nNhân viên đang có đơn chờ thanh toán. Khóa ngay thì đơn này bị dừng giữa chừng.";
+        return text;
     }
 
     private async Task ResetPasswordAsync()

@@ -203,6 +203,9 @@
                     <a href="/Showtimes" class="btn-brand btn-sm text-decoration-none"><i class="bi bi-plus-lg me-1"></i>Đặt Thêm Vé</a>
                 </div>
 
+                <!-- Giao dịch VNPAY đang đối soát hoặc đã được rạp hoàn tiền -->
+                <div id="pfPaymentNotices" class="d-flex flex-column gap-2 mb-3 d-none"></div>
+
                 <!-- Bộ lọc & tìm kiếm vé -->
                 <div class="row g-2 align-items-center mb-3">
                     <div class="col-md-5">
@@ -440,6 +443,20 @@
             const f = btn.getAttribute("data-filter");
             if (labels[f]) btn.innerText = labels[f];
         });
+    }
+
+    function renderPaymentNotices() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const notices = profileData?.paymentNotices || [];
+        const box = document.getElementById("pfPaymentNotices");
+        box.classList.toggle("d-none", !notices.length);
+        box.innerHTML = notices.map(n => `
+            <div class="subtle-box p-3" style="border-left: 4px solid var(${n.refunded ? '--bs-success' : '--bs-warning'}) !important;">
+                <div class="fw-semibold text-primary-theme">${esc(n.message)}</div>
+                <div class="small text-secondary-theme tabular-nums">
+                    ${n.movie ? `${esc(n.movie)} · ${esc(n.time)} · ` : ""}Đơn ${esc(n.orderCode)} · ${(n.amount || 0).toLocaleString("vi-VN")}đ
+                </div>
+            </div>`).join("");
     }
 
     function renderTicketsList() {
@@ -735,6 +752,7 @@
         birthInput.readOnly = !!u.birthDate;
 
         // Tickets list
+        renderPaymentNotices();
         renderTicketsList();
 
         // Favorite Movies

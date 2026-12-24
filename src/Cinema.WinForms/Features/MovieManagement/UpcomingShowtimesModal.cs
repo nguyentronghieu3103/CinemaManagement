@@ -116,10 +116,19 @@ internal sealed class UpcomingShowtimesModal : Form
         if (busy || picked.Length == 0 || text.Length == 0)
             return;
         int orders = picked.Sum(row => row.PaidOrders);
+        bool canReview = true;
+        if (orders > 0)
+        {
+            SetBusy(true);
+            bool ok = await ManagerUi.RunAsync(this, async () => canReview = await api.HasOtherRefundReviewerAsync(lifetime.Token));
+            SetBusy(false);
+            if (!ok || IsDisposed)
+                return;
+        }
         if (MessageBox.Show(this, $"Hủy {picked.Length} suất của phim \"{movie.Title}\"?\n\n" +
                 (orders == 0 ? "Các suất này chưa có hóa đơn nào phải hoàn."
                     : $"Hệ thống sẽ tạo khoản hoàn 100% cho {orders} hóa đơn, tổng {ManagerUi.Money(picked.Sum(row => row.PaidAmount))}. " +
-                      "Quản lý khác hoặc Admin cần duyệt các khoản này.") + "\n\nSuất đã hủy không mở lại được.",
+                      (canReview ? "Quản lý khác hoặc Admin cần duyệt các khoản này." : "\n\n⚠ " + ManagerUi.NoRefundReviewer)) + "\n\nSuất đã hủy không mở lại được.",
                 "Hủy nhiều suất", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 

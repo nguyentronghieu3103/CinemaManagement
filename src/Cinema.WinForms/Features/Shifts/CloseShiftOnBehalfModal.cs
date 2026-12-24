@@ -4,7 +4,7 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Shifts;
 
-/// <summary>Quản lý đếm tiền trong két và nhập lý do để đóng ca thay nhân viên.</summary>
+/// <summary>Quản lý hoặc Admin đếm tiền trong két và nhập lý do để đóng ca thay nhân viên.</summary>
 internal sealed class CloseShiftOnBehalfModal : Form
 {
     private static readonly int[] Denominations = [500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000];

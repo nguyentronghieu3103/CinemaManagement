@@ -44,6 +44,9 @@ public sealed class PosShiftService(CinemaDbContext db)
         var (scheduledStart, scheduledEnd) = await new ShiftOptionsService(db).ValidateOpeningAsync(terminal, label, ct);
         await LockEmployeeAsync(db, employeeId, ct);
         await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.ShiftTerminal:{terminal}", ct);
+        // Admin có thể vừa đổi vai trò hoặc khóa tài khoản này.
+        if (!await db.UserAccounts.AnyAsync(user => user.UserAccountId == employeeId && user.IsActive && user.RoleCode == "Employee", ct))
+            throw new PosPaymentException("shift_not_allowed", "Tài khoản này không còn được mở ca. Hãy đăng nhập lại.");
         if (await db.Shifts.AnyAsync(shift => shift.Status == Open && shift.EmployeeUserId == employeeId, ct))
             throw new PosPaymentException("shift_already_open", "Bạn đang có ca mở.");
         if (await db.Shifts.AnyAsync(shift => shift.Status == Open && shift.TerminalCode == terminal, ct))
@@ -104,7 +107,7 @@ public sealed class PosShiftService(CinemaDbContext db)
             item.EmployeeUserId == employeeId, ct) ?? throw Missing();
         bool recount = shift.Status == Closed && !string.IsNullOrWhiteSpace(shift.ReviewNote);
         if (shift.Status != Open && !recount)
-            throw new PosPaymentException("shift_not_editable", "Ca này đã được gửi bàn giao hoặc Quản lý đã đóng hộ. Hãy tải lại.");
+            throw new PosPaymentException("shift_not_editable", "Ca này đã được gửi bàn giao hoặc đã được đóng hộ. Hãy tải lại.");
 
         DateTime now = DateTime.UtcNow;
         if (!recount)
@@ -126,7 +129,7 @@ public sealed class PosShiftService(CinemaDbContext db)
     }
 
     /// <summary>
-    /// Quản lý đếm tiền và đóng ca khi nhân viên quên bàn giao hoặc không quay lại kiểm đếm.
+    /// Quản lý hoặc Admin đếm tiền và đóng ca khi nhân viên quên bàn giao hoặc không quay lại kiểm đếm.
     /// Ca được đối soát xong luôn; lý do và chênh lệch lưu lại cho nhân viên và Admin xem.
     /// </summary>
     public async Task<PosShiftReviewDetail> CloseOnBehalfAsync(int id, int actor, PosShiftCloseOnBehalf input, CancellationToken ct)
@@ -159,7 +162,7 @@ public sealed class PosShiftService(CinemaDbContext db)
         var previous = new { shift.CashCounted, shift.ClosingNote, shift.ReviewNote };
         shift.Status = Reconciled;
         shift.CashCounted = counted;
-        shift.ClosingNote ??= "Quản lý đóng ca hộ.";
+        shift.ClosingNote ??= "Ca được đóng hộ.";
         shift.ReviewNote = reason;
         shift.ReviewedByUserId = actor;
         shift.ReviewedAtUtc = now;

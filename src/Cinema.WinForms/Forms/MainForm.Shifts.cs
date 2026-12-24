@@ -58,7 +58,7 @@ public partial class MainForm
         ct.ThrowIfCancellationRequested();
         shiftManagementView.ShowOverview(overview, operatorDisplayName ?? "");
 
-        // Báo một lần cho tới khi nhân viên mở ca mới: ca trước đã được Quản lý đóng hộ.
+        // Báo một lần cho tới khi nhân viên mở ca mới: ca trước đã được đóng hộ.
         if (overview.Current is null && overview.History.MaxBy(shift => shift.ClosedAt) is { ClosedOnBehalfBy: not null } last &&
             shownClosedOnBehalf != last.Id)
         {
@@ -77,7 +77,7 @@ public partial class MainForm
             $"Tiền phải có: {AuditoriumSeat.FormatPrice(detail.ExpectedCash)}\n" +
             $"Đếm được: {AuditoriumSeat.FormatPrice(detail.CountedCash ?? 0)}\n" +
             $"Chênh lệch: {(difference == 0 ? "không có" : (difference < 0 ? "thiếu " : "thừa ") + AuditoriumSeat.FormatPrice(Math.Abs(difference)))}\n" +
-            $"Lý do: {detail.Shift.ReviewNote}", "Quản lý đã đóng ca hộ", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            $"Lý do: {detail.Shift.ReviewNote}", "Ca đã được đóng hộ", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task OpenShiftAsync(string? terminal)
@@ -139,7 +139,15 @@ public partial class MainForm
                 if (shiftHandoverView.Visible)
                 {
                     DisplayShiftOverview();
-                    await LoadShiftOverviewAsync(api, ct);
+                    try
+                    {
+                        await LoadShiftOverviewAsync(api, ct);
+                    }
+                    catch (PosPaymentApiException ex) when (ex.Code == "permission_denied")
+                    {
+                        // Bàn giao đã xong; Admin đã tắt quyền ca nên không còn được xem lịch sử.
+                        shiftManagementView.ShowOverview(null, operatorDisplayName ?? "", "Đã gửi bàn giao ca");
+                    }
                 }
             });
         }

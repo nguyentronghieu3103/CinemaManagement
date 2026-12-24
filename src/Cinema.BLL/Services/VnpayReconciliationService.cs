@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
@@ -84,32 +85,51 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
         .Where(r => r.OrderId == id && (r.Status == "Pending" || r.Status == "Approved"))
         .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
 
+    /// <summary>Đơn "Cần đối soát" nằm trước các đơn chỉ hết hạn chờ.</summary>
     public async Task<VnpayReviewItem[]> ListAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var web = from payment in db.WebVnpayPayments.AsNoTracking()
+        var web = await (from payment in db.WebVnpayPayments.AsNoTracking()
             join order in db.Orders.AsNoTracking() on payment.OrderId equals order.OrderId
             where payment.State == "Review" || payment.State == "Waiting" && payment.ExpiresAtUtc <= now
-            orderby payment.ExpiresAtUtc
-            select new VnpayReviewItem(payment.AttemptId, "Web", order.OrderCode, payment.Amount,
-                payment.State, payment.GatewayReference, payment.ExpiresAtUtc);
-        var pos = from payment in db.PosVnpayPayments.AsNoTracking()
+            orderby payment.State == "Review" ? 0 : 1, payment.ExpiresAtUtc
+            select new ReviewRow(payment.AttemptId, "Web", order.OrderCode, payment.Amount, payment.State,
+                payment.GatewayReference, payment.ExpiresAtUtc,
+                order.Member != null ? order.Member.FullName : order.CreatedByUser.DisplayName,
+                order.Member != null ? order.Member.Phone : order.CreatedByUser.Phone,
+                order.Showtime.Movie.Title, order.Showtime.Auditorium.AuditoriumName, (DateTime?)order.Showtime.StartsAtUtc))
+            .Take(200).ToArrayAsync(ct);
+        var pos = await (from payment in db.PosVnpayPayments.AsNoTracking()
             join order in db.Orders.AsNoTracking() on payment.OrderId equals order.OrderId
+            join buyer in db.Members.AsNoTracking() on payment.MemberId ?? order.MemberId equals (int?)buyer.MemberId into buyers
+            from member in buyers.DefaultIfEmpty()
             where payment.State == "Review" || payment.State == "Waiting" && payment.ExpiresAtUtc <= now
-            orderby payment.ExpiresAtUtc
-            select new VnpayReviewItem(payment.AttemptId, "POS", order.OrderCode, payment.Amount,
-                payment.State, payment.GatewayReference, payment.ExpiresAtUtc);
-        var webRows = await web.Take(200).ToArrayAsync(ct);
-        var posRows = await pos.Take(200).ToArrayAsync(ct);
-        return webRows.Concat(posRows).OrderBy(item => item.ExpiresAtUtc).Take(200).ToArray();
+            orderby payment.State == "Review" ? 0 : 1, payment.ExpiresAtUtc
+            select new ReviewRow(payment.AttemptId, "POS", order.OrderCode, payment.Amount, payment.State,
+                payment.GatewayReference, payment.ExpiresAtUtc, member != null ? member.FullName : null,
+                member != null ? member.Phone : null, order.Showtime.Movie.Title, order.Showtime.Auditorium.AuditoriumName,
+                (DateTime?)order.Showtime.StartsAtUtc))
+            .Take(200).ToArrayAsync(ct);
+        return web.Concat(pos).OrderBy(row => row.State == "Review" ? 0 : 1).ThenBy(row => row.ExpiresAtUtc).Take(200)
+            .Select(row => new VnpayReviewItem(row.AttemptId, row.Channel, row.OrderCode, row.Amount, row.State,
+                row.GatewayReference, row.ExpiresAtUtc, row.Customer, row.Phone, row.StartsAtUtc is { } start
+                    ? $"{start.Add(CinemaLocalTime.Offset):HH:mm dd/MM/yyyy} · {row.Movie} · {row.Room}" : null)).ToArray();
     }
+
+    private sealed record ReviewRow(Guid AttemptId, string Channel, string OrderCode, decimal Amount, string State,
+        string? GatewayReference, DateTime ExpiresAtUtc, string? Customer, string? Phone, string? Movie, string? Room,
+        DateTime? StartsAtUtc);
 
     public async Task ResolveAsync(Guid attemptId, int actor, VnpayReviewResolution input, CancellationToken ct)
     {
         string reference = input.Reference?.Trim() ?? "";
         string note = input.Note?.Trim() ?? "";
-        if (reference.Length is < 1 or > 100 || note.Length is < 1 or > 400)
-            throw BusinessRuleException.Invalid("review_evidence_required", "Cần mã đối soát (tối đa 100 ký tự) và ghi chú (tối đa 400 ký tự).");
+        if (input.Refunded && reference.Length == 0)
+            throw BusinessRuleException.Invalid("review_evidence_required", "Đã hoàn tiền thì phải nhập mã giao dịch hoàn.");
+        if (reference.Length > 100)
+            throw BusinessRuleException.Invalid("review_evidence_required", "Mã đối soát tối đa 100 ký tự.");
+        if (note.Length is < 1 or > 400)
+            throw BusinessRuleException.Invalid("review_note_required", "Nhập ghi chú đối soát (tối đa 400 ký tự).");
 
         var now = DateTime.UtcNow;
         string state = input.Refunded ? "Resolved" : "Failed";
@@ -124,10 +144,14 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
         if (updated == 0)
             throw new BusinessRuleException("review_changed", "Giao dịch không còn chờ đối soát. Tải lại danh sách.");
 
+        string? orderCode = await db.Orders.Where(order =>
+                db.WebVnpayPayments.Any(payment => payment.AttemptId == attemptId && payment.OrderId == order.OrderId) ||
+                db.PosVnpayPayments.Any(payment => payment.AttemptId == attemptId && payment.OrderId == order.OrderId))
+            .Select(order => order.OrderCode).FirstOrDefaultAsync(ct);
         db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actor, ActionCode = "VnpayReconciled", EntityType = "VnpayPayment", EntityKey = attemptId.ToString("N"),
-            OccurredAtUtc = now, DetailsJson = JsonSerializer.Serialize(new { input.Refunded, Reference = reference, Note = note })
+            OccurredAtUtc = now, DetailsJson = JsonSerializer.Serialize(new { OrderCode = orderCode, input.Refunded, Reference = reference, Note = note })
         });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

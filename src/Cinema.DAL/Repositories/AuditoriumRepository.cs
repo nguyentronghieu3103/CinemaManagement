@@ -27,7 +27,7 @@ public sealed class AuditoriumRepository(CinemaDbContext db)
                 seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "VIP"),
                 seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && seat.IsActive && seat.SeatType == "Sweetbox"),
                 seats.Count(seat => seat.AuditoriumId == room.AuditoriumId && !seat.IsActive),
-                room.IsActive));
+                room.IsActive, db.Showtimes.Any(showtime => showtime.AuditoriumId == room.AuditoriumId)));
     }
 
     public async Task<ManagerSeatMap?> SeatMapAsync(int auditoriumId, CancellationToken ct)

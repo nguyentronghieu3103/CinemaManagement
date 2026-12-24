@@ -55,7 +55,8 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
                 ManagerMovieStatus.Current(m.ReleaseStatus, m.LicenseStatus, m.ReleaseDate, m.LicenseStartDate,
                     m.LicenseEndDate, today),
                 db.Showtimes.Count(s => s.MovieId == m.MovieId),
-                db.Showtimes.Count(s => s.MovieId == m.MovieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled")))
+                db.Showtimes.Count(s => s.MovieId == m.MovieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled"),
+                ManagerMovieStatus.StoppedByManager(m.ReleaseStatus, m.LicenseStatus, m.LicenseEndDate, today)))
             .ToListAsync(ct);
         return new AdminMoviePage(rows, total, page, size);
     }
@@ -72,10 +73,11 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
     }
 
     /// <summary>Thêm phim cùng thông tin bản quyền trong một lần lưu.</summary>
-    public async Task<AdminMovieDetail> CreateMovieAsync(int actor, AdminMovieCreateInput input, CancellationToken ct)
+    public async Task<AdminMovieDetail> CreateMovieAsync(int actor, AdminMovieSaveInput input, CancellationToken ct)
     {
         ValidateMovie(input?.Movie);
-        ValidateLicense(input!.License, input.Movie.ReleaseDate);
+        ValidateLinks(input!.Movie);
+        ValidateLicense(input.License, input.Movie.ReleaseDate);
         if (input.Movie.ReleaseDate < Today())
             throw BusinessRuleException.Invalid("invalid_release_date", "Ngày khởi chiếu không được trước hôm nay.");
 
@@ -95,64 +97,67 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         return await MovieAsync(movie.MovieId, ct);
     }
 
-    public async Task<AdminMovieDetail> UpdateMovieAsync(int actor, int id, AdminMovieInput input, CancellationToken ct)
+    /// <summary>
+    /// Lưu thông tin phim và bản quyền trong một lần: hoặc cả hai được lưu, hoặc không phần nào được lưu.
+    /// Phần bản quyền không đổi thì không kiểm tra lại, nên phim hết hạn vẫn sửa được tóm tắt, poster…
+    /// </summary>
+    public async Task<AdminMovieDetail> UpdateMovieAsync(int actor, int id, AdminMovieSaveInput input, CancellationToken ct)
     {
-        ValidateMovie(input);
+        ValidateMovie(input?.Movie);
+        var (info, license) = (input!.Movie, input.License);
+        if (license is null)
+            throw BusinessRuleException.Invalid("invalid_license", "Thiếu thông tin bản quyền.");
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{id}", ct);
         var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
-        if (input.ReleaseDate != movie.ReleaseDate)
+        ValidateLinks(info, movie);
+        DateTime now = DateTime.UtcNow;
+        var upcoming = db.Showtimes.Where(s => s.MovieId == id && s.StartsAtUtc > now && s.SalesStatus != "Cancelled");
+        bool licenseChanged = license.LicenseStatus != movie.LicenseStatus || license.LicenseStart != movie.LicenseStartDate ||
+            license.LicenseEnd != movie.LicenseEndDate || Blank(license.DistributorName) != movie.DistributorName ||
+            Blank(license.ContractNumber) != movie.ContractNumber;
+
+        if (info.ReleaseDate != movie.ReleaseDate && info.ReleaseDate < Today())
+            throw BusinessRuleException.Invalid("invalid_release_date", "Ngày khởi chiếu mới không được trước hôm nay.");
+        if (licenseChanged)
+            ValidateLicense(license, info.ReleaseDate);
+        else if (info.ReleaseDate != movie.ReleaseDate)
+            EnsureReleaseWithinLicense(info.ReleaseDate, license.LicenseEnd);
+
+        if (info.DurationMinutes != movie.DurationMinutes)
+            await EnsureNoneAsync(upcoming, "movie_has_showtimes",
+                count => $"Phim còn {count} suất sắp chiếu đã xếp theo thời lượng cũ nên chưa đổi được thời lượng.", ct);
+        if (licenseChanged && license.LicenseStatus != AdminLicenseStatus.Approved)
+            await EnsureNoneAsync(upcoming, "movie_has_showtimes",
+                count => $"Phim còn {count} suất sắp chiếu nên chưa thu hồi cấp phép được.", ct);
+        if (info.ReleaseDate != movie.ReleaseDate)
         {
-            if (input.ReleaseDate < Today())
-                throw BusinessRuleException.Invalid("invalid_release_date", "Ngày khởi chiếu mới không được trước hôm nay.");
-            EnsureReleaseWithinLicense(input.ReleaseDate, movie.LicenseEndDate);
-            DateTime now = DateTime.UtcNow;
-            DateOnly firstDay = input.ReleaseDate ?? DateOnly.MaxValue;
-            if (await db.Showtimes.AnyAsync(s => s.MovieId == id && s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
-                    DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) < firstDay, ct))
-                throw new BusinessRuleException("release_window", "Có suất sắp chiếu trước ngày khởi chiếu mới. Hãy để Quản lý hủy các suất đó trước.");
+            DateOnly release = info.ReleaseDate ?? DateOnly.MaxValue;
+            await EnsureNoneAsync(upcoming.Where(s => DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) < release), "release_window",
+                count => $"Có {count} suất sắp chiếu trước ngày khởi chiếu mới.", ct);
         }
-        if (movie.DurationMinutes != input.DurationMinutes)
-        {
-            int upcoming = await UpcomingShowtimesAsync(id, DateTime.UtcNow, ct);
-            if (upcoming > 0)
-                throw new BusinessRuleException("movie_has_showtimes",
-                    $"Phim còn {upcoming} suất sắp chiếu đã xếp theo thời lượng cũ. Hãy hủy các suất đó trước khi đổi thời lượng.");
-        }
-        Apply(movie, input);
-        Audit(actor, "MovieUpdated", "Movie", id.ToString(), new { movie.Title });
+        if (licenseChanged && license is { LicenseStatus: AdminLicenseStatus.Approved, LicenseStart: { } firstDay, LicenseEnd: { } lastDay })
+            await EnsureNoneAsync(upcoming.Where(s => DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) < firstDay ||
+                    DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) > lastDay), "license_window",
+                count => $"Có {count} suất sắp chiếu nằm ngoài thời hạn bản quyền mới.", ct);
+
+        Apply(movie, info);
+        if (db.Entry(movie).State == EntityState.Modified)
+            Audit(actor, "MovieUpdated", "Movie", id.ToString(), new { movie.Title });
+        if (licenseChanged)
+            await ApplyLicenseAsync(actor, movie, license, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await MovieAsync(id, ct);
     }
 
-    /// <summary>Cấp phép / tạm khóa / ngừng phát hành và cập nhật thông tin bản quyền.</summary>
-    public async Task<AdminMovieDetail> UpdateLicenseAsync(int actor, int id, AdminMovieLicenseInput input, CancellationToken ct)
+    /// <summary>Còn suất thì chặn và trả về đúng các suất đang vướng. Việc hủy suất thuộc về Quản lý.</summary>
+    private async Task EnsureNoneAsync(IQueryable<Showtime> blocking, string code, Func<int, string> message, CancellationToken ct)
     {
-        ValidateLicense(input, null);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{id}", ct);
-        DateTime now = DateTime.UtcNow;
-        var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
-        if (input.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn or AdminLicenseStatus.Pending)
-        {
-            int upcoming = await UpcomingShowtimesAsync(id, now, ct);
-            if (upcoming > 0)
-                throw new BusinessRuleException("movie_has_showtimes",
-                    $"Phim còn {upcoming} suất sắp chiếu. Hãy để Quản lý hủy các suất đó trước khi thu hồi cấp phép.");
-        }
-        EnsureReleaseWithinLicense(movie.ReleaseDate, input.LicenseEnd);
-        if (input.LicenseStatus == AdminLicenseStatus.Approved && input.LicenseStart is { } firstDay &&
-            input.LicenseEnd is { } lastDay && await db.Showtimes.AnyAsync(s => s.MovieId == id &&
-                s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
-                (DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) < firstDay ||
-                 DateOnly.FromDateTime(s.StartsAtUtc.AddHours(7)) > lastDay), ct))
-            throw new BusinessRuleException("license_window", "Có suất sắp chiếu nằm ngoài thời hạn bản quyền mới. Hãy hủy các suất đó trước.");
-        await ApplyLicenseAsync(actor, movie, input, ct);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return await MovieAsync(id, ct);
+        var rows = await blocking.ToImpactListAsync(db, ct);
+        if (rows.Count > 0)
+            throw new ShowtimesBlockingException(code, message(rows.Count) + " Nhờ Quản lý hủy các suất này.", rows);
     }
 
     /// <summary>Chỉ xóa hẳn được phim chưa từng có suất chiếu; phim đã có suất thì phải ngừng phát hành.</summary>
@@ -354,32 +359,85 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         string name = (input?.Name ?? "").Trim();
         if (name.Length is 0 or > 100)
             throw BusinessRuleException.Invalid("invalid_room_name", "Tên phòng không được trống và tối đa 100 ký tự.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Cùng khóa với lúc Quản lý tạo suất, để hai người bấm cùng lúc không lọt suất vào phòng vừa chuyển bảo trì.
+        await AuditoriumService.LockLayoutAsync(db, id, ct);
         var room = await db.Auditoriums.SingleOrDefaultAsync(a => a.AuditoriumId == id, ct) ?? throw RoomNotFound();
         DateTime now = DateTime.UtcNow;
+        var showtimes = db.Showtimes.Where(s => s.AuditoriumId == id && s.SalesStatus != "Cancelled");
 
         if (room.Supports3D && !input!.Supports3D)
-        {
-            int upcoming3D = await db.Showtimes.CountAsync(s => s.AuditoriumId == id && s.FormatCode == "3D" &&
-                                                                s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);
-            if (upcoming3D > 0)
-                throw new BusinessRuleException("room_has_3d_showtimes",
-                    $"Phòng còn {upcoming3D} suất 3D sắp chiếu nên chưa thể bỏ hỗ trợ 3D.");
-        }
+            await EnsureNoneAsync(showtimes.Where(s => s.FormatCode == "3D" && s.StartsAtUtc > now), "room_has_3d_showtimes",
+                count => $"Phòng còn {count} suất 3D sắp chiếu nên chưa thể bỏ hỗ trợ 3D.", ct);
         if (room.IsActive && !input!.IsActive)
+            await EnsureNoneAsync(showtimes.Where(s => s.EndsAtUtc > now), "room_has_showtimes",
+                count => $"Phòng còn {count} suất đang chiếu hoặc sắp chiếu nên chưa chuyển sang bảo trì được.", ct);
+
+        var before = Snapshot(room);
+        await ResizeAsync(room, input!.Rows ?? room.RowCount, input.Columns ?? room.ColumnCount, ct);
+        room.AuditoriumName = name;
+        room.Supports3D = input.Supports3D;
+        room.IsActive = input.IsActive;
+        Audit(actor, "AuditoriumUpdated", "Auditorium", room.AuditoriumCode, new { name, changes = AuditDetails.Diff(before, Snapshot(room)) });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await rooms.RoomRowAsync(id, ct);
+    }
+
+    private static (string, object?)[] Snapshot(Auditorium room) =>
+    [
+        ("Tên phòng", room.AuditoriumName), ("Hỗ trợ 3D", room.Supports3D),
+        ("Trạng thái", room.IsActive ? "Hoạt động" : "Bảo trì"), ("Số hàng", room.RowCount), ("Số cột", room.ColumnCount)
+    ];
+
+    /// <summary>
+    /// Đổi số hàng, số cột của phòng chưa từng có suất chiếu. Loại ghế và ghế khóa đã chỉnh được giữ lại,
+    /// các hàng ghế đôi ở cuối phòng vẫn nằm cuối, hàng thêm mới là ghế thường.
+    /// </summary>
+    private async Task ResizeAsync(Auditorium room, short rows, short columns, CancellationToken ct)
+    {
+        if (rows == room.RowCount && columns == room.ColumnCount)
+            return;
+        if (rows is < 1 or > 26 || columns is < 1 or > 40)
+            throw BusinessRuleException.Invalid("invalid_room_size", "Phòng có 1–26 hàng (A–Z) và 1–40 cột.");
+        if (await db.Showtimes.AnyAsync(s => s.AuditoriumId == room.AuditoriumId, ct))
+            throw new BusinessRuleException("room_in_use", "Phòng đã có suất chiếu nên không đổi được số hàng và số cột.");
+
+        var layout = await rooms.SeatMapAsync(room.AuditoriumId, ct) ?? throw RoomNotFound();
+        var old = layout.Seats.ToLookup(seat => seat.Row);
+        int coupleRows = 0;
+        while (coupleRows < room.RowCount && old[room.RowCount - coupleRows] is var last && last.Any() &&
+               last.All(seat => seat.SeatType == "Sweetbox"))
+            coupleRows++;
+        if (coupleRows > 0 && (coupleRows >= rows || columns < 2))
+            throw BusinessRuleException.Invalid("invalid_room_size",
+                $"Phòng đang có {coupleRows} hàng ghế đôi ở cuối nên cần ít nhất {coupleRows + 1} hàng và 2 cột.");
+
+        var seats = new List<Seat>();
+        for (int row = 1; row <= rows; row++)
         {
-            int upcoming = await db.Showtimes.CountAsync(s => s.AuditoriumId == id &&
-                                                             s.StartsAtUtc > now && s.SalesStatus != "Cancelled", ct);
-            if (upcoming > 0)
-                throw new BusinessRuleException("room_has_showtimes",
-                    $"Phòng còn {upcoming} suất sắp chiếu. Hãy hủy hoặc dời các suất đó trước khi chuyển sang bảo trì.");
+            int source = row > rows - coupleRows ? row - rows + room.RowCount
+                : row <= room.RowCount - coupleRows ? row : 0;
+            var kept = old[source].Where(seat => seat.Column + seat.ColumnSpan - 1 <= columns).ToList();
+            string type = kept.MaxBy(seat => seat.Column)?.SeatType ?? (row > rows - coupleRows ? "Sweetbox" : "Standard");
+            int span = type == "Sweetbox" ? 2 : 1;
+            foreach (var seat in kept)
+                Add(row, seat.Column, seat.SeatType, seat.IsActive);
+            for (int column = kept.Select(seat => seat.Column + seat.ColumnSpan).DefaultIfEmpty(1).Max();
+                 column + span - 1 <= columns; column += span)
+                Add(row, column, type, true);
         }
 
-        room.AuditoriumName = name;
-        room.Supports3D = input!.Supports3D;
-        room.IsActive = input.IsActive;
-        Audit(actor, "AuditoriumUpdated", "Auditorium", room.AuditoriumCode, new { name, input.Supports3D, input.IsActive });
-        await db.SaveChangesAsync(ct);
-        return await rooms.RoomRowAsync(id, ct);
+        await db.Seats.Where(s => s.AuditoriumId == room.AuditoriumId).ExecuteDeleteAsync(ct);
+        db.Seats.AddRange(seats);
+        room.RowCount = rows;
+        room.ColumnCount = columns;
+
+        void Add(int row, int column, string type, bool active) => seats.Add(new Seat
+        {
+            AuditoriumId = room.AuditoriumId, SeatCode = $"{(char)('A' + row - 1)}{column:00}", RowNumber = (short)row,
+            ColumnNumber = (short)column, SeatType = type, IsActive = active
+        });
     }
 
     /// <summary>Chỉ xóa được phòng chưa từng có suất chiếu (kèm toàn bộ ghế); phòng đã dùng thì chuyển sang bảo trì.</summary>
@@ -427,8 +485,13 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
             throw BusinessRuleException.Invalid("invalid_duration", "Thời lượng phải từ 1 đến 600 phút.");
         if (!AgeRatings.Contains(input.AgeRating))
             throw BusinessRuleException.Invalid("invalid_age_rating", "Phân loại độ tuổi chỉ gồm P, K, C13, C16, C18.");
-        foreach (string? url in new[] { input.PosterUrl, input.TrailerUrl })
-            if (!string.IsNullOrWhiteSpace(url) &&
+    }
+
+    /// <summary>Chỉ kiểm tra đường dẫn vừa nhập: phim có sẵn poster dạng /images/… vẫn lưu được các phần khác.</summary>
+    private static void ValidateLinks(AdminMovieInput input, Movie? saved = null)
+    {
+        foreach (var (url, old) in new[] { (input.PosterUrl, saved?.PosterUrl), (input.TrailerUrl, saved?.TrailerUrl) })
+            if (!string.IsNullOrWhiteSpace(url) && url.Trim() != old?.Trim() &&
                 !(Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
                 throw BusinessRuleException.Invalid("invalid_url", "Đường dẫn poster/trailer phải bắt đầu bằng http:// hoặc https://.");
     }
@@ -481,8 +544,6 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
             movie.ApprovedByUserId = null;
             movie.ApprovedAtUtc = null;
         }
-        if (input.LicenseStatus == AdminLicenseStatus.Withdrawn)
-            movie.ReleaseStatus = ManagerMovieStatus.Stopped;
 
         Audit(actor, "MovieLicenseUpdated", "Movie", movie.MovieId.ToString(),
             new { movie.Title, From = oldStatus, To = input.LicenseStatus, input.LicenseStart, input.LicenseEnd });
@@ -506,13 +567,13 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         m.ReleaseDate, m.DistributorName, m.ContractNumber, m.LicenseStartDate, m.LicenseEndDate, m.LicenseStatus,
         m.StatusOn(Today()), m.ApprovedByUser?.DisplayName,
         m.ApprovedAtUtc is { } approved ? new DateTimeOffset(DateTime.SpecifyKind(approved, DateTimeKind.Utc)) : null,
-        showtimes, upcoming);
+        showtimes, upcoming, ManagerMovieStatus.StoppedByManager(m.ReleaseStatus, m.LicenseStatus, m.LicenseEndDate, Today()));
 
     private void Audit(int actor, string action, string type, string key, object details) =>
         db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actor, ActionCode = action, EntityType = type, EntityKey = key,
-            DetailsJson = JsonSerializer.Serialize(details), OccurredAtUtc = DateTime.UtcNow
+            DetailsJson = AuditDetails.Json(details), OccurredAtUtc = DateTime.UtcNow
         });
 
     private static DateOnly Today() => CinemaLocalTime.DateOf(DateTime.UtcNow);

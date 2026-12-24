@@ -33,6 +33,11 @@ public sealed record PosOrderDetail(PosOrderRow Order, string? Phone, string Cas
 
 public sealed record PosRefundInput(string? Reason, string? Note);
 public sealed record PosRefundReview(bool Approve, string? Note);
+/// <summary>Khoản hoàn do rạp gây ra mà người đang đăng nhập được duyệt cùng lúc.</summary>
+public sealed record PosRefundPick(int Id, decimal Amount);
+public sealed record PosRefundBatch(IReadOnlyList<int>? Ids);
+public sealed record PosRefundBatchFailure(int Id, string OrderCode, string Reason);
+public sealed record PosRefundBatchResult(int Approved, IReadOnlyList<PosRefundBatchFailure> Failures);
 public sealed record PosRefundPayout(int RefundId, string? BankReference, bool ConfirmedPriorPayout = false);
 public sealed record PosRefundQueue(int Page, int PageCount, int Total, IReadOnlyList<PosRefundSummary> Requests);
 

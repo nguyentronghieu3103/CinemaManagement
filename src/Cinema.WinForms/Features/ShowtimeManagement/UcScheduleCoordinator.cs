@@ -274,6 +274,14 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 ManagerShowtimeStatus.SalesClosed => $"Dừng bán suất {target}? Vé đã bán vẫn giữ nguyên.",
                 _ => $"Hủy suất {target}? Hệ thống sẽ ngừng soát vé và đưa các đơn đã thanh toán vào hàng duyệt hoàn toàn bộ."
             };
+            if (status == ManagerShowtimeStatus.Cancelled && row.SoldTickets > 0)
+            {
+                bool canReview = true;
+                if (!await ManagerUi.RunAsync(this, async () => canReview = await api.HasOtherRefundReviewerAsync(lifetime.Token)))
+                    return;
+                if (!canReview)
+                    question += "\n\n⚠ " + ManagerUi.NoRefundReviewer;
+            }
             if (MessageBox.Show(FindForm(), question, "Trạng thái suất chiếu", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question) != DialogResult.Yes)
                 return;

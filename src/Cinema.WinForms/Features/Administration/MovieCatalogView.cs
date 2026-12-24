@@ -28,7 +28,7 @@ internal sealed class MovieCatalogView : AdminView
     private readonly ComboBox licenseFilter = ManagerUi.FilterBox(195, ["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
     private readonly DataGridView grid = AdminUi.Grid(("title", "Tên phim", 150), ("genre", "Thể loại", 75),
         ("minutes", "Phút", 40), ("age", "Tuổi", 40), ("distributor", "Nhà phát hành", 100), ("license", "Bản quyền", 130),
-        ("licenseStatus", "Cấp phép", 85), ("release", "Trạng thái chiếu", 75), ("showtimes", "Suất (sắp/tổng)", 65));
+        ("licenseStatus", "Cấp phép", 85), ("release", "Trạng thái chiếu", 115), ("showtimes", "Suất (sắp/tổng)", 65));
     private readonly Label pageLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 8, 0) };
     private readonly Button prev = AdminUi.Sized(UiTheme.SecondaryButton("‹"), 40);
     private readonly Button next = AdminUi.Sized(UiTheme.SecondaryButton("›"), 40);
@@ -48,7 +48,7 @@ internal sealed class MovieCatalogView : AdminView
     private readonly Label errGenre;
     private readonly Label errReleaseDate;
     private readonly Label errLicenseDates = AdminUi.ErrorLabel();
-    private readonly Button saveInfo = UiTheme.SuccessButton("LƯU THÔNG TIN PHIM (F2)");
+    private readonly Button save = UiTheme.SuccessButton("LƯU PHIM VÀ BẢN QUYỀN (F2)");
 
     private readonly Label licenseSection = AdminUi.Section("Cấp phép bản quyền");
     private readonly ComboBox distributor = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 160 };
@@ -57,7 +57,6 @@ internal sealed class MovieCatalogView : AdminView
     private readonly DateTimePicker licenseEnd = AdminUi.OptionalDate();
     private readonly ComboBox licenseStatus = ManagerUi.FilterBox(200, LicenseStatuses.Select(s => s.Label).ToArray());
     private readonly Label licenseInfo = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, MaximumSize = new System.Drawing.Size(330, 0) };
-    private readonly Button saveLicense = UiTheme.PrimaryButton("Lưu cấp phép");
     private readonly Button deleteMovie = UiTheme.DangerOutlineButton("Xóa phim khỏi danh mục");
     private readonly Button createMovie = UiTheme.SuccessButton("THÊM PHIM (F2)");
 
@@ -97,7 +96,6 @@ internal sealed class MovieCatalogView : AdminView
         AdminUi.AddField(stack, "Trailer (URL)", trailerUrl);
         AdminUi.AddField(stack, "Diễn viên", castText);
         AdminUi.AddField(stack, "Tóm tắt nội dung", synopsis);
-        AdminUi.AddButton(stack, saveInfo, 12);
 
         stack.Controls.Add(licenseSection);
         AdminUi.AddField(stack, "Nhà phát hành", distributor);
@@ -108,7 +106,7 @@ internal sealed class MovieCatalogView : AdminView
         AdminUi.AddField(stack, "Trạng thái cấp phép", licenseStatus);
         licenseInfo.Margin = new Padding(0, 8, 0, 0);
         stack.Controls.Add(licenseInfo);
-        AdminUi.AddButton(stack, saveLicense);
+        AdminUi.AddButton(stack, save, 12);
         AdminUi.AddButton(stack, deleteMovie, 18);
         AdminUi.AddButton(stack, createMovie, 12);
 
@@ -124,9 +122,8 @@ internal sealed class MovieCatalogView : AdminView
         add.Click += (_, _) => StartCreate();
         grid.CellClick += async (_, e) => { if (e.RowIndex >= 0) await ShowSelectedAsync(); };
         grid.KeyUp += async (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) await ShowSelectedAsync(); };
-        saveInfo.Click += async (_, _) => await SaveInfoAsync();
+        save.Click += async (_, _) => await SaveAsync();
         createMovie.Click += async (_, _) => await CreateAsync();
-        saveLicense.Click += async (_, _) => await SaveLicenseAsync();
         deleteMovie.Click += async (_, _) => await DeleteAsync();
         title.TextChanged += (_, _) => AdminUi.SetError(errTitle, null);
         genre.TextChanged += (_, _) => AdminUi.SetError(errGenre, null);
@@ -181,9 +178,10 @@ internal sealed class MovieCatalogView : AdminView
         foreach (var m in result.Items)
         {
             int index = grid.Rows.Add(m.Title, m.Genre, m.DurationMinutes, m.AgeRating, m.DistributorName ?? "—",
-                Period(m.LicenseStart, m.LicenseEnd), LicenseLabel(m.LicenseStatus), ManagerMovieStatus.Display(m.ReleaseStatus),
+                Period(m.LicenseStart, m.LicenseEnd), LicenseLabel(m.LicenseStatus), ReleaseLabel(m.ReleaseStatus, m.StoppedByManager),
                 $"{m.UpcomingShowtimes}/{m.Showtimes}");
             grid.Rows[index].Tag = m;
+            grid.Rows[index].Cells["release"].ToolTipText = ReleaseLabel(m.ReleaseStatus, m.StoppedByManager);
             grid.Rows[index].Cells["licenseStatus"].Style.ForeColor = LicenseColor(m.LicenseStatus);
         }
 
@@ -236,17 +234,17 @@ internal sealed class MovieCatalogView : AdminView
         licenseStatus.SelectedIndex = Math.Max(0, Array.FindIndex(LicenseStatuses, s => s.Code == m.LicenseStatus));
         string approved = m.ApprovedBy is null ? "Chưa có người duyệt."
             : $"Duyệt bởi {m.ApprovedBy}{(m.ApprovedAt is { } at ? " lúc " + AdminUi.LocalTime(at) : "")}.";
-        licenseInfo.Text = $"{approved}\nTrạng thái chiếu: {ManagerMovieStatus.Display(m.ReleaseStatus)} · {m.UpcomingShowtimes} suất sắp chiếu / {m.Showtimes} suất.";
+        licenseInfo.Text = $"{approved}\nTrạng thái chiếu: {ReleaseLabel(m.ReleaseStatus, m.StoppedByManager)} · {m.UpcomingShowtimes} suất sắp chiếu / {m.Showtimes} suất.";
         deleteMovie.Enabled = m.Showtimes == 0;
         SetCreating(false);
     }
 
-    /// <summary>Thêm phim: nhập cả bản quyền rồi lưu một lần. Phim đã có: lưu thông tin và cấp phép riêng.</summary>
+    /// <summary>Thêm phim: nhập cả bản quyền rồi lưu một lần. Phim đã có cũng lưu cả hai phần bằng một nút.</summary>
     private void SetCreating(bool creating)
     {
         createMovie.Visible = creating;
-        saveInfo.Visible = licenseInfo.Visible = saveLicense.Visible = deleteMovie.Visible = !creating;
-        SaveShortcut = creating ? createMovie : saveInfo;
+        save.Visible = licenseInfo.Visible = deleteMovie.Visible = !creating;
+        SaveShortcut = creating ? createMovie : save;
     }
 
     private void StartCreate()
@@ -310,7 +308,7 @@ internal sealed class MovieCatalogView : AdminView
         if (info is null || license is null)
             return;
         AdminMovieDetail? saved = null;
-        if (!await RunAsync(async () => saved = await api.CreateMovieAsync(new AdminMovieCreateInput(info, license), CancellationToken.None)) || saved is null)
+        if (!await RunAsync(async () => saved = await api.CreateMovieAsync(new AdminMovieSaveInput(info, license), CancellationToken.None)) || saved is null)
             return;
         AdminUi.Info(FindForm(), $"Đã thêm phim \"{saved.Title}\" ({LicenseLabel(saved.LicenseStatus)}).");
         Fill(saved);
@@ -318,15 +316,25 @@ internal sealed class MovieCatalogView : AdminView
         await ReloadAsync(saved.Id);
     }
 
-    private async Task SaveInfoAsync()
+    /// <summary>Lưu thông tin phim và bản quyền cùng một lần; ngày khởi chiếu được so với hạn bản quyền vừa nhập.</summary>
+    private async Task SaveAsync()
     {
-        if (current is not { } movie || ReadInfo() is not { } input)
+        if (current is not { } movie)
+            return;
+        var info = ReadInfo();
+        var license = ReadLicense(AdminUi.DateValue(releaseDate));
+        if (info is null || license is null)
+            return;
+        if (license.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn && license.LicenseStatus != movie.LicenseStatus &&
+            !AdminUi.Confirm(FindForm(), $"Chuyển phim \"{movie.Title}\" sang {LicenseLabel(license.LicenseStatus)}? Quản lý sẽ không xếp được suất mới cho phim này."))
             return;
         AdminMovieDetail? saved = null;
-        if (!await RunAsync(async () => saved = await api.UpdateMovieAsync(movie.Id, input, CancellationToken.None)) || saved is null)
+        if (!await RunAsync(async () => saved = await api.UpdateMovieAsync(movie.Id, new AdminMovieSaveInput(info, license), CancellationToken.None)) || saved is null)
             return;
-        AdminUi.Info(FindForm(), $"Đã lưu thông tin phim \"{saved.Title}\".");
+        AdminUi.Info(FindForm(), $"Đã lưu phim \"{saved.Title}\" ({LicenseLabel(saved.LicenseStatus)})." +
+            (saved.StoppedByManager ? "\n\nQuản lý đang ngừng chiếu phim này. Nhờ Quản lý bấm \"Chiếu lại\" nếu muốn chiếu tiếp." : ""));
         Fill(saved);
+        await LoadDistributorsAsync();
         await ReloadAsync(saved.Id);
     }
 
@@ -335,32 +343,19 @@ internal sealed class MovieCatalogView : AdminView
     {
         string status = LicenseStatuses[Math.Max(0, licenseStatus.SelectedIndex)].Code;
         DateOnly? from = AdminUi.DateValue(licenseStart), to = AdminUi.DateValue(licenseEnd);
-        string? problem = from is { } a && to is { } b && b < a ? "Ngày hết hạn bản quyền phải sau ngày bắt đầu."
+        var input = new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text), from, to, status);
+        // Không sửa bản quyền thì không bắt nhập lại, để phim hết hạn vẫn sửa được thông tin khác.
+        bool unchanged = current is { } m && input == new AdminMovieLicenseInput(m.DistributorName, m.ContractNumber,
+            m.LicenseStart, m.LicenseEnd, m.LicenseStatus);
+        string? problem = unchanged ? release != current!.ReleaseDate && release > to ? "Ngày khởi chiếu không được sau ngày hết hạn bản quyền." : null
+            : from is { } a && to is { } b && b < a ? "Ngày hết hạn bản quyền phải sau ngày bắt đầu."
             : to is not null && from is null ? "Có ngày hết hạn thì phải có ngày bắt đầu bản quyền."
             : status == AdminLicenseStatus.Approved && (from is null || to is null) ? "Cho phép chiếu cần có ngày bắt đầu và ngày hết hạn bản quyền."
             : status == AdminLicenseStatus.Approved && to < Today ? "Ngày hết hạn bản quyền đã qua, không thể cho phép chiếu."
             : release > to ? "Ngày khởi chiếu không được sau ngày hết hạn bản quyền."
             : null;
         AdminUi.SetError(errLicenseDates, problem);
-        return problem is null
-            ? new AdminMovieLicenseInput(Blank(distributor.Text), Blank(contractNumber.Text), from, to, status)
-            : null;
-    }
-
-    private async Task SaveLicenseAsync()
-    {
-        if (current is not { } movie || ReadLicense(movie.ReleaseDate) is not { } input)
-            return;
-        if (input.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn && input.LicenseStatus != movie.LicenseStatus &&
-            !AdminUi.Confirm(FindForm(), $"Chuyển phim \"{movie.Title}\" sang {LicenseLabel(input.LicenseStatus)}? Quản lý sẽ không xếp được suất mới cho phim này."))
-            return;
-        AdminMovieDetail? saved = null;
-        if (!await RunAsync(async () => saved = await api.UpdateLicenseAsync(movie.Id, input, CancellationToken.None)) || saved is null)
-            return;
-        AdminUi.Info(FindForm(), $"Đã lưu cấp phép: {LicenseLabel(saved.LicenseStatus)}.");
-        Fill(saved);
-        await LoadDistributorsAsync();
-        await ReloadAsync(saved.Id);
+        return problem is null ? input : null;
     }
 
     private async Task DeleteAsync()
@@ -374,6 +369,9 @@ internal sealed class MovieCatalogView : AdminView
         StartCreate();
         await ReloadAsync();
     }
+
+    private static string ReleaseLabel(string status, bool stoppedByManager) =>
+        stoppedByManager ? "Quản lý đang ngừng chiếu" : ManagerMovieStatus.Display(status);
 
     internal static string LicenseLabel(string code) =>
         LicenseStatuses.FirstOrDefault(s => s.Code == code).Label ?? code;

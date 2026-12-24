@@ -30,6 +30,9 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminAccountRow> UpdateAccountAsync(int id, AdminAccountInput input, CancellationToken ct) =>
         SendAsync<AdminAccountRow, AdminAccountInput>(HttpMethod.Put, $"{Root}/accounts/{id}", input, ct);
 
+    internal Task<AdminAccountWork> GetAccountWorkAsync(int id, CancellationToken ct) =>
+        GetAsync<AdminAccountWork>($"{Root}/accounts/{id}/work", ct);
+
     internal Task<AdminAccountRow> SetAccountStatusAsync(int id, bool isActive, CancellationToken ct) =>
         SendAsync<AdminAccountRow, AdminAccountStatusInput>(HttpMethod.Put, $"{Root}/accounts/{id}/status",
             new AdminAccountStatusInput(isActive), ct);
@@ -54,9 +57,14 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminCinemaSettings> UpdateSettingsAsync(AdminCinemaSettings input, CancellationToken ct) =>
         SendAsync<AdminCinemaSettings, AdminCinemaSettings>(HttpMethod.Put, $"{Root}/settings", input, ct);
 
+    internal Task<ManagerUpcomingShowtime[]> GetShowtimesOutsideHoursAsync(CancellationToken ct) =>
+        GetAsync<ManagerUpcomingShowtime[]>($"{Root}/settings/showtimes-outside-hours", ct);
+
     // ---- Nhật ký hoạt động ----
-    internal Task<AdminAuditPage> GetAuditAsync(string? action, int page, int size, CancellationToken ct) =>
-        GetAsync<AdminAuditPage>($"{Root}/audit?action={Escape(action)}&page={page}&size={size}", ct);
+    internal Task<AdminAuditPage> GetAuditAsync(string? action, DateOnly? from, DateOnly? to, string? user, int page, int size,
+        CancellationToken ct) =>
+        GetAsync<AdminAuditPage>($"{Root}/audit?action={Escape(action)}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}" +
+                                 $"&user={Escape(user)}&page={page}&size={size}", ct);
 
     // ---- Danh mục phim & cấp phép ----
     internal Task<AdminMoviePage> GetMoviesAsync(string? search, string? licenseStatus, string? distributor, int page,
@@ -67,14 +75,11 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminMovieDetail> GetMovieAsync(int id, CancellationToken ct) =>
         GetAsync<AdminMovieDetail>($"{Root}/movies/{id}", ct);
 
-    internal Task<AdminMovieDetail> CreateMovieAsync(AdminMovieCreateInput input, CancellationToken ct) =>
-        SendAsync<AdminMovieDetail, AdminMovieCreateInput>(HttpMethod.Post, $"{Root}/movies", input, ct);
+    internal Task<AdminMovieDetail> CreateMovieAsync(AdminMovieSaveInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieSaveInput>(HttpMethod.Post, $"{Root}/movies", input, ct);
 
-    internal Task<AdminMovieDetail> UpdateMovieAsync(int id, AdminMovieInput input, CancellationToken ct) =>
-        SendAsync<AdminMovieDetail, AdminMovieInput>(HttpMethod.Put, $"{Root}/movies/{id}", input, ct);
-
-    internal Task<AdminMovieDetail> UpdateLicenseAsync(int id, AdminMovieLicenseInput input, CancellationToken ct) =>
-        SendAsync<AdminMovieDetail, AdminMovieLicenseInput>(HttpMethod.Put, $"{Root}/movies/{id}/license", input, ct);
+    internal Task<AdminMovieDetail> UpdateMovieAsync(int id, AdminMovieSaveInput input, CancellationToken ct) =>
+        SendAsync<AdminMovieDetail, AdminMovieSaveInput>(HttpMethod.Put, $"{Root}/movies/{id}", input, ct);
 
     internal Task DeleteMovieAsync(int id, CancellationToken ct) =>
         SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/movies/{id}", null, ct);
@@ -136,19 +141,35 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task<AdminIntegrityReport> GetIntegrityAsync(CancellationToken ct) =>
         GetAsync<AdminIntegrityReport>($"{Root}/maintenance/integrity", ct);
 
+    internal Task<AdminIntegrityDetails> GetIntegrityDetailsAsync(string key, CancellationToken ct) =>
+        GetAsync<AdminIntegrityDetails>($"{Root}/maintenance/integrity/{Escape(key)}", ct);
+
+    internal Task<AdminMissingRefundResult> CreateMissingRefundsAsync(CancellationToken ct) =>
+        SendAsync<AdminMissingRefundResult, object?>(HttpMethod.Post, $"{Root}/maintenance/missing-refunds", null, ct);
+
+    /// <summary>Có Quản lý hoặc Admin khác đang hoạt động để duyệt khoản hoàn sắp tạo không.</summary>
+    internal Task<bool> HasOtherRefundReviewerAsync(CancellationToken ct) =>
+        GetAsync<bool>("api/internal/refund-reviewers/other", ct);
+
     internal Task<AdminCleanupResult> CleanupAsync(string password, CancellationToken ct) =>
         SendAsync<AdminCleanupResult, AdminReauthInput>(HttpMethod.Post, $"{Root}/maintenance/cleanup",
             new AdminReauthInput(password), ct);
 
     // ---- Sao lưu & phục hồi ----
+    /// <summary>Dữ liệu lớn có thể cần vài phút để sao lưu hoặc phục hồi.</summary>
+    private static readonly TimeSpan BackupTimeout = TimeSpan.FromMinutes(10);
+
+    internal Task<AdminRestoreCheck> GetRestoreCheckAsync(CancellationToken ct) =>
+        GetAsync<AdminRestoreCheck>($"{Root}/backups/restore-check", ct);
+
     internal Task<AdminBackupOverview> GetBackupsAsync(CancellationToken ct) =>
         GetAsync<AdminBackupOverview>($"{Root}/backups", ct);
 
     internal Task<AdminBackupRow> BackupAsync(CancellationToken ct) =>
-        SendAsync<AdminBackupRow, object?>(HttpMethod.Post, $"{Root}/backups", null, ct);
+        SendAsync<AdminBackupRow, object?>(HttpMethod.Post, $"{Root}/backups", null, ct, BackupTimeout);
 
-    internal Task RestoreAsync(int backupId, string password, CancellationToken ct) =>
-        SendNoContentAsync(HttpMethod.Post, $"{Root}/backups/{backupId}/restore", new AdminReauthInput(password), ct);
+    internal Task<AdminRestoreResult> RestoreAsync(int backupId, AdminRestoreInput input, CancellationToken ct) =>
+        SendAsync<AdminRestoreResult, AdminRestoreInput>(HttpMethod.Post, $"{Root}/backups/{backupId}/restore", input, ct, BackupTimeout);
 
     internal Task DeleteBackupFileAsync(int backupId, CancellationToken ct) =>
         SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/backups/{backupId}", null, ct);
@@ -177,6 +198,8 @@ internal sealed class InternalAdminApiClient(HttpClient http)
 
     private sealed record NextCode(string Code);
 
+    private sealed record AdminProblem(string? Code, string? Detail, ManagerUpcomingShowtime[]? Showtimes);
+
     // ---- HTTP ----
     private async Task<T> GetAsync<T>(string path, CancellationToken ct)
     {
@@ -186,9 +209,11 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     }
 
     private async Task<TResult> SendAsync<TResult, TInput>(HttpMethod method, string path, TInput input,
-        CancellationToken ct)
+        CancellationToken ct, TimeSpan? timeout = null)
     {
         using var request = new HttpRequestMessage(method, path);
+        if (timeout is { } longer)
+            request.Options.Set(SessionHandler.TimeoutOption, longer);
         if (input is not null)
             request.Content = JsonContent.Create(input);
         using var response = await http.SendAsync(request, ct);
@@ -212,9 +237,9 @@ internal sealed class InternalAdminApiClient(HttpClient http)
 
         if (response.Content.Headers.ContentType?.MediaType == "application/problem+json")
         {
-            var problem = await response.Content.ReadFromJsonAsync<PosSeatHoldProblem>(ct);
+            var problem = await response.Content.ReadFromJsonAsync<AdminProblem>(ct);
             if (problem?.Code is not null)
-                throw new PosPaymentApiException(problem.Code, problem.Detail ?? "Máy chủ từ chối yêu cầu.");
+                throw new PosPaymentApiException(problem.Code, problem.Detail ?? "Máy chủ từ chối yêu cầu.", problem.Showtimes);
         }
 
         if (response.StatusCode == HttpStatusCode.Forbidden)

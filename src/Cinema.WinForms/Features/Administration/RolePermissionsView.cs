@@ -8,14 +8,15 @@ namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>
 /// Ma trận quyền theo vai trò (Quản lý, Nhân viên). Bỏ tick "Xem" thì các quyền còn lại của chức năng đó bị bỏ và khóa;
-/// ô xám là thao tác chức năng đó không có.
+/// ô xám là thao tác chức năng đó không có. Nhân viên được bán vé thì luôn có đủ quyền "Mở & bàn giao ca".
 /// </summary>
 internal sealed class RolePermissionsView : AdminView
 {
     private static readonly (string Code, string Label)[] Actions =
     [
         (PermissionCatalog.View, "Xem"), (PermissionCatalog.Create, "Thêm"), (PermissionCatalog.Edit, "Sửa"),
-        (PermissionCatalog.Delete, "Xóa"), (PermissionCatalog.Export, "Xuất")
+        (PermissionCatalog.Delete, "Xóa"), (PermissionCatalog.Export, "Xuất"),
+        (PermissionCatalog.Approve, "Duyệt")
     ];
 
     private readonly InternalAdminApiClient api;
@@ -58,12 +59,17 @@ internal sealed class RolePermissionsView : AdminView
         };
         grid.CellValueChanged += (_, e) =>
         {
-            if (!updating && e.RowIndex >= 0 && grid.Columns[e.ColumnIndex].Name == PermissionCatalog.View)
+            if (updating || e.RowIndex < 0)
+                return;
+            if (grid.Columns[e.ColumnIndex].Name == PermissionCatalog.View)
                 ApplyViewRule(grid.Rows[e.RowIndex]);
+            ApplyShiftRule(grant: true);
         };
 
-        var hint = AdminUi.Note("Admin luôn có toàn quyền. Các ô hiển thị dấu gạch ngang (—) là thao tác không tồn tại ở chức năng đó; bỏ tick \"Xem\" sẽ tự khóa các quyền còn lại của dòng.");
-        hint.Height = 42;
+        var hint = AdminUi.Note("Admin luôn có toàn quyền. Các ô hiển thị dấu gạch ngang (—) là thao tác không tồn tại ở chức năng đó; bỏ tick \"Xem\" sẽ tự khóa các quyền còn lại của dòng. " +
+            "Nhân viên được bán vé thì tự có quyền \"Mở & bàn giao ca\".");
+        hint.UseMnemonic = false;
+        hint.Height = 48;
         hint.Margin = new Padding(0, 0, 0, 8);
 
         card.Controls.Add(grid);
@@ -118,6 +124,7 @@ internal sealed class RolePermissionsView : AdminView
             }
             ApplyViewRule(row);
         }
+        ApplyShiftRule(grant: false);
         updating = false;
         grid.ClearSelection();
     }
@@ -143,9 +150,43 @@ internal sealed class RolePermissionsView : AdminView
         updating = wasUpdating;
     }
 
+    /// <summary>
+    /// Bán vé cần ca đang mở: khi Nhân viên có quyền bán thì các ô quyền ca được tick và khóa lại.
+    /// Lúc mới tải (grant = false) chỉ khóa ô đã tick, để hiện đúng những gì đang lưu.
+    /// </summary>
+    private void ApplyShiftRule(bool grant)
+    {
+        if (loadedRole != "Employee" || Row("sales") is not { } sales || Row("shifts") is not { Tag: PermissionCatalog.Feature feature } shifts)
+            return;
+        bool required = sales.Cells[PermissionCatalog.Create].Value is true;
+        bool wasUpdating = updating;
+        updating = true;
+        if (required && grant)
+            foreach (string action in feature.Actions)
+                shifts.Cells[action].Value = true;
+        ApplyViewRule(shifts);
+        var view = shifts.Cells[PermissionCatalog.View];
+        view.ReadOnly = false;
+        view.Style.BackColor = UiTheme.CardBg;
+        if (required)
+            foreach (string action in feature.Actions)
+                if (shifts.Cells[action] is { Value: true } cell)
+                {
+                    cell.ReadOnly = true;
+                    cell.Style.BackColor = UiTheme.MainBg;
+                }
+        foreach (string action in feature.Actions)
+            shifts.Cells[action].ToolTipText = required ? "Cần có vì Nhân viên đang được bán vé." : "";
+        updating = wasUpdating;
+    }
+
+    private DataGridViewRow? Row(string code) => grid.Rows.Cast<DataGridViewRow>()
+        .FirstOrDefault(row => row.Tag is PermissionCatalog.Feature feature && feature.Code == code);
+
     private async Task SaveAsync()
     {
         grid.EndEdit();
+        ApplyShiftRule(grant: true);
         var items = new List<AdminPermission>();
         foreach (DataGridViewRow row in grid.Rows)
         {

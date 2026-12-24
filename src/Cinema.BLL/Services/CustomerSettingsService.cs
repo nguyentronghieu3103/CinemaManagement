@@ -1,4 +1,5 @@
 using Cinema.DAL.Data;
+using Cinema.DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
@@ -18,29 +19,12 @@ public sealed record CustomerCinemaSettingsDto(
 
 public sealed class CustomerSettingsService(CinemaDbContext db)
 {
-    internal const string DefaultCinemaName = "Storyline Cinema";
-
     public async Task<CustomerCinemaSettingsDto> GetEffectiveSettingsAsync(CancellationToken ct = default)
     {
-        var row = await db.CinemaSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        if (row is null)
-        {
-            return new CustomerCinemaSettingsDto(
-                CinemaName: DefaultCinemaName,
-                Address: "123 Điện Biên Phủ, P.15, Q. Bình Thạnh, TP.HCM",
-                Hotline: "1900 8888",
-                OpensAt: "08:00",
-                ClosesAt: "23:00",
-                SeatHoldMinutes: 10,
-                SalesCutoffMinutes: 15,
-                RefundCutoffMinutes: 60,
-                FixedRefundFee: 10_000m,
-                GateOpensBeforeMinutes: 30,
-                GateClosesAfterStartMinutes: 15);
-        }
+        var row = await db.CinemaSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? CinemaSetting.CreateDefault();
 
         string name = string.IsNullOrWhiteSpace(row.CinemaName)
-            ? DefaultCinemaName
+            ? CinemaSetting.DefaultCinemaName
             : row.CinemaName.Trim();
 
         string address = string.IsNullOrWhiteSpace(row.Address) || row.Address.Contains("Chưa cấu hình", StringComparison.OrdinalIgnoreCase)

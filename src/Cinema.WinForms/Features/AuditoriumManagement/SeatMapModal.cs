@@ -228,8 +228,13 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             saving = true;
             UpdateSaveState();
             ManagerSeatLockImpact[] impact = [];
+            bool canReview = true;
             if (!await ManagerUi.RunAsync(this, async () =>
-                    impact = await api.GetSeatLockImpactAsync(auditoriumId, input, lifetime.Token)))
+                {
+                    impact = await api.GetSeatLockImpactAsync(auditoriumId, input, lifetime.Token);
+                    if (impact.Any(order => order.SkipReason is null))
+                        canReview = await api.HasOtherRefundReviewerAsync(lifetime.Token);
+                }))
             {
                 saving = false;
                 UpdateSaveState();
@@ -238,7 +243,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             int refundCount = impact.Count(order => order.SkipReason is null);
             if (impact.Length > 0)
             {
-                using var confirm = new SeatLockImpactModal(impact);
+                using var confirm = new SeatLockImpactModal(impact, canReview);
                 if (confirm.ShowDialog(this) != DialogResult.OK)
                 {
                     saving = false;
@@ -260,7 +265,8 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             if (saved)
             {
                 MessageBox.Show(this, "Đã lưu sơ đồ ghế. Các suất sắp chiếu dùng sơ đồ mới khi mở lại màn chọn ghế." +
-                    (refundCount > 0 ? $"\n\nĐã tạo khoản hoàn cho {refundCount} hóa đơn. Người khác (Quản lý hoặc Admin) cần duyệt các khoản này." : ""),
+                    (refundCount > 0 ? $"\n\nĐã tạo khoản hoàn cho {refundCount} hóa đơn. " +
+                        (canReview ? "Người khác (Quản lý hoặc Admin) cần duyệt các khoản này." : ManagerUi.NoRefundReviewer) : ""),
                     "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
             }

@@ -10,6 +10,10 @@ internal static class ManagerUi
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
+    internal const string NoRefundReviewer =
+        "Không còn Quản lý hoặc Admin nào khác đang hoạt động để duyệt khoản hoàn. " +
+        "Hãy tạo hoặc mở khóa một tài khoản Quản lý (có quyền Duyệt hoàn tiền) để duyệt.";
+
     internal static string Money(decimal value) => value.ToString("#,##0", Vi) + " đ";
 
     internal static string Money(decimal? value) => value is { } amount ? Money(amount) : "—";
@@ -73,6 +77,15 @@ internal static class ManagerUi
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
             return false; // Người dùng đã chọn Đăng xuất ở cửa sổ hết phiên.
+        }
+        catch (PosPaymentApiException ex) when (ex.Showtimes is { Count: > 0 } showtimes)
+        {
+            if (!owner.IsDisposed)
+            {
+                using var modal = new ShowtimeListModal("Còn suất đang vướng", ex.Message, showtimes);
+                modal.ShowDialog(form ?? owner);
+            }
+            return false;
         }
         catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException
                                        or OperationCanceledException)

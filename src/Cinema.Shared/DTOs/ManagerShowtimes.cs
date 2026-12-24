@@ -31,9 +31,9 @@ public sealed record ManagerShowtimeRow(int Id, string Code, int AuditoriumId, s
         ? "Hết giờ bán" : ManagerShowtimeStatus.Display(SalesStatus);
 }
 
-/// <summary>Suất sắp chiếu của một phim. PaidOrders/PaidAmount là số hóa đơn và số tiền phải hoàn nếu hủy suất.</summary>
+/// <summary>Suất chưa hủy của một phim hoặc phòng. PaidOrders/PaidAmount là số hóa đơn và số tiền phải hoàn nếu hủy suất.</summary>
 public sealed record ManagerUpcomingShowtime(int Id, string Code, string Auditorium, DateTimeOffset StartsAt,
-    string SalesStatus, int SoldTickets, int PaidOrders, decimal PaidAmount);
+    string SalesStatus, int SoldTickets, int PaidOrders, decimal PaidAmount, string Movie = "");
 
 public sealed record ManagerMovieOption(int Id, string Title, int DurationMinutes, string ReleaseStatus,
     DateOnly? ReleaseDate);
@@ -41,7 +41,7 @@ public sealed record ManagerMovieOption(int Id, string Title, int DurationMinute
 public sealed record ManagerRoomOption(int Id, string Name, bool Supports3D);
 
 public sealed record ManagerShowtimeOptions(IReadOnlyList<ManagerMovieOption> Movies,
-    IReadOnlyList<ManagerRoomOption> Rooms, int CleanupMinutes);
+    IReadOnlyList<ManagerRoomOption> Rooms, int CleanupMinutes, TimeOnly OpensAt, TimeOnly ClosesAt);
 
 /// <summary>StartsAtLocal là giờ Việt Nam (UTC+7), không kèm múi giờ.</summary>
 public sealed record ManagerShowtimeInput(int MovieId, int AuditoriumId, string Format, DateTime StartsAtLocal);

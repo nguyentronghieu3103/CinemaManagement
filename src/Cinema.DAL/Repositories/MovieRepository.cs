@@ -41,23 +41,9 @@ public sealed class MovieRepository(CinemaDbContext db)
             showtime.SalesStatus != "Cancelled" && showtime.StartsAtUtc > nowUtc, ct);
 
     /// <summary>Các suất chưa hủy, chưa bắt đầu của phim, kèm số vé và tiền đã thu.</summary>
-    public async Task<List<ManagerUpcomingShowtime>> UpcomingListAsync(int movieId, DateTime nowUtc, CancellationToken ct)
-    {
-        var rows = await db.Showtimes.AsNoTracking()
-            .Where(showtime => showtime.MovieId == movieId && showtime.SalesStatus != "Cancelled" && showtime.StartsAtUtc > nowUtc)
-            .OrderBy(showtime => showtime.StartsAtUtc).ThenBy(showtime => showtime.ShowtimeId)
-            .Select(showtime => new
-            {
-                showtime.ShowtimeId, Room = showtime.Auditorium.AuditoriumName, showtime.StartsAtUtc, showtime.SalesStatus,
-                Sold = db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null),
-                Orders = showtime.Orders.Count(order => order.Status == "Paid" && !order.PaymentNeedsReview),
-                Amount = showtime.Orders.Where(order => order.Status == "Paid" && !order.PaymentNeedsReview)
-                    .Sum(order => order.TotalAmount) ?? 0
-            }).ToListAsync(ct);
-        return rows.Select(row => new ManagerUpcomingShowtime(row.ShowtimeId, $"SC-{row.ShowtimeId}", row.Room,
-            new DateTimeOffset(row.StartsAtUtc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset),
-            row.SalesStatus, row.Sold, row.Orders, row.Amount)).ToList();
-    }
+    public Task<List<ManagerUpcomingShowtime>> UpcomingListAsync(int movieId, DateTime nowUtc, CancellationToken ct) =>
+        db.Showtimes.Where(showtime => showtime.MovieId == movieId && showtime.SalesStatus != "Cancelled" &&
+            showtime.StartsAtUtc > nowUtc).ToImpactListAsync(db, ct);
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

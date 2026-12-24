@@ -23,7 +23,7 @@ public sealed class ManagerShowtimesController(ShowtimeService showtimes) : Mana
 
     [HttpPut("{id:int}/pricing")]
     public Task<IActionResult> Pricing(int id, ManagerPricingInput input, CancellationToken ct) =>
-        RunAsync(_ => showtimes.UpdatePricingAsync(id, input, ct));
+        RunAsync(actor => showtimes.UpdatePricingAsync(id, actor, input, ct));
 
     /// <summary>Mở bán / dừng bán / hủy suất.</summary>
     [HttpPut("{id:int}/status")]

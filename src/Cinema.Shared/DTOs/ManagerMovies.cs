@@ -10,7 +10,7 @@ public static class ManagerMovieStatus
 
     /// <summary>
     /// Trạng thái chiếu trong ngày, tính từ ngày khởi chiếu và thời hạn bản quyền. Cột Movies.ReleaseStatus chỉ còn
-    /// ý nghĩa khi bằng Stopped (Quản lý ngừng sớm hoặc Admin ngừng phát hành); giá trị khác nghĩa là chạy theo ngày.
+    /// ý nghĩa khi bằng Stopped (chỉ Quản lý đặt và gỡ); giá trị khác nghĩa là chạy theo ngày.
     /// Khi đổi quy tắc, sửa cả MovieStatusQueries (bản chạy trong SQL).
     /// </summary>
     public static string Current(string storedStatus, string licenseStatus, DateOnly? releaseDate,
@@ -22,6 +22,10 @@ public static class ManagerMovieStatus
         return licenseStatus == AdminLicenseStatus.Approved && releaseDate <= today && !(licenseStart > today)
             ? NowShowing : ComingSoon;
     }
+
+    /// <summary>Phim còn phép chiếu nhưng Quản lý đang đặt dấu ngừng chiếu; chỉ Quản lý gỡ được bằng "Chiếu lại".</summary>
+    public static bool StoppedByManager(string storedStatus, string licenseStatus, DateOnly? licenseEnd, DateOnly today) =>
+        storedStatus == Stopped && licenseStatus == AdminLicenseStatus.Approved && !(licenseEnd < today);
 
     public static string Display(string status) => status switch
     {
@@ -42,7 +46,7 @@ public sealed record ManagerMovieStopInput(bool Stopped);
 
 /// <summary>ScreenType chỉ có 2D/3D vì CSDL chưa có cột cho IMAX.</summary>
 public sealed record ManagerAuditoriumRow(int Id, string Code, string Name, string ScreenType, bool Supports3D,
-    int Rows, int Columns, int Seats, int Standard, int Vip, int Sweetbox, int Locked, bool IsActive);
+    int Rows, int Columns, int Seats, int Standard, int Vip, int Sweetbox, int Locked, bool IsActive, bool HasShowtimes);
 
 public sealed record ManagerSeat(int SeatId, string Code, int Row, int Column, int ColumnSpan, string SeatType,
     bool IsActive);

@@ -43,6 +43,10 @@ internal sealed class InternalManagerApiClient(HttpClient http)
     internal Task<ManagerSeatLockImpact[]> GetSeatLockImpactAsync(int auditoriumId, ManagerSeatMapInput input, CancellationToken ct) =>
         SendAsync<ManagerSeatLockImpact[], ManagerSeatMapInput>(HttpMethod.Put, $"{Root}/auditoriums/{auditoriumId}/seat-map/impact", input, ct);
 
+    /// <summary>Có Quản lý hoặc Admin khác đang hoạt động để duyệt khoản hoàn sắp tạo không.</summary>
+    internal Task<bool> HasOtherRefundReviewerAsync(CancellationToken ct) =>
+        GetAsync<bool>("api/internal/refund-reviewers/other", ct);
+
     // ---- Lịch chiếu & giá ----
     internal Task<ManagerShowtimeRow[]> GetShowtimesAsync(DateOnly date, CancellationToken ct) =>
         GetAsync<ManagerShowtimeRow[]>($"{Root}/showtimes?date={Date(date)}", ct);

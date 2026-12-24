@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
@@ -17,6 +19,10 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
 {
     private static readonly TimeSpan StaleOrderAge = TimeSpan.FromHours(24);
     private const int SchemaVersion = 17;
+    /// <summary>Mỗi lúc chỉ một lần sao lưu hoặc phục hồi, kể cả khi app của Admin đã ngừng chờ.</summary>
+    private static readonly SemaphoreSlim BackupGate = new(1, 1);
+    private const int MaxDetails = 500;
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
     private const string BackupDescription = "Storyline Cinema schema 17";
 
     // =====================================================================
@@ -28,21 +34,12 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         DateTime now = DateTime.UtcNow;
         DateTime staleBefore = now - StaleOrderAge;
 
-        int expiredHolds = await db.ShowtimeSeats.CountAsync(s => s.HeldByOrderId != null && s.HoldUntilUtc < now, ct);
-        int staleOrders = await db.Orders.CountAsync(o =>
-            (o.Status == "Draft" || o.Status == "PendingPayment") && o.CreatedAtUtc < staleBefore &&
-            !db.Tickets.Any(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null), ct);
-        var unusedTickets = db.Tickets.Where(t => t.CancelledAtUtc == null && t.CheckedInAtUtc == null);
-        int ticketsWithoutPayment = await unusedTickets.CountAsync(t => t.OrderNavigation.Status != "Paid" &&
-            t.OrderNavigation.Status != "Refunded", ct);
-        int ticketsOnCancelledShowtimes = await unusedTickets.CountAsync(t =>
-            t.OrderNavigation.Showtime.SalesStatus == "Cancelled" && t.OrderNavigation.Status == "Paid" &&
-            !t.OrderNavigation.PaymentNeedsReview && !t.OrderNavigation.RefundRequests.Any(r => r.IsDisruption &&
-                (r.Status == "Pending" || r.Status == "Approved")), ct);
-        int unlicensedShowtimes = await db.Showtimes.CountAsync(s => s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
-            db.Movies.Any(m => m.MovieId == s.MovieId && m.LicenseStatus != AdminLicenseStatus.Approved), ct);
-        int inactiveRoomShowtimes = await db.Showtimes.CountAsync(s => s.StartsAtUtc > now && s.SalesStatus != "Cancelled" &&
-            db.Auditoriums.Any(a => a.AuditoriumId == s.AuditoriumId && !a.IsActive), ct);
+        int expiredHolds = await ExpiredHolds(now).CountAsync(ct);
+        int staleOrders = await StaleOrders(staleBefore).CountAsync(ct);
+        int ticketsWithoutPayment = await TicketsWithoutPayment().CountAsync(ct);
+        int ticketsOnCancelledShowtimes = await RefundPolicy.MissingDisruptionRefunds(db).CountAsync(ct);
+        int unlicensedShowtimes = await UnlicensedShowtimes(now).CountAsync(ct);
+        int inactiveRoomShowtimes = await InactiveRoomShowtimes(now).CountAsync(ct);
         int activeAdmins = await db.UserAccounts.CountAsync(u => u.RoleCode == "Admin" && u.IsActive, ct);
 
         var items = new List<AdminIntegrityCheck>
@@ -54,7 +51,7 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
             Check("tickets_without_payment", "Vé còn hiệu lực nhưng đơn chưa thanh toán", ticketsWithoutPayment, "Error",
                 "Vé chưa hủy thuộc đơn không ở trạng thái Đã thanh toán. Cần kiểm tra thủ công.", false),
             Check("tickets_on_cancelled_showtimes", "Vé còn hiệu lực ở suất đã hủy", ticketsOnCancelledShowtimes, "Error",
-                "Suất chiếu đã hủy nhưng vé chưa được hủy/hoàn tiền. Cần xử lý hoàn vé.", false),
+                "Suất chiếu đã hủy nhưng hóa đơn chưa có khoản hoàn. Nhấp đúp để xem vé và tạo khoản hoàn còn thiếu.", false),
             Check("unlicensed_showtimes", "Suất sắp chiếu của phim chưa/không còn được cấp phép", unlicensedShowtimes, "Warning",
                 "Phim đang Chờ duyệt, Tạm khóa hoặc Ngừng phát hành nhưng vẫn còn suất sắp chiếu.", false),
             Check("inactive_room_showtimes", "Suất sắp chiếu ở phòng đang bảo trì", inactiveRoomShowtimes, "Warning",
@@ -64,6 +61,120 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         };
         return new AdminIntegrityReport(DateTimeOffset.UtcNow, await DatabaseSizeMbAsync(ct), items);
     }
+
+    /// <summary>Các bản ghi đứng sau con số của một hạng mục kiểm tra (tối đa 500 dòng).</summary>
+    public async Task<AdminIntegrityDetails> IntegrityDetailsAsync(string key, CancellationToken ct)
+    {
+        DateTime now = DateTime.UtcNow;
+        switch (key)
+        {
+            case "expired_holds":
+                var holds = ExpiredHolds(now);
+                var heldSeats = await (from seat in holds
+                    join order in db.Orders on seat.HeldByOrderId equals (int?)order.OrderId
+                    join showtime in db.Showtimes on seat.ShowtimeId equals showtime.ShowtimeId
+                    orderby seat.HoldUntilUtc, seat.SeatId
+                    select new
+                    {
+                        order.OrderCode, seat.Seat.SeatCode, seat.HoldUntilUtc, showtime.ShowtimeId, showtime.Movie.Title,
+                        showtime.Auditorium.AuditoriumName, showtime.StartsAtUtc,
+                        Customer = db.Members.Where(member => member.MemberId == order.MemberId)
+                            .Select(member => member.FullName + " · " + member.Phone).FirstOrDefault()
+                    }).Take(MaxDetails).ToListAsync(ct);
+                return new(await holds.CountAsync(ct), heldSeats.Select(row => new AdminIntegrityDetail(row.OrderCode, null,
+                    ShowtimeText(row.ShowtimeId, row.Title, row.AuditoriumName, row.StartsAtUtc), row.Customer,
+                    $"Ghế {row.SeatCode} · hết hạn giữ {LocalText(row.HoldUntilUtc!.Value)}")).ToArray());
+
+            case "stale_orders":
+                var stale = StaleOrders(now - StaleOrderAge);
+                var orders = await (from order in stale
+                    join showtime in db.Showtimes on order.ShowtimeId equals (int?)showtime.ShowtimeId into showtimes
+                    from showtime in showtimes.DefaultIfEmpty()
+                    orderby order.CreatedAtUtc, order.OrderId
+                    select new
+                    {
+                        order.OrderCode, order.CreatedAtUtc, ShowtimeId = showtime == null ? null : (int?)showtime.ShowtimeId,
+                        Title = showtime == null ? null : showtime.Movie.Title,
+                        Room = showtime == null ? null : showtime.Auditorium.AuditoriumName,
+                        StartsAtUtc = showtime == null ? null : (DateTime?)showtime.StartsAtUtc,
+                        Customer = db.Members.Where(member => member.MemberId == order.MemberId)
+                            .Select(member => member.FullName + " · " + member.Phone).FirstOrDefault()
+                    }).Take(MaxDetails).ToListAsync(ct);
+                return new(await stale.CountAsync(ct), orders.Select(row => new AdminIntegrityDetail(row.OrderCode, null,
+                    row.ShowtimeId is int id ? ShowtimeText(id, row.Title, row.Room, row.StartsAtUtc!.Value) : null, row.Customer,
+                    $"Tạo lúc {LocalText(row.CreatedAtUtc)}")).ToArray());
+
+            case "tickets_without_payment":
+                return await TicketDetailsAsync(TicketsWithoutPayment(), ct);
+            case "tickets_on_cancelled_showtimes":
+                return await TicketDetailsAsync(RefundPolicy.MissingDisruptionRefunds(db), ct);
+            case "unlicensed_showtimes":
+                return await ShowtimeDetailsAsync(UnlicensedShowtimes(now), ct);
+            case "inactive_room_showtimes":
+                return await ShowtimeDetailsAsync(InactiveRoomShowtimes(now), ct);
+            default:
+                throw BusinessRuleException.NotFound("check_not_found", "Hạng mục này không có danh sách chi tiết.");
+        }
+    }
+
+    private async Task<AdminIntegrityDetails> TicketDetailsAsync(IQueryable<Ticket> tickets, CancellationToken ct)
+    {
+        var rows = await (from ticket in tickets
+            join order in db.Orders on ticket.OrderId equals order.OrderId
+            join showtime in db.Showtimes on ticket.ShowtimeId equals showtime.ShowtimeId
+            orderby showtime.StartsAtUtc, order.OrderId, ticket.SeatCodeAtSale
+            select new
+            {
+                order.OrderCode, order.Status, Amount = order.TotalAmount ?? 0, ticket.TicketCode, ticket.SeatCodeAtSale,
+                showtime.ShowtimeId, showtime.Movie.Title, showtime.Auditorium.AuditoriumName, showtime.StartsAtUtc,
+                Customer = db.Members.Where(member => member.MemberId == order.MemberId)
+                    .Select(member => member.FullName + " · " + member.Phone).FirstOrDefault()
+            }).Take(MaxDetails).ToListAsync(ct);
+        return new(await tickets.CountAsync(ct), rows.Select(row => new AdminIntegrityDetail(row.OrderCode, row.TicketCode,
+            ShowtimeText(row.ShowtimeId, row.Title, row.AuditoriumName, row.StartsAtUtc), row.Customer,
+            $"Ghế {row.SeatCodeAtSale} · đơn {row.Amount.ToString("#,##0", Vi)} đ · " + row.Status switch
+            {
+                "Paid" => "đã thanh toán",
+                "Draft" => "đơn nháp",
+                "PendingPayment" => "chờ thanh toán",
+                "Cancelled" => "đã hủy",
+                _ => row.Status
+            })).ToArray());
+    }
+
+    private async Task<AdminIntegrityDetails> ShowtimeDetailsAsync(IQueryable<Showtime> showtimes, CancellationToken ct)
+    {
+        var rows = await showtimes.OrderBy(showtime => showtime.StartsAtUtc).Take(MaxDetails).Select(showtime => new
+        {
+            showtime.ShowtimeId, showtime.Movie.Title, showtime.Auditorium.AuditoriumName, showtime.StartsAtUtc, showtime.SalesStatus,
+            Sold = db.Tickets.Count(ticket => ticket.ShowtimeId == showtime.ShowtimeId && ticket.CancelledAtUtc == null)
+        }).ToListAsync(ct);
+        return new(await showtimes.CountAsync(ct), rows.Select(row => new AdminIntegrityDetail(null, null,
+            ShowtimeText(row.ShowtimeId, row.Title, row.AuditoriumName, row.StartsAtUtc), null,
+            $"{ManagerShowtimeStatus.Display(row.SalesStatus)} · {row.Sold} vé đã bán")).ToArray());
+    }
+
+    private static string ShowtimeText(int id, string? movie, string? room, DateTime startsAtUtc) =>
+        $"SC-{id} · {LocalText(startsAtUtc)} · {movie} · {room}";
+
+    private static string LocalText(DateTime utc) =>
+        new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset).ToString("HH:mm dd/MM/yyyy");
+
+    private IQueryable<ShowtimeSeat> ExpiredHolds(DateTime now) =>
+        db.ShowtimeSeats.Where(s => s.HeldByOrderId != null && s.HoldUntilUtc < now);
+
+    private IQueryable<Order> StaleOrders(DateTime before) => db.Orders.Where(o =>
+        (o.Status == "Draft" || o.Status == "PendingPayment") && o.CreatedAtUtc < before &&
+        !db.Tickets.Any(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null));
+
+    private IQueryable<Ticket> TicketsWithoutPayment() => db.Tickets.Where(t => t.CancelledAtUtc == null &&
+        t.CheckedInAtUtc == null && t.OrderNavigation.Status != "Paid" && t.OrderNavigation.Status != "Refunded");
+
+    private IQueryable<Showtime> UnlicensedShowtimes(DateTime now) => db.Showtimes.Where(s => s.StartsAtUtc > now &&
+        s.SalesStatus != "Cancelled" && db.Movies.Any(m => m.MovieId == s.MovieId && m.LicenseStatus != AdminLicenseStatus.Approved));
+
+    private IQueryable<Showtime> InactiveRoomShowtimes(DateTime now) => db.Showtimes.Where(s => s.StartsAtUtc > now &&
+        s.SalesStatus != "Cancelled" && db.Auditoriums.Any(a => a.AuditoriumId == s.AuditoriumId && !a.IsActive));
 
     /// <summary>Trả ghế giữ quá hạn và hủy đơn nháp/chờ thanh toán quá 24 giờ không có vé. Cần nhập lại mật khẩu.</summary>
     public async Task<AdminCleanupResult> CleanupAsync(int actor, AdminReauthInput input, CancellationToken ct)
@@ -101,8 +212,49 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         return new AdminBackupOverview(DatabaseName, directory, await DatabaseSizeMbAsync(ct), history);
     }
 
+    /// <summary>Ca đang mở và đơn đang chờ thanh toán: phục hồi lúc này sẽ làm mất các việc đang dở đó.</summary>
+    public async Task<AdminRestoreCheck> RestoreCheckAsync(CancellationToken ct)
+    {
+        try
+        {
+            DateTime now = DateTime.UtcNow;
+            var shifts = await db.Shifts.AsNoTracking().Where(shift => shift.Status == "Open").OrderBy(shift => shift.OpenedAtUtc)
+                .Select(shift => new AdminOpenShift(shift.ShiftCode, shift.TerminalCode, shift.EmployeeUser.DisplayName, false))
+                .ToListAsync(ct);
+            var pending = db.ShowtimeSeats.Where(seat => seat.HeldByOrderId != null && seat.HoldUntilUtc > now)
+                .Select(seat => seat.HeldByOrderId!.Value)
+                .Union(db.WebVnpayPayments.Where(payment => payment.State == "Waiting" && payment.ExpiresAtUtc > now)
+                    .Select(payment => payment.OrderId))
+                .Union(db.PosVnpayPayments.Where(payment => payment.State == "Waiting" && payment.ExpiresAtUtc > now)
+                    .Select(payment => payment.OrderId));
+            return new(true, shifts, await pending.CountAsync(ct));
+        }
+        catch (SqlException)
+        {
+            // Dữ liệu hiện tại có thể đang hỏng; đó cũng là lúc cần phục hồi nhất nên không chặn.
+            return new(false, [], 0);
+        }
+    }
+
     /// <summary>Sao lưu toàn bộ CSDL ra file .bak (COPY_ONLY để không ảnh hưởng chuỗi sao lưu khác).</summary>
-    public async Task<AdminBackupRow> BackupAsync(int actor, CancellationToken ct)
+    public Task<AdminBackupRow> BackupAsync(int actor, CancellationToken ct) => ExclusiveAsync(() => CreateBackupAsync(actor, ct));
+
+    private static async Task<T> ExclusiveAsync<T>(Func<Task<T>> operation)
+    {
+        if (!await BackupGate.WaitAsync(0))
+            throw new BusinessRuleException("backup_busy",
+                "Máy chủ đang sao lưu hoặc phục hồi dữ liệu. Chờ vài phút cho xong rồi bấm Làm mới.");
+        try
+        {
+            return await operation();
+        }
+        finally
+        {
+            BackupGate.Release();
+        }
+    }
+
+    private async Task<AdminBackupRow> CreateBackupAsync(int actor, CancellationToken ct)
     {
         bool schemaMatches = await db.Database.SqlQueryRaw<int>("""
             SELECT TRY_CONVERT(int, value) AS [Value] FROM sys.extended_properties
@@ -139,11 +291,16 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
 
     /// <summary>
     /// Phục hồi CSDL từ một bản sao lưu trong lịch sử msdb (không nhận đường dẫn tùy ý). Ngắt mọi kết nối đang mở,
-    /// ghi đè dữ liệu hiện tại. Cần nhập lại mật khẩu Admin.
+    /// ghi đè dữ liệu hiện tại. Cần nhập lại mật khẩu Admin. Dữ liệu hiện tại được sao lưu trước, để còn đường quay lại.
     /// </summary>
-    public async Task RestoreAsync(int actor, int backupId, AdminReauthInput input, CancellationToken ct)
+    public async Task<AdminRestoreResult> RestoreAsync(int actor, int backupId, AdminRestoreInput input, CancellationToken ct)
     {
-        await ReauthenticateAsync(actor, input, ct);
+        await ReauthenticateAsync(actor, new AdminReauthInput(input.Password), ct);
+        return await ExclusiveAsync(() => RestoreCoreAsync(actor, backupId, input.SkipSafetyBackup, ct));
+    }
+
+    private async Task<AdminRestoreResult> RestoreCoreAsync(int actor, int backupId, bool skipSafetyBackup, CancellationToken ct)
+    {
         var backup = (await ReadBackupHistoryAsync(backupId, ct)).FirstOrDefault()
                      ?? throw BusinessRuleException.NotFound("backup_not_found", "Không tìm thấy bản sao lưu này.");
         if (!IsCompatible(backup))
@@ -154,6 +311,7 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
                                   ?? throw new InvalidOperationException("Missing connection string.");
         var builder = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master", Pooling = false };
 
+        AdminBackupRow? safety = null;
         await using (var connection = new SqlConnection(builder.ConnectionString))
         {
             await connection.OpenAsync(ct);
@@ -175,6 +333,18 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
             catch (SqlException ex)
             {
                 throw new BusinessRuleException("backup_verify_failed", $"Không xác minh được tệp sao lưu. Chi tiết: {ex.Message}");
+            }
+            if (!skipSafetyBackup)
+            {
+                try
+                {
+                    safety = await CreateBackupAsync(actor, ct);
+                }
+                catch (BusinessRuleException ex)
+                {
+                    throw new BusinessRuleException("safety_backup_failed",
+                        $"Chưa phục hồi, vì không sao lưu được dữ liệu hiện tại. {ex.Message}");
+                }
             }
             ct.ThrowIfCancellationRequested();
             // Once single-user mode is entered, complete the restore or return the database to multi-user mode.
@@ -200,7 +370,16 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
         db.ChangeTracker.Clear();
         try
         {
-            Audit(actor, "DatabaseRestored", "Database", databaseName, new { backup.FilePath, backup.FinishedAt });
+            // Bản sao lưu cũ chưa có hai quyền duyệt của Quản lý.
+            await db.Database.ExecuteSqlRawAsync(AdminSchema.GrantManagerApprovalsSql, CancellationToken.None);
+        }
+        catch (SqlException)
+        {
+            // Phục hồi đã xong; Web sẽ cấp lại ở lần khởi động sau.
+        }
+        try
+        {
+            Audit(actor, "DatabaseRestored", "Database", databaseName, new { backup.FilePath, backup.FinishedAt, SafetyBackup = safety?.FilePath });
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (DbUpdateException)
@@ -208,6 +387,7 @@ public sealed class AdminSystemService(CinemaDbContext db, IPasswordHasher<UserA
             // Bản sao lưu cũ có thể không còn tài khoản Admin hiện tại: phục hồi vẫn thành công, chỉ bỏ dòng nhật ký.
             db.ChangeTracker.Clear();
         }
+        return new AdminRestoreResult(safety?.FilePath);
     }
 
     /// <summary>Xóa file .bak trên đĩa (chỉ làm được khi web và SQL Server cùng máy). Lịch sử msdb vẫn giữ.</summary>

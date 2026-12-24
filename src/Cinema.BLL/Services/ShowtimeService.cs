@@ -21,11 +21,12 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         DateOnly today = CinemaLocalTime.DateOf(DateTime.UtcNow);
         var movies = await showtimes.SchedulableMoviesAsync(today, ct);
         var rooms = await showtimes.ActiveRoomsAsync(ct);
+        var hours = await HoursAsync(ct);
         return new ManagerShowtimeOptions(
             movies.Select(movie => new ManagerMovieOption(movie.MovieId, movie.Title, movie.DurationMinutes,
                 movie.StatusOn(today), movie.ReleaseDate)).ToList(),
             rooms.Select(room => new ManagerRoomOption(room.AuditoriumId, room.AuditoriumName, room.Supports3D)).ToList(),
-            CleanupMinutes);
+            CleanupMinutes, hours.Opens, hours.Closes);
     }
 
     public async Task<List<ManagerShowtimeRow>> ListAsync(DateOnly date, CancellationToken ct)
@@ -61,11 +62,12 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         if (startsAt <= now)
             throw BusinessRuleException.Invalid("start_in_past", "Giờ bắt đầu phải ở tương lai.");
+        var hours = await HoursAsync(ct);
+        var startTime = TimeOnly.FromDateTime(input.StartsAtLocal);
+        if (!hours.CanStartAt(startTime))
+            throw new BusinessRuleException("outside_hours", hours.Problem(startTime));
         EnsureShowable(movie, localDate);
-        if (!room.IsActive)
-            throw new BusinessRuleException("room_inactive", "Phòng chiếu đang tạm ngưng.");
-        if (input.Format == "3D" && !room.Supports3D)
-            throw new BusinessRuleException("room_no_3d", "Phòng này không hỗ trợ suất 3D.");
+        EnsureRoomUsable(room, input.Format);
 
         await EnsureNoOverlapAsync(room.AuditoriumId, startsAt, busyUntil, null, ct);
 
@@ -90,6 +92,9 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             EnsureShowable(await showtimes.MovieAsync(movie.MovieId, ct)
                 ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim."), localDate);
             await AuditoriumService.LockLayoutAsync(db, room.AuditoriumId, ct);
+            // Admin có thể vừa chuyển phòng sang bảo trì.
+            EnsureRoomUsable(await showtimes.RoomAsync(room.AuditoriumId, ct)
+                ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu."), input.Format);
             var seats = await showtimes.LayoutSeatsAsync(room.AuditoriumId, ct);
             if (!seats.Any(seat => seat.IsActive))
                 throw new BusinessRuleException("room_no_seats", "Phòng chưa có ghế đang hoạt động.");
@@ -103,6 +108,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
                 SeatType = seat.SeatType,
                 IsOpenForSale = seat.IsActive
             }));
+            await LogAsync(actor, showtime.ShowtimeId, "ShowtimeCreated", [], now, ct);
             await showtimes.SaveAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -115,7 +121,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         return await RowAsync(showtime.ShowtimeId, ct);
     }
 
-    public async Task<ManagerShowtimeRow> UpdatePricingAsync(int id, ManagerPricingInput input, CancellationToken ct)
+    public async Task<ManagerShowtimeRow> UpdatePricingAsync(int id, int actor, ManagerPricingInput input, CancellationToken ct)
     {
         if (input is null || new[] { input.Standard, input.Vip, input.Sweetbox, input.Surcharge }
                 .Any(amount => amount < 0 || amount > MaxPrice || amount != decimal.Truncate(amount)))
@@ -148,7 +154,14 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
         await using (var transaction = await showtimes.BeginTransactionAsync(ct))
         {
+            var before = PriceValues(await showtimes.ShowtimeRulesAsync([id], ct),
+                await PosTicketPricing.GetAsync(db, id, showtime.FormatCode, showtime.StartsAtUtc, ct));
             await showtimes.ReplaceShowtimeRulesAsync(id, rules, ct);
+            if (AuditDetails.Diff(before, PriceValues(rules, [])) is { Count: > 0 } changes)
+            {
+                await LogAsync(actor, id, "ShowtimePriceChanged", changes, DateTime.UtcNow, ct);
+                await showtimes.SaveAsync(ct);
+            }
             await transaction.CommitAsync(ct);
         }
 
@@ -208,6 +221,13 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             throw new BusinessRuleException("showtime_has_tickets",
                 "Suất đã có vé bán hoặc ghế đang được giữ. Hãy dừng bán và xử lý hoàn vé trước khi hủy.");
 
+        await LogAsync(actor, id, status switch
+        {
+            ManagerShowtimeStatus.OnSale => "ShowtimeOnSale",
+            ManagerShowtimeStatus.SalesClosed => "ShowtimeSalesClosed",
+            _ => "ShowtimeCancelled"
+        }, AuditDetails.Diff([("Trạng thái", ManagerShowtimeStatus.Display(showtime.SalesStatus))],
+            [("Trạng thái", ManagerShowtimeStatus.Display(status))]), now, ct);
         showtime.SalesStatus = status;
         await showtimes.SaveAsync(ct);
         await transaction.CommitAsync(ct);
@@ -248,11 +268,75 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actor, OccurredAtUtc = now, ActionCode = "ShowtimeDisrupted", EntityType = "Showtime",
-            EntityKey = id.ToString(), DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { reason, orderIds })
+            EntityKey = id.ToString(), DetailsJson = AuditDetails.Json(new { showtime = await DescribeAsync(id, ct), reason, orderIds })
         });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return await RowAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Tạo khoản hoàn cho các vé còn hiệu lực ở suất đã hủy, theo đúng quy tắc hủy suất nên hóa đơn đã có khoản hoàn
+    /// thì không tạo thêm. Bắp nước mua thêm của hóa đơn cũng được hoàn.
+    /// </summary>
+    public async Task<AdminMissingRefundResult> RefundCancelledShowtimesAsync(int actor, CancellationToken ct)
+    {
+        var missing = RefundPolicy.MissingDisruptionRefunds(db).Select(ticket => ticket.OrderId).Distinct();
+        var affected = db.Orders.Where(order => order.Status == "Paid" && !order.PaymentNeedsReview &&
+            (missing.Contains(order.OrderId) || db.WebVnpayPayments.Any(payment => payment.State == "Paid" &&
+                payment.AddOnOrderId == order.OrderId && missing.Contains(payment.OrderId))));
+        var orderIds = await affected.Select(order => order.OrderId).OrderBy(id => id).ToArrayAsync(ct);
+        if (orderIds.Length == 0)
+            return new(0, 0);
+
+        await using var transaction = await showtimes.BeginTransactionAsync(ct);
+        foreach (int orderId in orderIds)
+            await PosOrderService.LockRefundAsync(db, orderId, ct);
+        // Đọc lại sau khi khóa: người khác có thể vừa tạo khoản hoàn cho cùng hóa đơn.
+        var orders = await affected.Where(order => orderIds.Contains(order.OrderId))
+            .Select(order => new { order.OrderId, order.TotalAmount }).ToArrayAsync(ct);
+        var now = DateTime.UtcNow;
+        var added = await RefundPolicy.DisruptOrdersAsync(db, orders.Select(order =>
+            (order.OrderId, order.TotalAmount ?? 0, "Suất chiếu đã hủy. Bổ sung khoản hoàn còn thiếu.")).ToArray(), actor, now, ct);
+        if (added.Length > 0)
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actor, OccurredAtUtc = now, ActionCode = "MissingRefundsCreated", EntityType = "RefundRequest",
+                EntityKey = "Batch", DetailsJson = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    orderIds = added.Select(order => order.OrderId), total = added.Sum(order => order.Amount)
+                })
+            });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new(added.Length, added.Sum(order => order.Amount));
+    }
+
+    /// <summary>Ghi nhật ký một thao tác của Quản lý trên suất, kèm tên phim, phòng và giờ để Admin nhận ra suất nào.</summary>
+    private async Task LogAsync(int actor, int id, string action, List<AuditChange> changes, DateTime now, CancellationToken ct)
+    {
+        string showtime = await DescribeAsync(id, ct);
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, OccurredAtUtc = now, ActionCode = action, EntityType = "Showtime", EntityKey = id.ToString(),
+            DetailsJson = changes.Count == 0 ? AuditDetails.Json(new { showtime }) : AuditDetails.Json(new { showtime, changes })
+        });
+    }
+
+    private async Task<string> DescribeAsync(int id, CancellationToken ct) =>
+        await showtimes.FactAsync(id, ct) is { } fact
+            ? $"{fact.Movie} · {fact.Auditorium} · {fact.Format} · {Local(fact.StartsAtUtc):HH:mm dd/MM/yyyy}" : $"SC-{id}";
+
+    /// <summary>Giá của suất; loại ghế chưa đặt giá riêng thì ghi giá chung đang áp dụng.</summary>
+    private static (string, object?)[] PriceValues(List<TicketPriceRule> own, Dictionary<string, decimal> common)
+    {
+        object? Value(string seatType) => Base(own, seatType) is { } amount ? amount
+            : Price(common, seatType) is { } shared ? $"{shared:#,##0} (giá chung)".Replace(',', '.') : null;
+        return
+        [
+            ("Ghế thường (đ)", Value("Standard")), ("Ghế VIP (đ)", Value("VIP")), ("Ghế đôi (đ)", Value("Sweetbox")),
+            ("Phụ thu (đ)", own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount))
+        ];
     }
 
     /// <summary>Suất đã chiếu xong thì khách đã xem phim, nên không hủy để hoàn tiền được nữa.</summary>
@@ -261,6 +345,32 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         if (showtime.EndsAtUtc <= now)
             throw new BusinessRuleException("showtime_ended",
                 $"Suất đã kết thúc lúc {Local(showtime.EndsAtUtc):HH:mm dd/MM}, không thể hủy.");
+    }
+
+    private static void EnsureRoomUsable(Auditorium room, string format)
+    {
+        if (!room.IsActive)
+            throw new BusinessRuleException("room_inactive", "Phòng chiếu đang bảo trì.");
+        if (format == "3D" && !room.Supports3D)
+            throw new BusinessRuleException("room_no_3d", "Phòng này không hỗ trợ suất 3D.");
+    }
+
+    /// <summary>Giờ hoạt động Admin đặt ở Cấu hình rạp.</summary>
+    private async Task<OperatingHours> HoursAsync(CancellationToken ct) =>
+        await db.CinemaSettings.AsNoTracking().Select(settings => new { settings.OpensAtLocal, settings.ClosesAtLocal })
+            .FirstOrDefaultAsync(ct) is { } row ? new(row.OpensAtLocal, row.ClosesAtLocal) : OperatingHours.Default;
+
+    /// <summary>Suất sắp chiếu bắt đầu ngoài giờ hoạt động hiện tại (xếp trước khi Admin đổi giờ). Chỉ để cảnh báo.</summary>
+    public async Task<List<ManagerUpcomingShowtime>> OutsideHoursAsync(CancellationToken ct)
+    {
+        var hours = await HoursAsync(ct);
+        DateTime now = DateTime.UtcNow;
+        var upcoming = db.Showtimes.Where(showtime => showtime.StartsAtUtc > now &&
+            showtime.SalesStatus != ManagerShowtimeStatus.Cancelled);
+        var starts = await upcoming.Select(showtime => new { showtime.ShowtimeId, showtime.StartsAtUtc }).ToListAsync(ct);
+        int[] ids = starts.Where(row => !hours.CanStartAt(TimeOnly.FromDateTime(row.StartsAtUtc.Add(CinemaLocalTime.Offset))))
+            .Select(row => row.ShowtimeId).ToArray();
+        return ids.Length == 0 ? [] : await upcoming.Where(showtime => ids.Contains(showtime.ShowtimeId)).ToImpactListAsync(db, ct);
     }
 
     /// <summary>Phim được cấp phép, chưa ngừng chiếu, ngày chiếu từ ngày khởi chiếu và trong hạn bản quyền.</summary>
@@ -323,7 +433,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
 
     /// <summary>Số phút ngừng bán trước giờ chiếu theo Chính sách rạp, cùng giá trị quầy và web đang dùng.</summary>
     private async Task<int> SalesCutoffAsync(CancellationToken ct) =>
-        await db.CinemaSettings.Select(settings => (int?)settings.SalesCutoffMinutes).FirstOrDefaultAsync(ct) ?? 15;
+        await db.CinemaSettings.Select(settings => (int?)settings.SalesCutoffMinutes).FirstOrDefaultAsync(ct) ?? CinemaSetting.DefaultSalesCutoffMinutes;
 
     private static TicketPriceRule BaseRule(int showtimeId, string seatType, string name, decimal amount) => new()
     {

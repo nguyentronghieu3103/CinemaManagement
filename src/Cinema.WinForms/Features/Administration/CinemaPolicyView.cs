@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -91,6 +92,11 @@ internal sealed class CinemaPolicyView : AdminView
 
     private async Task SaveAsync()
     {
+        if (GateWindow.Problem((int)gateOpens.Value, (int)gateCloses.Value) is { } problem)
+        {
+            AdminUi.Info(FindForm(), problem);
+            return;
+        }
         AdminCinemaSettings? saved = null;
         bool ok = await RunAsync(async () =>
         {

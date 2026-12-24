@@ -12,6 +12,7 @@ internal sealed class SessionExpiredForm : Form
     private readonly InternalUser user;
     private readonly string loginName;
     private readonly CancellationTokenSource lifetime = new();
+    private readonly TextBox account = new() { MaxLength = 100 };
     private readonly TextBox password = new() { UseSystemPasswordChar = true, MaxLength = 128 };
     private readonly Label error = new() { ForeColor = UiTheme.Danger };
     private readonly Button login = UiTheme.PrimaryButton("Đăng nhập");
@@ -31,24 +32,28 @@ internal sealed class SessionExpiredForm : Form
         StartPosition = FormStartPosition.CenterParent;
         ControlBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(420, 274);
+        ClientSize = new Size(420, 326);
 
         var note = new Label
         {
-            Bounds = new Rectangle(20, 16, 380, 84),
+            Bounds = new Rectangle(20, 16, 380, 104),
             Text = "Phiên đăng nhập đã hết vì lâu không thao tác, hoặc tài khoản vừa được thay đổi. " +
-                   "Nhập mật khẩu để làm tiếp, dữ liệu đang nhập dở vẫn còn."
+                   "Nhập mật khẩu để làm tiếp, dữ liệu đang nhập dở vẫn còn. Nếu Admin vừa đổi tên đăng nhập, hãy nhập tên mới."
         };
-        var account = new Label { Text = $"Tài khoản: {loginName} ({user.DisplayName})", AutoEllipsis = true, Bounds = new Rectangle(20, 108, 380, 24), Font = UiTheme.H3 };
-        password.SetBounds(20, 138, 380, 28);
+        var owner = new Label { Text = $"Tài khoản của {user.DisplayName}", UseMnemonic = false, AutoEllipsis = true, Bounds = new Rectangle(20, 124, 380, 24), Font = UiTheme.H3 };
+        account.SetBounds(20, 154, 380, 28);
+        account.PlaceholderText = "Tên đăng nhập";
+        account.Text = loginName;
+        password.SetBounds(20, 190, 380, 28);
         password.PlaceholderText = "Mật khẩu";
-        error.SetBounds(20, 172, 380, 40);
-        login.SetBounds(170, 220, 110, 36);
-        logout.SetBounds(290, 220, 110, 36);
+        error.SetBounds(20, 224, 380, 40);
+        login.SetBounds(170, 272, 110, 36);
+        logout.SetBounds(290, 272, 110, 36);
         logout.DialogResult = DialogResult.Cancel;
         login.Click += async (_, _) => await LoginAsync();
         AcceptButton = login;
-        Controls.AddRange([note, account, password, error, login, logout]);
+        Controls.AddRange([note, owner, account, password, error, login, logout]);
+        ActiveControl = password;
         FormClosed += (_, _) => lifetime.Cancel();
     }
 
@@ -115,6 +120,12 @@ internal sealed class SessionExpiredForm : Form
 
     private async Task LoginAsync()
     {
+        if (string.IsNullOrWhiteSpace(account.Text))
+        {
+            error.Text = "Vui lòng nhập tên đăng nhập.";
+            account.Focus();
+            return;
+        }
         if (password.TextLength == 0)
         {
             error.Text = "Vui lòng nhập mật khẩu.";
@@ -122,18 +133,26 @@ internal sealed class SessionExpiredForm : Form
             return;
         }
         login.Enabled = logout.Enabled = false;
-        password.ReadOnly = true;
+        account.ReadOnly = password.ReadOnly = true;
         error.Text = string.Empty;
         try
         {
             var (signedIn, mustChange, problem) = await auth.LoginWithStatusAsync(
-                new InternalLoginRequest(loginName, password.Text), lifetime.Token);
+                new InternalLoginRequest(account.Text.Trim(), password.Text), lifetime.Token);
             if (signedIn is null)
                 error.Text = problem ?? "Chưa đăng nhập được.";
+            else if (signedIn.UserAccountId != user.UserAccountId)
+            {
+                await auth.DiscardLoginAsync(loginName);
+                error.Text = $"Đây là tài khoản của người khác. Nhập tài khoản của {user.DisplayName}, hoặc bấm Đăng xuất.";
+            }
             else if (mustChange)
                 error.Text = "Tài khoản cần đổi mật khẩu. Bấm Đăng xuất rồi đăng nhập lại để đổi.";
-            else if (signedIn.UserAccountId != user.UserAccountId || signedIn.RoleCode != user.RoleCode)
+            else if (signedIn.RoleCode != user.RoleCode)
+            {
+                await auth.DiscardLoginAsync(loginName);
                 error.Text = "Vai trò của tài khoản đã thay đổi. Bấm Đăng xuất rồi đăng nhập lại.";
+            }
             else
                 DialogResult = DialogResult.OK;
         }
@@ -146,7 +165,7 @@ internal sealed class SessionExpiredForm : Form
             if (!IsDisposed && DialogResult != DialogResult.OK)
             {
                 login.Enabled = logout.Enabled = true;
-                password.ReadOnly = false;
+                account.ReadOnly = password.ReadOnly = false;
                 password.Clear();
                 password.Focus();
             }

@@ -65,6 +65,26 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
             return await orders.GetAsync(orderId, actor, ct);
         });
 
+    /// <summary>Mọi khoản do rạp gây ra mà người đang đăng nhập được chọn để duyệt cùng lúc.</summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/pos/refunds/batch")]
+    public Task<IActionResult> Batchable(CancellationToken ct) =>
+        RunAsync(async actor => await orders.BatchableAsync(actor, ct));
+
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpPost("~/api/internal/pos/refunds/batch")]
+    public Task<IActionResult> ApproveBatch(PosRefundBatch input, CancellationToken ct) =>
+        RunAsync(async actor => await orders.ApproveBatchAsync(actor, input, ct));
+
+    /// <summary>
+    /// Có người khác duyệt được khoản hoàn mà người đang đăng nhập sắp tạo không. Nằm ngoài nhóm pos/refunds
+    /// vì Quản lý không có quyền duyệt vẫn cần được cảnh báo khi khóa ghế hoặc hủy suất.
+    /// </summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/refund-reviewers/other")]
+    public Task<IActionResult> HasOtherReviewer(CancellationToken ct) =>
+        RunAsync(async actor => await orders.HasOtherReviewerAsync(actor, ct));
+
     private async Task<IActionResult> RunAsync(Func<int, Task<object>> action)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int actor))
@@ -78,7 +98,7 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
             int status = ex.Code switch
             {
                 "invoice_not_found" or "refund_not_found" => 404,
-                "reason_required" or "reference_required" or "value_too_long" => 400,
+                "reason_required" or "reference_required" or "value_too_long" or "invalid_batch" => 400,
                 _ => 409
             };
             return Problem(statusCode: status, detail: ex.Message, extensions: new Dictionary<string, object?>

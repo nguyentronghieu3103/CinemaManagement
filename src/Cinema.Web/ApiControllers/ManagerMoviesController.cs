@@ -21,7 +21,7 @@ public sealed class ManagerMoviesController(MovieService movies) : ManagerApiCon
     /// <summary>Ngừng chiếu sớm hoặc chiếu lại; Sắp chiếu / Đang chiếu tự tính theo ngày.</summary>
     [HttpPut("{id:int}/stopped")]
     public Task<IActionResult> SetStopped(int id, ManagerMovieStopInput input, CancellationToken ct) =>
-        RunAsync(_ => movies.SetStoppedAsync(id, input, ct));
+        RunAsync(actor => movies.SetStoppedAsync(id, actor, input, ct));
 }
 
 [Route(ManagerRoutes.Prefix + "/auditoriums")]

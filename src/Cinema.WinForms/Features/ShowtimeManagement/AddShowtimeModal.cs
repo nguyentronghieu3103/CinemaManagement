@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -27,6 +28,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private readonly CancellationTokenSource lifetime = new();
         private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
         private int cleanupMinutes = 20;
+        private OperatingHours? hours;
         private bool optionsReady;
         private ManagerShowtimeRow[] nearbyShowtimes = Array.Empty<ManagerShowtimeRow>();
         private DateOnly? loadedDay;
@@ -80,6 +82,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             {
                 var options = await api.GetShowtimeOptionsAsync(lifetime.Token);
                 cleanupMinutes = options.CleanupMinutes;
+                hours = new OperatingHours(options.OpensAt, options.ClosesAt);
                 cboMovie.Items.Clear();
                 foreach (var movie in options.Movies)
                     cboMovie.Items.Add(new MovieItem(movie));
@@ -127,11 +130,13 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 UpdateEndTime();
         }
 
-        /// <summary>Lý do không thể xếp suất (giờ đã qua, trước ngày khởi chiếu, trùng suất khác cùng phòng) hoặc null nếu hợp lệ.</summary>
+        /// <summary>Lý do không thể xếp suất (giờ đã qua, ngoài giờ hoạt động, trước ngày khởi chiếu, trùng suất khác cùng phòng) hoặc null nếu hợp lệ.</summary>
         private string? ScheduleProblem(DateTime busy)
         {
             if (StartLocal <= DateTime.Now)
                 return $"Giờ bắt đầu {StartLocal:HH:mm dd/MM} đã qua. Hãy chọn giờ ở tương lai.";
+            if (hours is { } open && !open.CanStartAt(TimeOnly.FromDateTime(StartLocal)))
+                return open.Problem(TimeOnly.FromDateTime(StartLocal));
             if (cboMovie.SelectedItem is MovieItem { Movie: var movie })
             {
                 if (movie.ReleaseDate is not { } release)

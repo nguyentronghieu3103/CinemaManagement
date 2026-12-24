@@ -12,6 +12,7 @@ namespace Cinema.BLL.Services;
 public sealed class PosOrderService(CinemaDbContext db)
 {
     private const int PageSize = 15;
+    private const int MaxBatch = 100;
 
     public async Task<PosOrderPage> ListAsync(PosOrderQuery filter, CancellationToken ct)
     {
@@ -182,6 +183,58 @@ public sealed class PosOrderService(CinemaDbContext db)
         return id;
     }
 
+    /// <summary>Mọi khoản do rạp gây ra đang chờ mà <paramref name="actor"/> được duyệt (không gồm khoản tự tạo).</summary>
+    public async Task<PosRefundPick[]> BatchableAsync(int actor, CancellationToken ct) =>
+        await db.RefundRequests.AsNoTracking()
+            .Where(item => item.Status == Pending && item.IsDisruption && item.RequestedByUserId != actor &&
+                !item.Order.PaymentNeedsReview)
+            .OrderBy(item => item.RefundRequestId)
+            .Select(item => new PosRefundPick(item.RefundRequestId,
+                item.RefundAmount ?? item.PaidOrderAmount - item.RefundFee - item.PriorPaidAmount))
+            .ToArrayAsync(ct);
+
+    /// <summary>
+    /// Duyệt nhiều khoản do rạp gây ra. Mỗi khoản là một giao dịch riêng, khoản lỗi không làm hỏng các khoản khác.
+    /// Yêu cầu do khách tự xin hủy vé phải duyệt từng khoản.
+    /// </summary>
+    public async Task<PosRefundBatchResult> ApproveBatchAsync(int actor, PosRefundBatch input, CancellationToken ct)
+    {
+        int[] ids = (input?.Ids ?? []).Distinct().ToArray();
+        if (ids.Length is 0 or > MaxBatch)
+            throw new PosPaymentException("invalid_batch", $"Chọn từ 1 đến {MaxBatch} khoản hoàn cho mỗi lần duyệt.");
+        var requests = await db.RefundRequests.AsNoTracking().Where(item => ids.Contains(item.RefundRequestId))
+            .Select(item => new { item.RefundRequestId, item.IsDisruption, item.Order.OrderCode })
+            .ToDictionaryAsync(item => item.RefundRequestId, ct);
+
+        int approved = 0;
+        var failures = new List<PosRefundBatchFailure>();
+        foreach (int id in ids)
+        {
+            requests.TryGetValue(id, out var request);
+            string code = request?.OrderCode ?? "?";
+            if (request is { IsDisruption: false })
+            {
+                failures.Add(new(id, code, "Khách tự xin hủy vé nên phải duyệt riêng từng khoản."));
+                continue;
+            }
+            try
+            {
+                await ReviewAsync(id, actor, new(true, null), ct);
+                approved++;
+            }
+            catch (PosPaymentException ex)
+            {
+                failures.Add(new(id, code, ex.Message));
+            }
+            db.ChangeTracker.Clear();
+        }
+        return new(approved, failures);
+    }
+
+    /// <summary>Còn Quản lý hoặc Admin khác đang hoạt động để duyệt khoản hoàn do <paramref name="actor"/> tạo không.</summary>
+    public Task<bool> HasOtherReviewerAsync(int actor, CancellationToken ct) =>
+        RefundPolicy.HasOtherReviewerAsync(db, actor, ct);
+
     public async Task SettleAsync(int id, int actor, PosRefundPayout input, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -339,10 +392,10 @@ public sealed class PosOrderService(CinemaDbContext db)
         bool hasTickets, bool hasUsedTickets, bool hasDeliveredProducts, CancellationToken ct,
         bool alreadyRequested = false, bool disruption = false)
     {
-        var setting = await db.CinemaSettings.AsNoTracking().SingleOrDefaultAsync(ct);
+        var setting = await db.CinemaSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? CinemaSetting.CreateDefault();
         decimal paid = row.Total ?? 0;
-        decimal fee = disruption || row.IsAddOn ? 0 : RefundPolicy.Fee(paid, row.TicketCount, setting?.FixedRefundFee ?? 10_000);
-        DateTime? deadline = settling || disruption ? null : row.StartsAt?.AddMinutes(alreadyRequested ? 0 : -(setting?.RefundCutoffMinutes ?? 60));
+        decimal fee = disruption || row.IsAddOn ? 0 : RefundPolicy.Fee(paid, row.TicketCount, setting.FixedRefundFee);
+        DateTime? deadline = settling || disruption ? null : row.StartsAt?.AddMinutes(alreadyRequested ? 0 : -setting.RefundCutoffMinutes);
         string? block = row.Status != "Paid" ? "Chỉ hoàn cho hóa đơn đã thanh toán." :
             (!hasTickets && !row.IsAddOn) || row.StartsAt is null ? "Hóa đơn không có vé hoặc giao dịch bắp nước thuộc suất chiếu." :
             !disruption && row.ShowtimeCancelled ? "Suất chiếu đã hủy. Quản lý xử lý hoàn theo luồng sự cố." :
