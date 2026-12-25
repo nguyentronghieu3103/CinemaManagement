@@ -12,6 +12,8 @@ internal sealed class EditMemberModal : Form
     private readonly CancellationTokenSource lifetime = new();
     private readonly TextBox name = new() { MaxLength = 120 };
     private readonly DateTimePicker birth = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", ShowCheckBox = true };
+    private readonly ComboBox gender = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly bool birthWasShown;
     private readonly TextBox phone = new() { MaxLength = 10 };
     private readonly TextBox email = new() { MaxLength = 254 };
     private readonly TextBox reason = new() { MaxLength = 400, PlaceholderText = "Bắt buộc khi đổi số điện thoại hoặc email" };
@@ -30,11 +32,11 @@ internal sealed class EditMemberModal : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(420, 424);
+        ClientSize = new Size(420, 484);
 
         int y = 14;
         foreach (var (label, input) in new (string, Control)[]
-                 { ("Họ tên", name), ("Ngày sinh", birth), ("Số điện thoại", phone), ("Email", email), ("Lý do", reason) })
+                 { ("Họ tên", name), ("Ngày sinh", birth), ("Giới tính", gender), ("Số điện thoại", phone), ("Email", email), ("Lý do", reason) })
         {
             Controls.Add(new Label { Text = label, Bounds = new Rectangle(20, y, 380, 20) });
             input.SetBounds(20, y + 22, 380, 26);
@@ -54,14 +56,17 @@ internal sealed class EditMemberModal : Form
         bool valid = value >= birth.MinDate && value <= birth.MaxDate;
         birth.Value = valid ? value!.Value : birth.MaxDate;
         birth.Checked = valid;
+        birthWasShown = valid;
+        gender.Items.AddRange(["Chưa chọn", "Nam", "Nữ", "Khác"]);
+        gender.SelectedIndex = member.Gender switch { "Male" => 1, "Female" => 2, "Other" => 3, _ => 0 };
         name.Text = member.Name;
         phone.Text = member.Phone;
         email.Text = member.Email ?? string.Empty;
         phone.Enabled = email.Enabled = reason.Enabled = !member.HasWebAccount;
 
-        save.SetBounds(190, 374, 90, 36);
+        save.SetBounds(190, 434, 90, 36);
         var back = UiTheme.SecondaryButton("Hủy thao tác");
-        back.SetBounds(290, 374, 110, 36);
+        back.SetBounds(290, 434, 110, 36);
         back.DialogResult = DialogResult.Cancel;
         CancelButton = back;
         Controls.AddRange([save, back]);
@@ -83,7 +88,10 @@ internal sealed class EditMemberModal : Form
     {
         save.Enabled = false;
         var input = new ManagerMemberEdit(name.Text.Trim(), birth.Checked ? DateOnly.FromDateTime(birth.Value) : null,
-            phone.Text.Trim(), email.Text.Trim(), reason.Text.Trim());
+            phone.Text.Trim(), email.Text.Trim(), reason.Text.Trim(),
+            // Chỉ xóa khi người dùng bỏ tích một ngày đã hiện trên form; ngày cũ ngoài khoảng cho phép được giữ lại.
+            ClearBirthDate: birthWasShown && !birth.Checked,
+            Gender: gender.SelectedIndex switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => string.Empty });
         if (await ManagerUi.RunAsync(this, () => api.EditMemberAsync(member.Id, input, lifetime.Token)))
             DialogResult = DialogResult.OK;
         else if (!IsDisposed)

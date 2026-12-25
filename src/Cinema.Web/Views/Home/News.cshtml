@@ -1,6 +1,6 @@
 @{
     ViewData["Title"] = "Góc Điện Ảnh & Sự Kiện";
-    ViewData["MetaDescription"] = "Cập nhật tin tức điện ảnh, review phim bom tấn, sự kiện công chiếu và ưu đãi mới nhất tại Storyline Cinema.";
+    ViewData["MetaDescription"] = "Cập nhật tin tức điện ảnh, review phim bom tấn, sự kiện công chiếu mới nhất tại Storyline Cinema.";
 }
 
 <div class="container-xl py-4">
@@ -20,7 +20,6 @@
             <button type="button" class="filter-pill active" onclick="filterNews('all', this)">Tất cả</button>
             <button type="button" class="filter-pill" onclick="filterNews('review', this)">Review Phim</button>
             <button type="button" class="filter-pill" onclick="filterNews('event', this)">Sự Kiện</button>
-            <button type="button" class="filter-pill" onclick="filterNews('promo', this)">Ưu Đãi</button>
         </div>
     </div>
 
@@ -73,17 +72,6 @@
                 "Song song đó, quầy soát vé QR Fast-Track giúp bạn quét mã điện tử trực tiếp trên điện thoại mà không cần xếp hàng in vé giấy."
             ],
             ctaUrl: "/Showtimes"
-        },
-        {
-            id: "n4", cat: "promo", tag: "ƯU ĐÃI HOT", date: "29/11/2026",
-            title: "Ba mã giảm giá đang dùng được khi đặt vé trên web",
-            img: "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80",
-            summary: "NEWMEM50 giảm 30.000đ cho đơn đầu tiên, COUPLE110 giảm 25.000đ khi đi đôi hoặc mua combo, U22GALAXY giảm 20.000đ suất 2D cho khách dưới 22 tuổi.",
-            content: [
-                "Nhập mã tại Bước 3 Thanh Toán. Mỗi đơn dùng được một mã.",
-                "Mã U22GALAXY cần hồ sơ hội viên có ngày sinh. Đăng ký hội viên mới được tặng 50 điểm."
-            ],
-            ctaUrl: "/Home/Promotions"
         }
     ];
 

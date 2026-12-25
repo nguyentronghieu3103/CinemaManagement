@@ -530,7 +530,7 @@ public sealed class CustomerBookingService(
             int? rewardSeatId = reward is null ? null : ticketPrices.OrderByDescending(p => p.Value).First().Key;
             decimal rewardFace = rewardSeatId is int id ? ticketPrices[id] : 0;
             var voucher = frozen is null
-                ? await QuoteVoucherAsync(order, req.VoucherCode, ticketPrices.Values, comboChoices, addedCombos, nowUtc, ct)
+                ? await QuoteVoucherAsync(order, req.VoucherCode, ticketPrices.Values, addedCombos, nowUtc, ct)
                 : await LoadHeldVoucherAsync(order, frozen, addedCombos, ct);
             if (voucher.Error is not null)
                 return new(false, voucher.Error);
@@ -749,7 +749,8 @@ public sealed class CustomerBookingService(
 
     private async Task<VoucherQuote> LoadHeldVoucherAsync(Order order, BookingQuote quote, List<OrderProduct> products, CancellationToken ct)
     {
-        if (quote.Voucher is null or "COUPLE110" or "NEWMEM50" or "U22GALAXY")
+        // Mã đổi điểm luôn bắt đầu bằng SL-. Mã khác là mã giảm giá cũ đã bỏ: đơn khóa giá trước đó vẫn hoàn tất theo báo giá đã giữ.
+        if (quote.Voucher is null || !quote.Voucher.StartsWith("SL-", StringComparison.Ordinal))
             return new(quote.Voucher);
         var stored = await db.CustomerVouchers.SingleOrDefaultAsync(v => v.Code == quote.Voucher &&
             v.MemberId == order.MemberId && v.UsedByOrderId == null, ct);
@@ -762,38 +763,12 @@ public sealed class CustomerBookingService(
     }
 
     private async Task<VoucherQuote> QuoteVoucherAsync(Order order, string? rawCode, IEnumerable<decimal> faces,
-        CustomerComboChoiceDto[] choices, List<OrderProduct> products, DateTime now, CancellationToken ct)
+        List<OrderProduct> products, DateTime now, CancellationToken ct)
     {
         string? code = rawCode?.Trim().ToUpperInvariant();
         if (string.IsNullOrEmpty(code))
             return new();
         var prices = faces.ToArray();
-        if (code == "COUPLE110")
-        {
-            var ids = choices.Select(c => c.ProductId).ToArray();
-            bool eligible = prices.Length >= 2 || await db.Products.AnyAsync(p =>
-                ids.Contains(p.ProductId) && p.CategoryCode == "Combo", ct);
-            return eligible ? new(code, 25_000) : new(Error: "Mã COUPLE110 cần ít nhất hai ghế hoặc một combo.");
-        }
-        if (code == "NEWMEM50")
-        {
-            bool hasPreviousOrder = await db.Orders.AnyAsync(o => o.OrderId != order.OrderId &&
-                o.MemberId == order.MemberId && o.PaidAtUtc != null && !o.PaymentNeedsReview &&
-                // Rạp hủy suất hoặc khóa ghế thì đơn đó không tính, khách được dùng lại mã.
-                !o.RefundRequests.Any(r => r.IsDisruption && r.Status != "Rejected" && r.Status != "Expired"), ct);
-            if (!hasPreviousOrder)
-                hasPreviousOrder = await LoyaltyReservations.WebBookings(db, order.Member.MemberId, order.OrderId, now)
-                    .AnyAsync(p => p.BookingVoucherCode == "NEWMEM50", ct);
-            return hasPreviousOrder ? new(Error: "Mã NEWMEM50 dành cho đơn đầu tiên của hội viên.") : new(code, 30_000);
-        }
-        if (code == "U22GALAXY")
-        {
-            var today = ReportService.LocalDate(order.Showtime.StartsAtUtc);
-            bool eligible = order.Showtime.FormatCode == "2D" && order.Member.BirthDate is { } birth &&
-                birth <= today && birth > today.AddYears(-22);
-            return eligible ? new(code, 20_000) : new(Error: "Cần hồ sơ dưới 22 tuổi và suất 2D để dùng mã U22GALAXY.");
-        }
-
         if (await LoyaltyReservations.WebBookings(db, order.Member.MemberId, order.OrderId, now)
             .AnyAsync(p => p.BookingVoucherCode == code, ct))
             return new(Error: "Mã đổi thưởng đang được giữ cho một giao dịch khác.");

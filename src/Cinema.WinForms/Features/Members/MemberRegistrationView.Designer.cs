@@ -619,7 +619,7 @@ partial class MemberRegistrationView
         //
         lblInitialPoints.Margin = new Padding(0);
         lblInitialPoints.Dock = DockStyle.Fill;
-        lblInitialPoints.Text = "Silver · 0 điểm";
+        lblInitialPoints.Text = "Silver · 50 điểm";
         lblInitialPoints.TextAlign = ContentAlignment.MiddleRight;
         lblInitialPoints.UseMnemonic = false;
         lblInitialPoints.Name = "lblInitialPoints";

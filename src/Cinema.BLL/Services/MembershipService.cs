@@ -60,6 +60,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
             string name = PosMemberService.ValidateName(input?.FullName);
             if (!CustomerAuthService.IsBirthDateValid(input!.BirthDate))
                 throw BusinessRuleException.Invalid("invalid_member", "Ngày sinh không hợp lệ.");
+            PosMemberService.ValidateGender(input.Gender);
             var member = await TrackedAsync(id, ct);
             var changed = new List<string>();
             if (member.FullName != name)
@@ -67,11 +68,10 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
                 member.FullName = name;
                 changed.Add("Họ tên");
             }
-            if (input.BirthDate is { } birth && birth != member.BirthDate)
-            {
-                member.BirthDate = birth;
+            if (PosMemberService.ApplyBirthDate(member, input.BirthDate, input.ClearBirthDate))
                 changed.Add("Ngày sinh");
-            }
+            if (PosMemberService.ApplyGender(member, input.Gender))
+                changed.Add("Giới tính");
 
             string? reason = null;
             string? newEmail = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();

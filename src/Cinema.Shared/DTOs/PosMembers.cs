@@ -7,7 +7,11 @@ public sealed record PosMemberProfile(int MemberId, string Code, string FullName
 public sealed record PosMemberRegistration(string? FullName, string? Phone, string? Email,
     DateOnly? BirthDate, string? Gender, bool AcceptedTerms);
 
-public sealed record PosMemberEdit(string? FullName, DateOnly? BirthDate = null);
+/// <summary>
+/// BirthDate null = giữ nguyên, muốn xóa thì gửi ClearBirthDate. Gender null = giữ nguyên, chuỗi rỗng = xóa.
+/// </summary>
+public sealed record PosMemberEdit(string? FullName, DateOnly? BirthDate = null, bool ClearBirthDate = false,
+    string? Gender = null);
 
 public sealed record PosMemberPage(int Page, int PageCount, int Total, IReadOnlyList<PosMemberProfile> Entries);
 

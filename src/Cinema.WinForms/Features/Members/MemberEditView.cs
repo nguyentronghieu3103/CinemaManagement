@@ -5,11 +5,16 @@ namespace Cinema.WinForms.Features.Members;
 
 public partial class MemberEditView : UserControl
 {
+    private bool birthWasShown;
+
     public MemberEditView()
     {
         InitializeComponent();
         btnSave.Click += (_, _) => SaveRequested?.Invoke(new PosMemberEdit(txtFullName.Text,
-            birthDatePicker.Checked ? DateOnly.FromDateTime(birthDatePicker.Value) : null));
+            birthDatePicker.Checked ? DateOnly.FromDateTime(birthDatePicker.Value) : null,
+            // Chỉ xóa khi người dùng bỏ tích một ngày đã hiện trên form; ngày cũ ngoài khoảng cho phép được giữ lại.
+            ClearBirthDate: birthWasShown && !birthDatePicker.Checked,
+            Gender: cmbGender.SelectedIndex switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => string.Empty }));
     }
 
     internal event EventHandler? CancelRequested;
@@ -33,6 +38,8 @@ public partial class MemberEditView : UserControl
         bool validBirth = birth >= birthDatePicker.MinDate && birth <= birthDatePicker.MaxDate;
         birthDatePicker.Value = validBirth ? birth!.Value : birthDatePicker.MaxDate;
         birthDatePicker.Checked = validBirth;
+        birthWasShown = validBirth;
+        cmbGender.SelectedIndex = member.Gender switch { "Male" => 1, "Female" => 2, "Other" => 3, _ => 0 };
         lblTierValue.Text = member.Tier;
         lblTierValue.ForeColor = member.Tier == "Gold" ? Color.FromArgb(146, 64, 14) : ForeColor;
         lblPointsValue.Text = $"{member.SpendablePoints:N0} điểm";
@@ -59,7 +66,7 @@ public partial class MemberEditView : UserControl
 
     private void UpdateScrollSize()
     {
-        Size minimumSize = LogicalToDeviceUnits(new Size(740, 432));
+        Size minimumSize = LogicalToDeviceUnits(new Size(740, 463));
         layoutPage.MinimumSize = minimumSize;
         pnlViewport.AutoScrollMinSize = minimumSize;
     }

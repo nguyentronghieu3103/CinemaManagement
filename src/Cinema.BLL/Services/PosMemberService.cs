@@ -40,7 +40,7 @@ public sealed class PosMemberService(CinemaDbContext db)
         return member is null ? null : ToProfile(member);
     }
 
-    public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, CancellationToken ct)
+    public async Task<PosMemberProfile> RegisterAsync(int actor, PosMemberRegistration input, CancellationToken ct)
     {
         string name = ValidateName(input.FullName);
         var (phone, email) = ValidateContact(input.Phone, input.Email);
@@ -65,8 +65,19 @@ public sealed class PosMemberService(CinemaDbContext db)
             FullName = name, Phone = phone, Email = email, BirthDate = input.BirthDate, GenderCode = input.Gender,
             TermsVersion = "1", TermsAcceptedAtUtc = now, JoinedAtUtc = now, TierCode = "Silver", IsActive = true
         };
+        // Hồ sơ và điểm chào mừng phải cùng được lưu; số dư do trigger của sổ điểm cập nhật.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Members.Add(member);
         await db.SaveChangesAsync(ct);
+        db.PointTransactions.Add(new PointTransaction
+        {
+            MemberId = member.MemberId, EntryType = "Adjust",
+            TierPointsDelta = PosMemberPolicy.WelcomePoints, SpendablePointsDelta = PosMemberPolicy.WelcomePoints,
+            Note = "Điểm chào mừng hội viên mới đăng ký tại quầy", CreatedByUserId = actor, CreatedAtUtc = now
+        });
+        await db.SaveChangesAsync(ct);
+        await db.Entry(member).ReloadAsync(ct);
+        await transaction.CommitAsync(ct);
         return ToProfile(member);
     }
 
@@ -75,21 +86,49 @@ public sealed class PosMemberService(CinemaDbContext db)
         string name = ValidateName(input.FullName);
         if (!CustomerAuthService.IsBirthDateValid(input.BirthDate))
             throw new PosMemberException("invalid_member", "Ngày sinh không hợp lệ.");
+        ValidateGender(input.Gender);
         var member = await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct);
         if (member is null)
             return null;
         member.FullName = name;
-        if (input.BirthDate is { } birth && birth != member.BirthDate)
-        {
-            member.BirthDate = birth;
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actor, ActionCode = "MemberBirthDateUpdated", EntityType = "Member",
-                EntityKey = id.ToString(), OccurredAtUtc = DateTime.UtcNow
-            });
-        }
+        if (ApplyBirthDate(member, input.BirthDate, input.ClearBirthDate))
+            AuditEdit("MemberBirthDateUpdated");
+        if (ApplyGender(member, input.Gender))
+            AuditEdit("MemberGenderUpdated");
         await db.SaveChangesAsync(ct);
         return ToProfile(member);
+
+        void AuditEdit(string action) => db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, ActionCode = action, EntityType = "Member",
+            EntityKey = id.ToString(), OccurredAtUtc = DateTime.UtcNow
+        });
+    }
+
+    internal static void ValidateGender(string? gender)
+    {
+        if (gender is not (null or "" or "Male" or "Female" or "Other"))
+            throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
+    }
+
+    /// <summary>Trả về true khi ngày sinh thực sự thay đổi. Không có ngày mới và không có cờ xóa thì giữ nguyên.</summary>
+    internal static bool ApplyBirthDate(Member member, DateOnly? birthDate, bool clear)
+    {
+        DateOnly? next = birthDate ?? (clear ? null : member.BirthDate);
+        if (next == member.BirthDate)
+            return false;
+        member.BirthDate = next;
+        return true;
+    }
+
+    /// <summary>Trả về true khi giới tính thực sự thay đổi. null = giữ nguyên, chuỗi rỗng = xóa.</summary>
+    internal static bool ApplyGender(Member member, string? gender)
+    {
+        string? next = gender is null ? member.GenderCode : gender.Length == 0 ? null : gender;
+        if (next == member.GenderCode)
+            return false;
+        member.GenderCode = next;
+        return true;
     }
 
     public async Task<PosMemberActivityPage> ActivityAsync(int id, bool purchases, int page, CancellationToken ct)

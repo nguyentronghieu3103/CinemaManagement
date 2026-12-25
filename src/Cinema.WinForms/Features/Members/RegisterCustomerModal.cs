@@ -9,6 +9,7 @@ namespace Cinema.WinForms.Features.Members
 {
     public partial class RegisterCustomerModal : Form
     {
+        private const string EmptyBirthDateFormat = "'dd/mm/yyyy'";
         private readonly InternalPosApiClient? posApi;
         private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
 
@@ -26,17 +27,15 @@ namespace Cinema.WinForms.Features.Members
         private void SetupRuntime()
         {
             errors.ContainerControl = this;
-            cboTier.Items.Clear();
-            cboTier.Items.AddRange(["Bạc", "Vàng", "Kim cương"]);
-            cboTier.SelectedIndex = 0;
-            cboTier.Enabled = false; // Hạng khởi tạo luôn là Bạc theo chính sách hệ thống
-            numPoints.Value = 0;
-            numPoints.Enabled = false;
+            cmbGender.SelectedIndex = 0;
 
             txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
             txtName.TextChanged += (_, _) => errors.SetError(txtName, string.Empty);
             txtPhone.TextChanged += (_, _) => errors.SetError(txtPhone, string.Empty);
             txtEmail.TextChanged += (_, _) => errors.SetError(txtEmail, string.Empty);
+            dtpBirthDate.ValueChanged += (_, _) =>
+                dtpBirthDate.CustomFormat = dtpBirthDate.Checked ? "dd/MM/yyyy" : EmptyBirthDateFormat;
+            chkConsent.CheckedChanged += (_, _) => errors.SetError(chkConsent, string.Empty);
 
             btnSave.Click += async (_, _) => await SaveAsync();
         }
@@ -64,6 +63,11 @@ namespace Cinema.WinForms.Features.Members
                 errors.SetError(txtEmail, "Email không đúng định dạng (ví dụ: ten@domain.vn).");
                 valid = false;
             }
+            if (!chkConsent.Checked)
+            {
+                errors.SetError(chkConsent, "Vui lòng xác nhận khách hàng đồng ý điều khoản thành viên.");
+                valid = false;
+            }
             if (!valid)
                 return;
 
@@ -76,7 +80,10 @@ namespace Cinema.WinForms.Features.Members
             btnSave.Enabled = false;
             try
             {
-                var input = new PosMemberRegistration(name, phone, email.Length > 0 ? email : null, null, null, true);
+                var input = new PosMemberRegistration(name, phone, email.Length > 0 ? email : null,
+                    dtpBirthDate.Checked ? DateOnly.FromDateTime(dtpBirthDate.Value) : null,
+                    cmbGender.SelectedIndex switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => null },
+                    chkConsent.Checked);
                 bool ok = await ManagerUi.RunAsync(this, () => posApi.RegisterMemberAsync(input, CancellationToken.None),
                     "Không thể lưu hồ sơ thành viên.");
                 if (!ok)

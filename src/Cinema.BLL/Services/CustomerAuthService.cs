@@ -711,9 +711,6 @@ public sealed class CustomerAuthService(
         if (conflictAccount || conflictMember)
             return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản hội viên khác.");
 
-        if (req.BirthDate is { } birth && account.Member.BirthDate is { } previousBirth && birth != previousBirth)
-            return new(false, "Ngày sinh đã được lưu. Liên hệ rạp nếu cần điều chỉnh.");
-
         bool emailChanged = !string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase);
         bool passwordChanged = !string.IsNullOrEmpty(newPass);
 
@@ -741,7 +738,7 @@ public sealed class CustomerAuthService(
             account.EmailVerifiedAtUtc = DateTime.UtcNow;
         if (emailChanged || account.Phone != phone || passwordChanged)
             account.CredentialVersion++;
-        account.Member.BirthDate ??= req.BirthDate;
+        account.Member.BirthDate = req.BirthDate;
 
         account.DisplayName = name;
         account.Email = email;

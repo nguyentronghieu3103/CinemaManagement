@@ -312,7 +312,6 @@
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary-theme" for="pfEditBirthDate">Ngày sinh</label>
                         <input type="date" id="pfEditBirthDate" class="form-control form-control-theme" />
-                        <div class="form-text">Liên hệ rạp nếu cần sửa ngày sinh đã lưu.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary-theme" for="pfEditPass">Đổi mật khẩu mới (để trống nếu giữ nguyên)</label>
@@ -787,9 +786,7 @@
         document.getElementById("pfEditName").value = u.name || "";
         document.getElementById("pfEditEmail").value = u.email || "";
         document.getElementById("pfEditPhone").value = u.phone || "";
-        const birthInput = document.getElementById("pfEditBirthDate");
-        birthInput.value = u.birthDate || "";
-        birthInput.readOnly = !!u.birthDate;
+        document.getElementById("pfEditBirthDate").value = u.birthDate || "";
 
         // Tickets list
         window.StorylinePendingPayments.render(document.getElementById("pfPendingPayments"), { onChange: loadProfile });
@@ -932,7 +929,8 @@
         const name = document.getElementById("pfEditName").value.trim();
         const email = document.getElementById("pfEditEmail").value.trim();
         const phone = V.cleanPhone(document.getElementById("pfEditPhone").value);
-        const birthDate = document.getElementById("pfEditBirthDate").value || null;
+        const birthInput = document.getElementById("pfEditBirthDate");
+        const birthDate = birthInput.value || null;
         const newPassword = document.getElementById("pfEditPass").value;
         const confirmPassword = document.getElementById("pfEditPassConfirm").value;
         const msg = document.getElementById("pfSettingsMsg");
@@ -945,6 +943,8 @@
         if (!V.isValidName(name)) { showMsg("Họ và tên cần ít nhất 2 ký tự.", true); return; }
         if (!V.isValidPhone(phone)) { showMsg("Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).", true); return; }
         if (!V.isValidEmail(email)) { showMsg("Email không đúng định dạng.", true); return; }
+        // Ngày nhập dở có value rỗng, không chặn thì sẽ xóa mất ngày sinh đã lưu.
+        if (birthInput.validity.badInput) { showMsg("Ngày sinh chưa nhập đủ hoặc không hợp lệ.", true); return; }
         if (newPassword && !V.isStrongPassword(newPassword)) { showMsg(V.STRONG_PW_MSG, true); return; }
         if (newPassword && newPassword !== confirmPassword) { showMsg("Mật khẩu nhập lại không khớp.", true); return; }
 
