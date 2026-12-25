@@ -24,7 +24,8 @@ public static class ManagerShowtimeStatus
 public sealed record ManagerShowtimeRow(int Id, string Code, int AuditoriumId, string Auditorium, int MovieId,
     string Movie, string Format, DateTimeOffset StartsAt, DateTimeOffset EndsAt, DateTimeOffset BusyUntil,
     string SalesStatus, int SoldTickets, int TotalSeats, decimal? Standard, decimal? Vip, decimal? Sweetbox,
-    decimal? BaseStandard, decimal? BaseVip, decimal? BaseSweetbox, decimal Surcharge, DateTimeOffset SalesEndAt)
+    decimal? BaseStandard, decimal? BaseVip, decimal? BaseSweetbox, decimal Surcharge, DateTimeOffset SalesEndAt,
+    string? SurchargeName = null)
 {
     /// <summary>Quầy và web ngừng bán từ SalesEndAt, dù suất vẫn ở trạng thái mở bán.</summary>
     public string StatusText => SalesStatus == ManagerShowtimeStatus.OnSale && SalesEndAt <= DateTimeOffset.Now
@@ -47,6 +48,9 @@ public sealed record ManagerShowtimeOptions(IReadOnlyList<ManagerMovieOption> Mo
 public sealed record ManagerShowtimeInput(int MovieId, int AuditoriumId, string Format, DateTime StartsAtLocal);
 
 public sealed record ManagerPricingInput(decimal Standard, decimal Vip, decimal Sweetbox, decimal Surcharge,
-    string? SurchargeName);
+    string? SurchargeName)
+{
+    public const int MaxSurchargeNameLength = 120;
+}
 
 public sealed record ManagerShowtimeStatusInput(string Status, string? DisruptionReason = null);

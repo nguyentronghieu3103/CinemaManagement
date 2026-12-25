@@ -15,6 +15,23 @@ public partial class MovieShowtimeCard : UserControl
 
     internal event EventHandler<ShowtimeSelectedEventArgs>? ShowtimeSelected;
 
+    internal int RequiredHeight(int width)
+    {
+        if (flowShowtimes.Controls.Count == 0)
+            return MinimumSize.Height;
+
+        var button = flowShowtimes.Controls[0];
+        int slotWidth = button.Width + button.Margin.Horizontal;
+        int available = width - Padding.Horizontal - layoutCard.Padding.Horizontal -
+            (int)layoutCard.ColumnStyles[0].Width - flowShowtimes.Padding.Horizontal;
+        int perRow = Math.Max(1, available / slotWidth);
+        int rows = (flowShowtimes.Controls.Count + perRow - 1) / perRow;
+        int headerHeight = (int)(layoutMovie.RowStyles[0].Height + layoutMovie.RowStyles[1].Height);
+        int height = Padding.Vertical + layoutCard.Padding.Vertical + headerHeight + flowShowtimes.Padding.Vertical +
+            rows * (button.Height + button.Margin.Vertical);
+        return Math.Max(MinimumSize.Height, height);
+    }
+
     internal void SetMovie(ShowtimeMovie movie, IReadOnlyList<ShowtimeOption> showtimes, int? selectedId,
         MoviePosterCache posters)
     {

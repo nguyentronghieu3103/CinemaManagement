@@ -134,10 +134,10 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         if (showtime.StartsAtUtc <= DateTime.UtcNow)
             throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể đổi giá.");
 
-        string surchargeName = string.IsNullOrWhiteSpace(input.SurchargeName)
-            ? "Phụ thu suất" : input.SurchargeName.Trim();
-        if (surchargeName.Length > 80)
-            surchargeName = surchargeName[..80];
+        string? requestedName = string.IsNullOrWhiteSpace(input.SurchargeName) ? null : input.SurchargeName.Trim();
+        if (requestedName is { Length: > ManagerPricingInput.MaxSurchargeNameLength })
+            throw BusinessRuleException.Invalid("invalid_surcharge_name",
+                $"Tên phụ thu tối đa {ManagerPricingInput.MaxSurchargeNameLength} ký tự.");
 
         var rules = new List<TicketPriceRule>
         {
@@ -145,19 +145,31 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             BaseRule(id, "VIP", "Giá suất - Ghế VIP", input.Vip),
             BaseRule(id, "Sweetbox", "Giá suất - Ghế đôi", input.Sweetbox)
         };
-        if (input.Surcharge > 0)
-            rules.Add(new TicketPriceRule
-            {
-                ShowtimeId = id, RuleName = surchargeName, RuleType = "Surcharge", DayType = "Any",
-                Amount = input.Surcharge, Priority = 0, IsActive = true
-            });
-
         await using (var transaction = await showtimes.BeginTransactionAsync(ct))
         {
-            var before = PriceValues(await showtimes.ShowtimeRulesAsync([id], ct),
+            var current = await showtimes.ShowtimeRulesAsync([id], ct);
+            var surcharges = Surcharges(current).ToArray();
+            var primarySurcharge = surcharges.FirstOrDefault();
+            bool keepSurcharges = input.Surcharge == surcharges.Sum(rule => rule.Amount);
+            if (!keepSurcharges && input.Surcharge > 0)
+                rules.Add(new TicketPriceRule
+                {
+                    ShowtimeId = id, RuleName = requestedName ?? primarySurcharge?.RuleName ?? "Phụ thu suất",
+                    RuleType = "Surcharge", DayType = "Any", Amount = input.Surcharge, Priority = 0, IsActive = true
+                });
+
+            var before = PriceValues(current,
                 await PosTicketPricing.GetAsync(db, id, showtime.FormatCode, showtime.StartsAtUtc, ct));
-            await showtimes.ReplaceShowtimeRulesAsync(id, rules, ct);
-            if (AuditDetails.Diff(before, PriceValues(rules, [])) is { Count: > 0 } changes)
+            if (keepSurcharges && input.Surcharge > 0 && primarySurcharge is not null &&
+                requestedName is not null && requestedName != primarySurcharge.RuleName)
+            {
+                if (await showtimes.RenameSurchargeAsync(primarySurcharge.TicketPriceRuleId, requestedName, ct) == 0)
+                    throw new DbUpdateConcurrencyException("The surcharge changed before it could be renamed.");
+                primarySurcharge.RuleName = requestedName;
+            }
+            await showtimes.ReplaceShowtimeRulesAsync(id, rules, keepSurcharges, ct);
+            var after = keepSurcharges ? rules.Concat(surcharges).ToList() : rules;
+            if (AuditDetails.Diff(before, PriceValues(after, [])) is { Count: > 0 } changes)
             {
                 await LogAsync(actor, id, "ShowtimePriceChanged", changes, DateTime.UtcNow, ct);
                 await showtimes.SaveAsync(ct);
@@ -338,9 +350,14 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         return
         [
             ("Ghế thường (đ)", Value("Standard")), ("Ghế VIP (đ)", Value("VIP")), ("Ghế đôi (đ)", Value("Sweetbox")),
-            ("Phụ thu (đ)", own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount))
+            ("Phụ thu (đ)", Surcharges(own).Sum(rule => rule.Amount)),
+            ("Tên phụ thu", string.Join(", ", Surcharges(own).Select(rule => rule.RuleName)))
         ];
     }
+
+    private static IOrderedEnumerable<TicketPriceRule> Surcharges(IEnumerable<TicketPriceRule> rules) =>
+        rules.Where(rule => rule.RuleType == "Surcharge")
+            .OrderByDescending(rule => rule.Priority).ThenBy(rule => rule.TicketPriceRuleId);
 
     /// <summary>Suất đã chiếu xong thì khách đã xem phim, nên không hủy để hoàn tiền được nữa.</summary>
     private static void EnsureNotEnded(Showtime showtime, DateTime now)
@@ -422,13 +439,14 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             // Giá thực thu giống hệt POS: dùng chung bộ tính giá PosTicketPricing.
             var prices = await PosTicketPricing.GetAsync(db, fact.Id, fact.Format, fact.StartsAtUtc, ct);
             var own = rules[fact.Id].ToList();
+            var surcharges = Surcharges(own).ToArray();
             rows.Add(new ManagerShowtimeRow(fact.Id, $"SC-{fact.Id}", fact.AuditoriumId, fact.Auditorium,
                 fact.MovieId, fact.Movie, fact.Format, Local(fact.StartsAtUtc), Local(fact.EndsAtUtc),
                 Local(fact.BusyUntilUtc), fact.SalesStatus, fact.SoldTickets, fact.TotalSeats,
                 Price(prices, "Standard"), Price(prices, "VIP"), Price(prices, "Sweetbox"),
                 Base(own, "Standard"), Base(own, "VIP"), Base(own, "Sweetbox"),
-                own.Where(rule => rule.RuleType == "Surcharge").Sum(rule => rule.Amount),
-                Local(fact.StartsAtUtc.AddMinutes(-cutoff))));
+                surcharges.Sum(rule => rule.Amount), Local(fact.StartsAtUtc.AddMinutes(-cutoff)),
+                surcharges.FirstOrDefault()?.RuleName));
         }
 
         return rows;

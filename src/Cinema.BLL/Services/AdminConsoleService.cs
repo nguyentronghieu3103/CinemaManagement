@@ -91,9 +91,9 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         bool phoneChanged = phone != account.Phone;
         bool emailChanged = !string.Equals(email, account.Email, StringComparison.OrdinalIgnoreCase);
         if (phone is null && (account.Phone ?? member?.Phone) is not null)
-            throw BusinessRuleException.Invalid("invalid_phone", "Không được để trống số điện thoại của khách.");
-        if (phoneChanged && !CustomerAuthService.IsPhoneValid(phone))
-            throw BusinessRuleException.Invalid("invalid_phone", "Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).");
+            throw BusinessRuleException.Invalid("invalid_phone", CustomerPhoneRules.MissingNumberMessage);
+        if (phoneChanged && !CustomerPhoneRules.IsValid(phone))
+            throw BusinessRuleException.Invalid("invalid_phone", CustomerPhoneRules.InvalidNumberMessage);
         if (email is null && account.Email is not null)
             throw BusinessRuleException.Invalid("invalid_email", "Không được để trống email, vì khách cần email để lấy lại mật khẩu.");
         if (emailChanged && !CustomerAuthService.IsEmailValid(email))
@@ -329,5 +329,29 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         int next = codes.Select(code => int.TryParse(code.Substring(prefix.Length), out int number) ? number : 0).DefaultIfEmpty(0).Max() + 1;
         return $"{prefix}{next:0000}";
     }
-    private static void Role(string r){if(!Roles.Contains(r))throw BusinessRuleException.Invalid("invalid_role","Vai trò không hợp lệ.");} private static void Validate(AdminAccountInput i,bool password=true,bool allowCustomer=false){if(!string.IsNullOrWhiteSpace(i.Email)&&!System.Text.RegularExpressions.Regex.IsMatch(i.Email.Trim(),@"^[^@\s]+@[^@\s]+\.[^@\s]+$"))throw BusinessRuleException.Invalid("invalid_email","Email không đúng định dạng (ví dụ: ten@domain.vn).");if(!string.IsNullOrWhiteSpace(i.Phone)&&!System.Text.RegularExpressions.Regex.IsMatch(i.Phone.Trim(),"^0[0-9]{9}$"))throw BusinessRuleException.Invalid("invalid_phone","Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");if(string.IsNullOrWhiteSpace(i.LoginName)||string.IsNullOrWhiteSpace(i.DisplayName)||(password&&string.IsNullOrWhiteSpace(i.InitialPassword)))throw BusinessRuleException.Invalid("invalid_account","Thiếu thông tin tài khoản bắt buộc.");var login=i.LoginName.Trim();if(!allowCustomer&&(login.Length<3||login.Length>50||!System.Text.RegularExpressions.Regex.IsMatch(login,@"^[A-Za-z0-9._-]+$")))throw BusinessRuleException.Invalid("invalid_login","Tên đăng nhập gồm 3–50 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang (không dấu cách).");if(i.DisplayName.Trim().Length>120)throw BusinessRuleException.Invalid("invalid_display_name","Họ tên tối đa 120 ký tự.");if(!string.IsNullOrWhiteSpace(i.Email)&&i.Email.Trim().Length>254)throw BusinessRuleException.Invalid("invalid_email","Email tối đa 254 ký tự.");if(password)ValidatePassword(i.InitialPassword!);if(!allowCustomer)Role(i.Role);} private static void ValidatePassword(string? password){if(string.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||!password.Any(char.IsUpper)||!password.Any(char.IsLower)||!password.Any(char.IsDigit))throw BusinessRuleException.Invalid("weak_password","Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");} private static string? Blank(string? s)=>string.IsNullOrWhiteSpace(s)?null:s.Trim(); private static AdminAccountRow Row(UserAccount x)=>new(x.UserAccountId,x.LoginName,x is {RoleCode:"Customer",Member:{} member}?member.FullName:x.DisplayName,x.Email,x.Phone,x.EmployeeCode,x.RoleCode,x.IsActive,x.MustChangePassword,new DateTimeOffset(x.CreatedAtUtc,TimeSpan.Zero)); private static AdminCinemaSettings Settings(CinemaSetting x)=>new(x.CinemaName,x.Address,x.Hotline,x.OpensAtLocal,x.ClosesAtLocal,x.SeatHoldMinutes,x.SalesCutoffMinutes,x.RefundCutoffMinutes,x.FixedRefundFee,x.GateOpensBeforeMinutes,x.GateClosesAfterStartMinutes);
+    private static void Role(string r){if(!Roles.Contains(r))throw BusinessRuleException.Invalid("invalid_role","Vai trò không hợp lệ.");}
+    private static void Validate(AdminAccountInput i, bool password = true, bool allowCustomer = false)
+    {
+        if (!allowCustomer && string.IsNullOrWhiteSpace(i.Email))
+            throw BusinessRuleException.Invalid("invalid_email", "Vui lòng nhập email.");
+        if (!string.IsNullOrWhiteSpace(i.Email) && !System.Text.RegularExpressions.Regex.IsMatch(i.Email.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            throw BusinessRuleException.Invalid("invalid_email", "Email không đúng định dạng (ví dụ: ten@domain.vn).");
+        if (!string.IsNullOrWhiteSpace(i.Phone) && !System.Text.RegularExpressions.Regex.IsMatch(i.Phone.Trim(), @"^0[0-9]{9}$"))
+            throw BusinessRuleException.Invalid("invalid_phone", "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+        if (string.IsNullOrWhiteSpace(i.LoginName) || string.IsNullOrWhiteSpace(i.DisplayName) ||
+            (password && string.IsNullOrWhiteSpace(i.InitialPassword)))
+            throw BusinessRuleException.Invalid("invalid_account", "Thiếu thông tin tài khoản bắt buộc.");
+        if (!allowCustomer && !InternalLoginNameRules.IsValid(i.LoginName))
+            throw BusinessRuleException.Invalid("invalid_login", InternalLoginNameRules.ErrorMessage);
+        if (i.DisplayName.Trim().Length > 120)
+            throw BusinessRuleException.Invalid("invalid_display_name", "Họ tên tối đa 120 ký tự.");
+        if (i.Email?.Trim().Length > 254)
+            throw BusinessRuleException.Invalid("invalid_email", "Email tối đa 254 ký tự.");
+        if (password)
+            ValidatePassword(i.InitialPassword!);
+        if (!allowCustomer)
+            Role(i.Role);
+    }
+
+    private static void ValidatePassword(string? password){if(string.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||!password.Any(char.IsUpper)||!password.Any(char.IsLower)||!password.Any(char.IsDigit))throw BusinessRuleException.Invalid("weak_password","Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");} private static string? Blank(string? s)=>string.IsNullOrWhiteSpace(s)?null:s.Trim(); private static AdminAccountRow Row(UserAccount x)=>new(x.UserAccountId,x.LoginName,x is {RoleCode:"Customer",Member:{} member}?member.FullName:x.DisplayName,x.Email,x.Phone,x.EmployeeCode,x.RoleCode,x.IsActive,x.MustChangePassword,new DateTimeOffset(x.CreatedAtUtc,TimeSpan.Zero)); private static AdminCinemaSettings Settings(CinemaSetting x)=>new(x.CinemaName,x.Address,x.Hotline,x.OpensAtLocal,x.ClosesAtLocal,x.SeatHoldMinutes,x.SalesCutoffMinutes,x.RefundCutoffMinutes,x.FixedRefundFee,x.GateOpensBeforeMinutes,x.GateClosesAfterStartMinutes);
 }

@@ -127,7 +127,6 @@ public sealed class CustomerAuthService(
     IPasswordHasher<UserAccount> passwordHasher,
     LoyaltyRewardOptions rewardOptions)
 {
-    private static readonly Regex VnPhoneRegex = new(@"^0(3|5|7|8|9)\d{8}$", RegexOptions.Compiled);
     private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
     private static readonly Regex StrongPasswordRegex = new(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$", RegexOptions.Compiled);
 
@@ -138,7 +137,6 @@ public sealed class CustomerAuthService(
 
     public const string StrongPasswordErrorMessage = "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.";
 
-    internal static bool IsPhoneValid(string? phone) => phone is not null && VnPhoneRegex.IsMatch(phone);
 
     internal static bool IsEmailValid(string? email) => email is not null && EmailRegex.IsMatch(email);
 
@@ -164,7 +162,7 @@ public sealed class CustomerAuthService(
             return new(false, "Địa chỉ email không đúng định dạng.");
 
         string cleanedPhone = CleanPhone(phone);
-        if (!string.IsNullOrEmpty(cleanedPhone) && !VnPhoneRegex.IsMatch(cleanedPhone))
+        if (!string.IsNullOrEmpty(cleanedPhone) && !CustomerPhoneRules.IsValid(cleanedPhone))
             return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
 
         bool accountExists = await db.UserAccounts.AsNoTracking().AnyAsync(u =>
@@ -191,7 +189,7 @@ public sealed class CustomerAuthService(
         string password = req.Password ?? string.Empty;
 
         if (name.Length < 2) return "Họ và tên cần ít nhất 2 ký tự.";
-        if (!VnPhoneRegex.IsMatch(phone)) return "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).";
+        if (!CustomerPhoneRules.IsValid(phone)) return "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).";
         if (!EmailRegex.IsMatch(email)) return "Địa chỉ email không đúng định dạng.";
         if (!IsStrongPassword(password)) return StrongPasswordErrorMessage;
         if (!req.TermsAccepted) return "Vui lòng đồng ý điều khoản thành viên.";
@@ -313,18 +311,8 @@ public sealed class CustomerAuthService(
                     IsActive = true,
                     JoinedAtUtc = nowUtc
                 };
+                MemberWelcomePoints.Add(member, account.UserAccountId, welcomeNote, nowUtc);
                 db.Members.Add(member);
-                await db.SaveChangesAsync(ct);
-                db.PointTransactions.Add(new PointTransaction
-                {
-                    MemberId = member.MemberId,
-                    EntryType = "Adjust",
-                    TierPointsDelta = 50,
-                    SpendablePointsDelta = 50,
-                    Note = welcomeNote,
-                    CreatedByUserId = account.UserAccountId,
-                    CreatedAtUtc = nowUtc
-                });
                 await db.SaveChangesAsync(ct);
                 await db.Entry(member).ReloadAsync(ct);
             }
@@ -421,7 +409,7 @@ public sealed class CustomerAuthService(
             return existing;
 
         string cleanedPhone = CleanPhone(phone);
-        if (!VnPhoneRegex.IsMatch(cleanedPhone))
+        if (!CustomerPhoneRules.IsValid(cleanedPhone))
             return new(false, "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).");
         if (await db.UserAccounts.AsNoTracking().AnyAsync(u => u.Phone == cleanedPhone || u.LoginName == cleanedPhone, ct))
             return new(false, "Số điện thoại này đã thuộc một tài khoản khác. Hãy đăng nhập bằng số đó hoặc liên hệ rạp.");
@@ -685,7 +673,7 @@ public sealed class CustomerAuthService(
 
         if (name.Length < 2)
             return new(false, "Họ và tên cần ít nhất 2 ký tự.");
-        if (!VnPhoneRegex.IsMatch(phone))
+        if (!CustomerPhoneRules.IsValid(phone))
             return new(false, "Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).");
         if (!EmailRegex.IsMatch(email))
             return new(false, "Email không đúng định dạng.");

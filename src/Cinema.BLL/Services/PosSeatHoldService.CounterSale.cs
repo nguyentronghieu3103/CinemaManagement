@@ -144,8 +144,7 @@ public sealed partial class PosSeatHoldService
 
     private async Task<bool> HasActivePaymentAsync(int orderId, DateTime now, CancellationToken ct) =>
         await PosCheckoutService.HasVnpaySchemaAsync(db, ct) &&
-            await db.PosVnpayPayments.AnyAsync(a => a.OrderId == orderId && a.State != "Failed", ct) &&
-            !await PosCheckoutService.IsQrCancelledAsync(db, orderId, ct) ||
+            await db.PosVnpayPayments.AnyAsync(a => a.OrderId == orderId && !a.Cancelled && a.State != "Failed", ct) ||
         await PosCheckoutService.HasDemoSchemaAsync(db, ct) &&
             await db.PosDemoPayments.AnyAsync(a => a.OrderId == orderId && !a.Cancelled && a.ExpiresAtUtc > now, ct);
 

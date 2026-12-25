@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
@@ -134,9 +133,9 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
             let phone = order.Member != null ? order.Member.Phone : order.CreatedByUser.Phone
             where order.OrderCode.Contains(term) || payment.GatewayReference == term || phone != null && phone.Contains(term)
             orderby payment.CreatedAtUtc descending
-            select new LookupRow(payment.AttemptId, "Web", order.OrderId, order.OrderCode, payment.CreatedAtUtc, payment.ExpiresAtUtc,
+            select new LookupRow(payment.AttemptId, "Web", order.OrderCode, payment.CreatedAtUtc, payment.ExpiresAtUtc,
                 order.Member != null ? order.Member.FullName : order.CreatedByUser.DisplayName, phone,
-                order.Showtime.Movie.Title, (DateTime?)order.Showtime.StartsAtUtc, payment.Amount, payment.State, payment.GatewayReference))
+                order.Showtime.Movie.Title, (DateTime?)order.Showtime.StartsAtUtc, payment.Amount, payment.State, payment.GatewayReference, false))
             .Take(MaxLookup).ToArrayAsync(ct);
         var pos = await (from payment in db.PosVnpayPayments.AsNoTracking()
             join order in db.Orders.AsNoTracking() on payment.OrderId equals order.OrderId
@@ -147,9 +146,10 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
             from showtime in shows.DefaultIfEmpty()
             where order.OrderCode.Contains(term) || payment.GatewayReference == term || member != null && member.Phone.Contains(term)
             orderby payment.CreatedAtUtc descending
-            select new LookupRow(payment.AttemptId, "POS", order.OrderId, order.OrderCode, payment.CreatedAtUtc, payment.ExpiresAtUtc,
+            select new LookupRow(payment.AttemptId, "POS", order.OrderCode, payment.CreatedAtUtc, payment.ExpiresAtUtc,
                 member != null ? member.FullName : null, member != null ? member.Phone : null,
-                showtime == null ? null : showtime.Movie.Title, showtime == null ? null : (DateTime?)showtime.StartsAtUtc, payment.Amount, payment.State, payment.GatewayReference))
+                showtime == null ? null : showtime.Movie.Title, showtime == null ? null : (DateTime?)showtime.StartsAtUtc,
+                payment.Amount, payment.State, payment.GatewayReference, payment.Cancelled))
             .Take(MaxLookup).ToArrayAsync(ct);
         var rows = web.Concat(pos).OrderByDescending(row => row.CreatedAtUtc).Take(MaxLookup).ToArray();
 
@@ -159,26 +159,20 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
                 .Select(log => new { log.EntityKey, log.OccurredAtUtc, log.DetailsJson }).ToArrayAsync(ct))
             .GroupBy(log => log.EntityKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.MaxBy(log => log.OccurredAtUtc)!, StringComparer.OrdinalIgnoreCase);
-        string[] orderKeys = rows.Where(row => row.Channel == "POS").Select(row => row.OrderId.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var cancelled = (await db.AuditLogs.AsNoTracking()
-            .Where(log => log.ActionCode == PosCheckoutService.QrCancelled && log.EntityType == "Order" && orderKeys.Contains(log.EntityKey))
-            .Select(log => log.EntityKey).ToArrayAsync(ct)).ToHashSet();
-
         var now = DateTime.UtcNow;
         return rows.Select(row =>
         {
-            bool qrCancelled = row.Channel == "POS" && cancelled.Contains(row.OrderId.ToString(CultureInfo.InvariantCulture));
             string state = VnpayAttempts.CustomerState(row.State, row.ExpiresAtUtc, now);
             string detail = state switch
             {
                 PosVnpayLookupState.Paid => "VNPAY đã thu tiền và đơn đã có hóa đơn. Tìm mã đơn ở danh sách hóa đơn.",
                 PosVnpayLookupState.Refunded => refunds.TryGetValue(row.AttemptId.ToString("N"), out var log)
                     ? $"Rạp đã hoàn lúc {Local(log.OccurredAtUtc):HH:mm dd/MM/yyyy}{RefundReference(log.DetailsJson)}." : "Rạp đã hoàn tiền cho khách.",
-                PosVnpayLookupState.NotCharged => qrCancelled
+                PosVnpayLookupState.NotCharged => row.Cancelled
                     ? "Mã QR đã được hủy tại quầy. VNPAY chưa báo có tiền." : "VNPAY chưa thu tiền của giao dịch này.",
                 PosVnpayLookupState.Waiting => $"Khách còn trả được đến {Local(row.ExpiresAtUtc):HH:mm}.",
                 _ when row.State == "Waiting" => "VNPAY chưa báo kết quả. Admin sẽ kiểm tra khách đã trả tiền chưa.",
-                _ => qrCancelled ? "Khách trả bằng mã QR đã hủy nên không có thêm vé. Chờ Admin hoàn tiền."
+                _ => row.Cancelled ? "Khách trả bằng mã QR đã hủy nên không có thêm vé. Chờ Admin hoàn tiền."
                     : "Giao dịch chưa ra vé. Admin sẽ kiểm tra và hoàn nếu khách đã bị trừ tiền."
             };
             return new PosVnpayLookupItem(row.Channel, row.OrderCode, Local(row.CreatedAtUtc), row.Customer, row.Phone,
@@ -203,9 +197,9 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
         }
     }
 
-    private sealed record LookupRow(Guid AttemptId, string Channel, int OrderId, string OrderCode, DateTime CreatedAtUtc,
+    private sealed record LookupRow(Guid AttemptId, string Channel, string OrderCode, DateTime CreatedAtUtc,
         DateTime ExpiresAtUtc, string? Customer, string? Phone, string? Movie, DateTime? StartsAtUtc, decimal Amount,
-        string State, string? GatewayReference);
+        string State, string? GatewayReference, bool Cancelled);
 
     private sealed record ReviewRow(Guid AttemptId, string Channel, string OrderCode, decimal Amount, string State,
         string? GatewayReference, DateTime ExpiresAtUtc, string? Customer, string? Phone, string? Movie, string? Room,

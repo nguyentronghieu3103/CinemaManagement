@@ -13,6 +13,8 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         // Khung giờ mặc định 08:00 đến 02:00 hôm sau, tự nới theo suất sớm nhất và trễ nhất trong ngày.
         private const int DefaultFirstHour = 8;
         private const int DefaultLastHour = 26;
+        private const int TimelineHeaderHeight = 30;
+        private const int TimelineRowHeight = 64;
         private readonly InternalManagerApiClient? api;
         private readonly CancellationTokenSource lifetime = new();
         private readonly DataGridViewTextBoxColumn colStatus = new() { HeaderText = "Trạng Thái", Name = "colStatus", ReadOnly = true };
@@ -125,6 +127,8 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             ManagerUi.EnableDoubleBuffer(tl);
             tl.Paint += PaintTimeline;
             tl.Resize += (_, _) => tl.Invalidate();
+            tl.Scroll += (_, _) => tl.Invalidate();
+            tl.MouseWheel += (_, _) => tl.Invalidate();
             tl.MouseMove += (_, e) =>
             {
                 var hit = blocks.FirstOrDefault(block => block.Box.Contains(e.Location));
@@ -236,6 +240,8 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
 
             string count = visibleRows.Length == rows.Length ? $"{rows.Length} suất" : $"{visibleRows.Length}/{rows.Length} suất";
             lblSubtitle.Text = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
+            int roomCount = visibleRows.Select(row => row.Auditorium).Distinct().Count();
+            tl.AutoScrollMinSize = new Size(0, TimelineHeaderHeight + Math.Max(1, roomCount) * TimelineRowHeight + 1);
             tl.Invalidate();
             UpdateActions();
         }
@@ -329,15 +335,19 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 firstHour = Math.Min(firstHour, (int)Math.Floor((row.StartsAt.DateTime - day).TotalHours));
                 lastHour = Math.Max(lastHour, (int)Math.Ceiling((row.BusyUntil.DateTime - day).TotalHours));
             }
-            const int labelWidth = 110, headerHeight = 30, rowHeight = 64;
+            const int labelWidth = 154, rowHeight = TimelineRowHeight;
+            int scrollY = tl.AutoScrollPosition.Y;
+            int headerBottom = TimelineHeaderHeight + scrollY;
             int left = labelWidth, right = tl.ClientSize.Width - 16;
+            if (right <= left)
+                return;
             float hourWidth = (float)(right - left) / (lastHour - firstHour);
 
             for (int hour = firstHour; hour <= lastHour; hour++)
             {
                 float hx = left + (hour - firstHour) * hourWidth;
-                g.DrawLine(gridPen, hx, headerHeight - 6, hx, headerHeight + Math.Max(1, roomNames.Count) * rowHeight);
-                g.DrawString($"{hour % 24:00}h", font, muted, hx - 10, 6);
+                g.DrawLine(gridPen, hx, headerBottom - 6, hx, headerBottom + Math.Max(1, roomNames.Count) * rowHeight);
+                g.DrawString($"{hour % 24:00}h", font, muted, hx - 10, 6 + scrollY);
             }
 
             if (roomNames.Count == 0)
@@ -346,15 +356,15 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                     : rows.Length > 0 ? "Không có suất nào khớp bộ lọc."
                     : "Chưa có suất nào trong ngày. Bấm \"+ Xếp Suất Mới\".";
                 g.DrawString(empty,
-                    font, muted, left + 8, headerHeight + 16);
+                    font, muted, left + 8, headerBottom + 16);
                 return;
             }
 
             for (int i = 0; i < roomNames.Count; i++)
             {
-                float top = headerHeight + i * rowHeight;
+                float top = headerBottom + i * rowHeight;
                 g.DrawLine(gridPen, 0, top + rowHeight, right, top + rowHeight);
-                g.DrawString(roomNames[i], bold, text, new RectangleF(6, top + 20, labelWidth - 10, 24));
+                g.DrawString(roomNames[i], bold, text, new RectangleF(6, top + 20, labelWidth - 10, 24), oneLine);
 
                 foreach (var row in visibleRows.Where(item => item.Auditorium == roomNames[i]))
                 {

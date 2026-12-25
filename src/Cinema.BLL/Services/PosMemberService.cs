@@ -40,7 +40,7 @@ public sealed class PosMemberService(CinemaDbContext db)
         return member is null ? null : ToProfile(member);
     }
 
-    public async Task<PosMemberProfile> RegisterAsync(int actor, PosMemberRegistration input, CancellationToken ct)
+    public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, int actor, CancellationToken ct)
     {
         string name = ValidateName(input.FullName);
         var (phone, email) = ValidateContact(input.Phone, input.Email);
@@ -65,19 +65,10 @@ public sealed class PosMemberService(CinemaDbContext db)
             FullName = name, Phone = phone, Email = email, BirthDate = input.BirthDate, GenderCode = input.Gender,
             TermsVersion = "1", TermsAcceptedAtUtc = now, JoinedAtUtc = now, TierCode = "Silver", IsActive = true
         };
-        // Hồ sơ và điểm chào mừng phải cùng được lưu; số dư do trigger của sổ điểm cập nhật.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        MemberWelcomePoints.Add(member, actor, "Điểm chào mừng hội viên mới đăng ký tại quầy", now);
         db.Members.Add(member);
         await db.SaveChangesAsync(ct);
-        db.PointTransactions.Add(new PointTransaction
-        {
-            MemberId = member.MemberId, EntryType = "Adjust",
-            TierPointsDelta = PosMemberPolicy.WelcomePoints, SpendablePointsDelta = PosMemberPolicy.WelcomePoints,
-            Note = "Điểm chào mừng hội viên mới đăng ký tại quầy", CreatedByUserId = actor, CreatedAtUtc = now
-        });
-        await db.SaveChangesAsync(ct);
         await db.Entry(member).ReloadAsync(ct);
-        await transaction.CommitAsync(ct);
         return ToProfile(member);
     }
 

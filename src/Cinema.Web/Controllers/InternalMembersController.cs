@@ -32,7 +32,7 @@ public sealed class InternalMembersController(PosMemberService members) : Contro
             return Unauthorized();
         try
         {
-            var result = await members.RegisterAsync(actor, request, ct);
+            var result = await members.RegisterAsync(request, actor, ct);
             return CreatedAtAction(nameof(Get), new { id = result.MemberId }, result);
         }
         catch (PosMemberException ex)

@@ -88,13 +88,13 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
 
             var attempt = await checkout.StartVnpayAsync(employeeId, orderId, payment, ct);
             return new PosVnpayQr(vnpay.BuildCheckoutUrl(attempt, HttpContext.Connection.RemoteIpAddress),
-                attempt.OrderCode, attempt.Amount);
+                attempt.OrderCode, attempt.Amount, attempt.AttemptId);
         });
 
     /// <summary>Khách đổi ý: hủy mã QR, giữ nguyên ghế để thu tiền mặt.</summary>
     [HttpDelete("~/api/internal/pos/orders/{orderId:int}/vnpay")]
-    public Task<IActionResult> CancelVnpayQr(int orderId, CancellationToken ct) =>
-        RunPaymentAsync(async employeeId => await checkout.CancelVnpayAsync(employeeId, orderId, ct));
+    public Task<IActionResult> CancelVnpayQr(int orderId, Guid? attemptId, CancellationToken ct) =>
+        RunPaymentAsync(async employeeId => await checkout.CancelVnpayAsync(employeeId, orderId, attemptId, ct));
 
     [HttpPost("~/api/internal/pos/orders/{orderId:int}/demo-qr")]
     public Task<IActionResult> CreateDemoQr(int orderId, PosQrPayment payment, CancellationToken ct) =>

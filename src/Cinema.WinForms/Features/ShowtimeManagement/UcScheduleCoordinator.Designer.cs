@@ -175,7 +175,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             this.tabs.Name = "tabs";
             this.tabs.Padding = new System.Drawing.Point(14, 7);
             this.tabs.SelectedIndex = 0;
-            this.tabs.Size = new System.Drawing.Size(1080, 490);
+            this.tabs.Size = new System.Drawing.Size(1080, 595);
             this.tabs.TabIndex = 3;
             // 
             // tabTl

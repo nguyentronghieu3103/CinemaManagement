@@ -12,5 +12,6 @@ public sealed class PosVnpayPayment : IVnpayAttempt
     public decimal Amount { get; set; }
     public string SeatsJson { get; set; } = string.Empty;
     public string State { get; set; } = "Waiting";
+    public bool Cancelled { get; set; }
     public string? GatewayReference { get; set; }
 }

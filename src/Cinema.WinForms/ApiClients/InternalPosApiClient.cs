@@ -176,9 +176,12 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return await ReadPaymentAsync<PosVnpayQr>(response, ct);
     }
 
-    internal async Task<PosPaymentStatus> CancelVnpayQrAsync(int orderId, CancellationToken ct)
+    internal async Task<PosPaymentStatus> CancelVnpayQrAsync(int orderId, Guid? attemptId, CancellationToken ct)
     {
-        using var response = await http.DeleteAsync(OrderPath(orderId, "vnpay"), ct);
+        string path = OrderPath(orderId, "vnpay");
+        if (attemptId is Guid id)
+            path += $"?attemptId={id:D}";
+        using var response = await http.DeleteAsync(path, ct);
         return await ReadPaymentAsync<PosPaymentStatus>(response, ct);
     }
 

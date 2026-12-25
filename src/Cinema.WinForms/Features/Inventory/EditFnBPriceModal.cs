@@ -6,7 +6,7 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Inventory
 {
-    /// <summary>Sửa tên, phân loại, giá và nơi bán (quầy, web) của một món. Hóa đơn cũ giữ tên và giá lúc bán.</summary>
+    /// <summary>Sửa thông tin, giá và nơi bán (quầy, web) của một món.</summary>
     public partial class EditFnBPriceModal : Form
     {
         private sealed record CategoryItem(string Code)
@@ -36,6 +36,9 @@ namespace Cinema.WinForms.Features.Inventory
             chkOnline.Checked = sale?.Online ?? product.SellsOnline;
             Text = "Sửa món - " + product.Name;
             txtName.Text = product.Name;
+            txtCode.Text = product.Code;
+            txtDescription.Text = product.Description ?? string.Empty;
+            txtImageUrl.Text = product.ImageUrl ?? string.Empty;
             cboCategory.SelectedItem = new CategoryItem(product.Category);
             UpdatePreview(this, EventArgs.Empty);
             if (sale is not null)
@@ -93,11 +96,12 @@ namespace Cinema.WinForms.Features.Inventory
             }
             decimal listPrice = numBasePrice.Value;
             decimal? salePrice = numDiscount.Value > 0 ? listPrice - numDiscount.Value : null;
+            string? imageUrl = txtImageUrl.Text == (product.ImageUrl ?? string.Empty) ? null : txtImageUrl.Text.Trim();
 
             btnSave.Enabled = false;
             bool saved = await ManagerUi.RunAsync(this, () => api.UpdateProductAsync(product.Id,
-                new ManagerProductInput(null, name, category.Code, product.Description, listPrice, salePrice,
-                    chkPos.Checked, chkOnline.Checked, product.IsActive), lifetime.Token));
+                new ManagerProductInput(null, name, category.Code, txtDescription.Text, listPrice, salePrice,
+                    chkPos.Checked, chkOnline.Checked, product.IsActive, imageUrl), lifetime.Token));
             if (saved)
             {
                 DialogResult = DialogResult.OK;
