@@ -24,7 +24,7 @@
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <span class="badge bg-galaxy" id="detAge">C13</span>
                     <span class="badge bg-secondary" id="detFormat">2D / 3D</span>
-                    <span class="small fw-bold text-warning tabular-nums" id="detRating"><i class="bi bi-star-fill me-1"></i>9.2 / 10</span>
+                    <span class="small fw-bold text-warning tabular-nums" id="detRating"></span>
                 </div>
                 <h1 class="fw-extrabold text-primary-theme h2 mb-1" id="detTitle"></h1>
                 <div class="small text-muted-theme mb-3" id="detEngTitle"></div>
@@ -43,7 +43,7 @@
                     <a href="#movieShowtimesBox" class="btn-brand" id="btnJumpShowtime">
                         <i class="bi bi-ticket-perforated-fill"></i>Chọn Suất Chiếu
                     </a>
-                    <button type="button" class="btn-outline-theme" onclick="openDetailsTrailer()">
+                    <button type="button" class="btn-outline-theme" id="btnDetTrailer" onclick="openDetailsTrailer()">
                         <i class="bi bi-play-circle-fill text-brand"></i>Xem Trailer HD
                     </button>
                     <button type="button" class="fav-heart-btn" id="btnFavMovie" onclick="onToggleFav()" title="Lưu phim yêu thích">
@@ -73,6 +73,7 @@
                         <p class="small text-secondary-theme mb-2">Đăng nhập hội viên để chia sẻ cảm nhận và chấm điểm cho bộ phim này.</p>
                         <a href="/Account/Login" class="btn-brand btn-sm text-decoration-none px-4">Đăng Nhập Để Đánh Giá</a>
                     </div>
+                    <div id="reviewBlockedNotice" class="d-none small text-secondary-theme py-2"></div>
                     <div id="reviewMemberForm">
                         <div class="mb-2" id="starPicker">
                             <button type="button" class="star-pick-btn active" onclick="pickStars(1)"><i class="bi bi-star-fill"></i></button>
@@ -154,14 +155,14 @@
         const u = window.StorylineAuth.getUser();
         if (!u) {
             window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để lưu phim yêu thích!", "info");
-            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            window.StorylineAuth.goLogin();
             return;
         }
         try {
             const res = await fetch(`/api/customer/community/favorites/${movie.id}`, { method: "POST" });
             if (res.status === 401) {
                 window.StorylineToast.show("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!", "error");
-                setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                window.StorylineAuth.goLogin();
                 return;
             }
             const data = await res.json().catch(() => ({}));
@@ -194,19 +195,27 @@
         const memberForm = document.getElementById("reviewMemberForm");
         if (guestBox && memberForm) {
             guestBox.classList.toggle("d-none", !!curUser);
-            memberForm.classList.toggle("d-none", !curUser);
+            memberForm.classList.add("d-none");
         }
         let list = [];
+        let blocked = "";
         try {
             const res = await fetch(`/api/customer/community/reviews/${movie.id}`);
             if (res.ok) {
                 const data = await res.json();
                 list = data.reviews || [];
+                blocked = data.blocked || "";
+                document.getElementById("detRating").innerHTML = window.StorylineRating.html(data.rating);
             }
         } catch {}
+        // Chỉ khách có vé đã qua cổng được viết, mỗi phim một lần. Máy chủ kiểm tra lại khi gửi.
+        memberForm.classList.toggle("d-none", !curUser || !!blocked);
+        const blockedBox = document.getElementById("reviewBlockedNotice");
+        blockedBox.classList.toggle("d-none", !curUser || !blocked);
+        blockedBox.innerText = blocked;
 
         if (!list.length) {
-            box.innerHTML = `<div class="subtle-box p-3 text-center small text-muted-theme">Chưa có đánh giá nào cho bộ phim này. Hãy là người đầu tiên chia sẻ cảm nhận!</div>`;
+            box.innerHTML = `<div class="subtle-box p-3 text-center small text-muted-theme">Chưa có đánh giá nào cho bộ phim này.</div>`;
             return;
         }
 
@@ -232,7 +241,7 @@
         const u = window.StorylineAuth.getUser();
         if (!u) {
             window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để gửi đánh giá phim!", "error");
-            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            window.StorylineAuth.goLogin();
             return;
         }
         const txt = document.getElementById("txtReviewContent").value.trim();
@@ -280,7 +289,8 @@
         document.getElementById("detPoster").src = movie.poster;
         document.getElementById("detAge").innerText = movie.age;
         document.getElementById("detFormat").innerText = movie.format;
-        document.getElementById("detRating").innerHTML = `<i class="bi bi-star-fill me-1"></i>${movie.rating}`;
+        document.getElementById("detRating").innerHTML = window.StorylineRating.html(movie.rating);
+        document.getElementById("btnDetTrailer").classList.toggle("d-none", !movie.trailerId);
         document.getElementById("detTitle").innerText = movie.title;
         document.getElementById("detEngTitle").innerText = movie.englishTitle;
         document.getElementById("detSynopsis").innerText = movie.synopsis;
@@ -306,11 +316,6 @@
         `).join("");
     }
 
-    function notifyUpcomingMovie() {
-        if (!movie) return;
-        window.StorylineToast.show(`Đã đăng ký nhắc lịch khi ${movie.title} mở bán vé!`, "success");
-    }
-
     function renderShowtimes() {
         const esc = window.StorylineValidator.escapeHtml;
         const box = document.getElementById("detShowtimesList");
@@ -324,13 +329,12 @@
             const isFuture = relDate && !Number.isNaN(relDate.getTime()) && relDate > new Date();
             box.innerHTML = `
                 <div class="subtle-box p-4 text-center">
-                    <div class="fw-bold text-primary-theme mb-1">${isFuture ? `Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}` : "Hiện chưa có suất chiếu mới cho bộ phim này"}</div>
-                    <div class="small text-secondary-theme mb-3">${isFuture ? "Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu." : "Lịch chiếu sẽ được cập nhật sớm. Bạn có thể đăng ký nhận thông báo hoặc xem các phim khác."}</div>
-                    <button type="button" class="btn-brand btn-sm px-4" onclick="notifyUpcomingMovie()">
-                        <i class="bi bi-bell-fill"></i>Nhắc Tôi Khi Có Suất Chiếu
-                    </button>
+                    <div class="fw-bold text-primary-theme mb-1">${movie.saleNotice ? esc(movie.saleNotice) : isFuture ? `Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}` : "Hiện chưa có suất chiếu mới cho bộ phim này"}</div>
+                    <div class="small text-secondary-theme mb-3">${movie.category === "ended" ? "Rạp không còn chiếu phim này." : isFuture ? "Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu." : "Rạp chưa mở bán suất nào cho phim này."}</div>
+                    <a href="/Movies" class="btn-outline-theme btn-sm px-4 text-decoration-none">Xem phim khác</a>
                 </div>`;
             document.getElementById("btnJumpShowtime").classList.add("d-none");
+            document.getElementById("detDateStrip").classList.add("d-none");
             return;
         }
 

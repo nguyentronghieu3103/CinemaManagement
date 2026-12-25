@@ -21,7 +21,6 @@
             <button type="button" class="filter-pill active" onclick="setFmt('all', this)">Tất cả</button>
             <button type="button" class="filter-pill" onclick="setFmt('2D', this)">2D</button>
             <button type="button" class="filter-pill" onclick="setFmt('3D', this)">3D</button>
-            <button type="button" class="filter-pill" onclick="setFmt('IMAX', this)">IMAX</button>
 
             <select id="movieGenreFilter" class="form-select form-control-theme py-1 px-3 small" style="width: 165px;" onchange="resetAndLoad()">
                 <option value="all">Mọi thể loại</option>
@@ -138,6 +137,7 @@
                     ? `<div class="d-flex flex-wrap gap-1 mt-2">${m.showtimes.slice(0, 3).map(s =>
                         `<a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn py-1 px-2 tabular-nums" title="${esc(s.dateDisplay)} · ${esc(s.room)}">${esc(s.time)}</a>`
                     ).join("")}</div>`
+                    : m.saleNotice ? `<div class="small fw-semibold text-brand mt-1">${esc(m.saleNotice)}</div>`
                     : `<div class="small text-muted-theme mt-1">Khởi chiếu ${esc(m.releaseDate)}</div>`;
 
                 return `
@@ -146,10 +146,10 @@
                             <div class="poster-tilt" onclick="window.location.href='/Movies/Details/${m.id}'">
                                 <img src="${esc(m.poster)}" alt="${esc(m.title)}" loading="lazy" />
                                 <span class="age-pill ${esc(m.ageClass)}">${esc(m.age)}</span>
-                                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${esc(m.rating)}</span>
+                                <span class="rating-pill tabular-nums">${window.StorylineRating.html(m.rating)}</span>
                                 <div class="poster-actions-overlay">
                                     <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
-                                        <i class="bi bi-ticket-perforated-fill"></i>${curCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                        <i class="bi bi-ticket-perforated-fill"></i>${curCat === 'now' && firstShow ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
                                     </a>
                                     <a href="/Movies/Details/${m.id}" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation()">Chi Tiết</a>
                                 </div>

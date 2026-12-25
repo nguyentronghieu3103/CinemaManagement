@@ -1,5 +1,7 @@
 @{
     ViewData["Title"] = "Ưu Đãi, Voucher & Đặc Quyền Hội Viên";
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
+    long gold = PosMemberPolicy.GoldThreshold, diamond = PosMemberPolicy.DiamondThreshold;
 }
 
 <div class="container-xl py-4">
@@ -86,34 +88,6 @@
         </div>
     </div>
 
-    <!-- CHƯƠNG TRÌNH ĐỊNH KỲ TẠI RẠP -->
-    <div class="surface-box p-4 mb-4">
-        <h5 class="fw-bold text-primary-theme mb-3"><i class="bi bi-stars me-2 text-brand"></i>Chương Trình Ưu Đãi Định Kỳ Tại Rạp</h5>
-        <div class="row g-3">
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100">
-                    <span class="badge bg-galaxy mb-2">THỨ 4 VUI VẺ</span>
-                    <div class="fw-bold text-primary-theme mb-1">Đồng Giá 65.000đ Mọi Suất 2D</div>
-                    <p class="small text-secondary-theme mb-0">Áp dụng tất cả Thứ 4 hằng tuần cho ghế Thường &amp; VIP 2D, không giới hạn số lượng vé.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100">
-                    <span class="badge bg-galaxy mb-2">U22 / SINH VIÊN</span>
-                    <div class="fw-bold text-primary-theme mb-1">Ưu Đãi Học Sinh – Sinh Viên</div>
-                    <p class="small text-secondary-theme mb-0">Chỉ 65.000đ (Thứ 2 – Thứ 5) khi xuất trình thẻ HSSV hoặc CCCD dưới 22 tuổi tại cổng soát vé.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100">
-                    <span class="badge bg-galaxy mb-2">GALAXY MEMBER</span>
-                    <div class="fw-bold text-primary-theme mb-1">Tặng Ngay 50 Điểm Khi Đăng Ký</div>
-                    <p class="small text-secondary-theme mb-0">Đăng ký miễn phí, tích lũy 5% – 12% giá trị hóa đơn và đổi trực tiếp vé 2D, combo bắp nước &amp; voucher.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- SO SÁNH QUYỀN LỢI 3 HẠNG HỘI VIÊN -->
     <div class="surface-box p-4">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
@@ -129,17 +103,17 @@
                 <thead>
                     <tr>
                         <th>Quyền lợi</th>
-                        <th class="text-center">Silver (0 – 299 điểm)</th>
-                        <th class="text-center">Gold (300 – 499 điểm)</th>
-                        <th class="text-center">Diamond (500+ điểm)</th>
+                        <th class="text-center">Silver (dưới @gold.ToString("N0", vi) điểm hạng)</th>
+                        <th class="text-center">Gold (từ @gold.ToString("N0", vi) điểm hạng)</th>
+                        <th class="text-center">Diamond (từ @diamond.ToString("N0", vi) điểm hạng)</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td class="fw-semibold text-primary-theme">Tỉ lệ tích điểm mỗi đơn vé</td>
-                        <td class="text-center fw-bold">5%</td>
-                        <td class="text-center fw-bold text-brand">10%</td>
-                        <td class="text-center fw-extrabold text-success">12%</td>
+                        <td class="fw-semibold text-primary-theme">Điểm cho mỗi @PosMemberPolicy.AmountPerPoint.ToString("N0", vi)đ tiền vé</td>
+                        <td class="text-center fw-bold">1 điểm</td>
+                        <td class="text-center fw-bold text-brand">@PosMemberPolicy.GoldMultiplier.ToString("0.#", vi) điểm</td>
+                        <td class="text-center fw-extrabold text-success">@PosMemberPolicy.DiamondMultiplier.ToString("0.#", vi) điểm</td>
                     </tr>
                     <tr>
                         <td class="fw-semibold text-primary-theme">Quà chào mừng đăng ký mới</td>
@@ -152,18 +126,6 @@
                         <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
                         <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
                         <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold text-primary-theme">Ưu tiên chọn ghế VIP &amp; suất chiếu sớm</td>
-                        <td class="text-center text-muted-theme">—</td>
-                        <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
-                        <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
-                    </tr>
-                    <tr>
-                        <td class="fw-semibold text-primary-theme">Quà sinh nhật vé 2D miễn phí</td>
-                        <td class="text-center text-muted-theme">—</td>
-                        <td class="text-center">1 vé 2D</td>
-                        <td class="text-center fw-bold text-brand">2 vé 2D</td>
                     </tr>
                 </tbody>
             </table>

@@ -68,5 +68,5 @@ public sealed class ReportRepository(CinemaDbContext db)
     }
 
     public Task<int> PendingRefundsAsync(CancellationToken ct) =>
-        db.RefundRequests.AsNoTracking().AwaitingReview(DateTime.UtcNow).CountAsync(ct);
+        db.RefundRequests.AsNoTracking().AwaitingReview(db).CountAsync(ct);
 }

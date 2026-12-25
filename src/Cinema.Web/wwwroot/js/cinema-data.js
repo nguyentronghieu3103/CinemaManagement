@@ -7,7 +7,7 @@ window.StorylineData = {
         {
             id: "dm4", category: "now", title: "Kẻ Trộm Mặt Trăng 4", englishTitle: "Despicable Me 4",
             age: "C13", ageClass: "age-c13", format: "2D / 3D Atmos", tags: ["2D", "3D"],
-            rating: "9.2", duration: 95, releaseDate: "05/12/2026",
+            duration: 95, releaseDate: "05/12/2026",
             genre: "Hoạt hình, Hài hước", director: "Chris Renaud",
             cast: "Steve Carell, Kristen Wiig, Will Ferrell",
             language: "Phụ đề & Lồng tiếng",
@@ -25,8 +25,8 @@ window.StorylineData = {
         },
         {
             id: "dune2", category: "now", title: "Dune: Hành Tinh Cát 2", englishTitle: "Dune: Part Two",
-            age: "C16", ageClass: "age-c16", format: "IMAX / 2D", tags: ["IMAX", "2D"],
-            rating: "8.9", duration: 166, releaseDate: "01/12/2026",
+            age: "C16", ageClass: "age-c16", format: "2D", tags: ["2D"],
+            duration: 166, releaseDate: "01/12/2026",
             genre: "Khoa học viễn tưởng", director: "Denis Villeneuve",
             cast: "Timothée Chalamet, Zendaya, Rebecca Ferguson",
             language: "Tiếng Anh - Phụ đề Việt",
@@ -36,15 +36,15 @@ window.StorylineData = {
             poster: "https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg",
             backdrop: "https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg",
             showtimes: [
-                { time: "16:30", room: "Phòng 03", format: "IMAX Laser", seatsLeft: 54 },
-                { time: "19:45", room: "Phòng 03", format: "IMAX Laser", seatsLeft: 34 },
+                { time: "16:30", room: "Phòng 03", format: "2D", seatsLeft: 54 },
+                { time: "19:45", room: "Phòng 03", format: "2D", seatsLeft: 34 },
                 { time: "22:15", room: "Phòng 04", format: "2D Phụ đề", seatsLeft: 62 }
             ]
         },
         {
             id: "kfp4", category: "now", title: "Kung Fu Panda 4", englishTitle: "Kung Fu Panda 4",
             age: "P", ageClass: "age-p", format: "2D Laser", tags: ["2D"],
-            rating: "8.5", duration: 94, releaseDate: "28/11/2026",
+            duration: 94, releaseDate: "28/11/2026",
             genre: "Hoạt hình, Võ thuật", director: "Mike Mitchell",
             cast: "Jack Black, Awkwafina, Viola Davis",
             language: "Lồng tiếng & Phụ đề",
@@ -62,7 +62,7 @@ window.StorylineData = {
         {
             id: "wildrobot", category: "now", title: "Robot Hoang Dã", englishTitle: "The Wild Robot",
             age: "P", ageClass: "age-p", format: "2D / 3D Atmos", tags: ["2D", "3D"],
-            rating: "9.4", duration: 102, releaseDate: "25/11/2026",
+            duration: 102, releaseDate: "25/11/2026",
             genre: "Hoạt hình, Phiêu lưu", director: "Chris Sanders",
             cast: "Lupita Nyong'o, Pedro Pascal, Kit Connor",
             language: "Lồng tiếng & Phụ đề",
@@ -79,8 +79,8 @@ window.StorylineData = {
         },
         {
             id: "gxk", category: "now", title: "Godzilla x Kong: Đế Chế Mới", englishTitle: "Godzilla x Kong",
-            age: "C13", ageClass: "age-c13", format: "3D / IMAX", tags: ["3D", "IMAX"],
-            rating: "8.4", duration: 115, releaseDate: "22/11/2026",
+            age: "C13", ageClass: "age-c13", format: "3D", tags: ["3D"],
+            duration: 115, releaseDate: "22/11/2026",
             genre: "Hành động, Giả tưởng", director: "Adam Wingard",
             cast: "Rebecca Hall, Brian Tyree Henry, Dan Stevens",
             language: "Tiếng Anh - Phụ đề Việt",
@@ -92,13 +92,13 @@ window.StorylineData = {
             showtimes: [
                 { time: "15:45", room: "Phòng 05", format: "3D Atmos", seatsLeft: 66 },
                 { time: "18:30", room: "Phòng 05", format: "3D Atmos", seatsLeft: 51 },
-                { time: "21:30", room: "Phòng 03", format: "IMAX Laser", seatsLeft: 42 }
+                { time: "21:30", room: "Phòng 03", format: "2D", seatsLeft: 42 }
             ]
         },
         {
             id: "exhuma", category: "now", title: "Exhuma: Quật Mộ Trùng Ma", englishTitle: "Exhuma",
             age: "C16", ageClass: "age-c16", format: "2D Atmos", tags: ["2D"],
-            rating: "8.7", duration: 134, releaseDate: "20/11/2026",
+            duration: 134, releaseDate: "20/11/2026",
             genre: "Kinh dị, Bí ẩn", director: "Jang Jae-hyun",
             cast: "Choi Min-sik, Kim Go-eun, Lee Do-hyun",
             language: "Tiếng Hàn - Phụ đề Việt",
@@ -115,7 +115,7 @@ window.StorylineData = {
         },
         {
             id: "dp3", category: "upcoming", title: "Deadpool & Wolverine", englishTitle: "Deadpool & Wolverine",
-            age: "C18", ageClass: "age-c18", format: "IMAX / 3D", tags: ["IMAX", "3D"],
+            age: "C18", ageClass: "age-c18", format: "3D", tags: ["3D"],
             rating: "Sắp chiếu", duration: 127, releaseDate: "12/12/2026",
             genre: "Hành động, Hài hước", director: "Shawn Levy",
             cast: "Ryan Reynolds, Hugh Jackman",
@@ -143,7 +143,7 @@ window.StorylineData = {
         },
         {
             id: "glad2", category: "upcoming", title: "Võ Sĩ Giác Đấu II", englishTitle: "Gladiator II",
-            age: "C18", ageClass: "age-c18", format: "IMAX", tags: ["IMAX"],
+            age: "C18", ageClass: "age-c18", format: "2D", tags: ["2D"],
             rating: "Sắp chiếu", duration: 148, releaseDate: "25/12/2026",
             genre: "Sử thi, Hành động", director: "Ridley Scott",
             cast: "Paul Mescal, Pedro Pascal, Denzel Washington",
@@ -155,15 +155,6 @@ window.StorylineData = {
             backdrop: "https://image.tmdb.org/t/p/w1280/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg",
             showtimes: []
         }
-    ],
-
-    combos: [
-        { id: "solo", name: "Combo Solo", desc: "1 Bắp ngọt (M) + 1 Nước ngọt 32oz", price: 85000, badge: "", img: "https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=500&auto=format&fit=crop&q=80" },
-        { id: "couple", name: "Combo Couple", desc: "1 Bắp lớn (Phô mai/Caramel) + 2 Nước 32oz", price: 110000, badge: "HOT", img: "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=500&auto=format&fit=crop&q=80" },
-        { id: "family", name: "Combo Gia Đình", desc: "2 Bắp lớn + 3 Nước 32oz + 1 Xúc xích nướng", price: 165000, badge: "TIẾT KIỆM", img: "https://images.unsplash.com/photo-1505686994434-e3cc5abf1330?w=500&auto=format&fit=crop&q=80" },
-        { id: "imax", name: "Combo Galaxy IMAX", desc: "1 Bắp Caramel đặc biệt + 2 Trà đào cam sả + 1 Khoai lắc", price: 145000, badge: "ONLINE ONLY", img: "https://images.unsplash.com/photo-1572177191856-3cde618dee1f?w=500&auto=format&fit=crop&q=80" },
-        { id: "popcorn", name: "Bắp Phô Mai Lớn (L)", desc: "Bắp nổ bơ thơm giòn phủ bột phô mai đậm vị", price: 55000, badge: "", img: "https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?w=500&auto=format&fit=crop&q=80" },
-        { id: "drink", name: "Nước Ngọt / Trà Đào (L)", desc: "Pepsi / 7Up / Trà đào cam sả tươi mát 32oz", price: 39000, badge: "", img: "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=500&auto=format&fit=crop&q=80" }
     ],
 
     dates: [
@@ -200,6 +191,8 @@ window.StorylineCinema = {
             const fields = {
                 "cinema-hours": `${settings.opensAt} – ${settings.closesAt}`,
                 "cinema-address": settings.address,
+                "cinema-hotline": settings.hotline,
+                "cinema-hold-minutes": settings.seatHoldMinutes,
                 "cinema-refund-cutoff": settings.refundCutoffMinutes,
                 "cinema-refund-fee": new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(settings.fixedRefundFee)
             };
@@ -207,6 +200,9 @@ window.StorylineCinema = {
                 document.querySelectorAll(`[data-${field}]`).forEach(element => {
                     element.textContent = value;
                 });
+            });
+            document.querySelectorAll("[data-cinema-hotline-link]").forEach(link => {
+                link.href = `tel:${String(settings.hotline).replace(/[^\d+]/g, "")}`;
             });
             const name = typeof settings?.cinemaName === "string" ? settings.cinemaName.trim() : "";
             if (!name) return;
@@ -237,24 +233,21 @@ window.StorylineI18n = {
             sec_promo: "ƯU ĐÃI & COMBO ĐỘC QUYỀN", sec_tech: "TRẢI NGHIỆM CÔNG NGHỆ RẠP STORYLINE",
             tab_now: "Đang Chiếu", tab_up: "Sắp Chiếu",
             btn_buy: "Mua Vé Ngay", btn_more: "Xem Thêm", btn_details: "Chi tiết",
-            ticker_movies: "Phim Bom Tấn Đang Chiếu", ticker_u22: "Đồng Giá U22 Chỉ 65.000đ",
+            ticker_movies: "Phim Bom Tấn Đang Chiếu", ticker_u22: "Mã U22GALAXY Giảm 20.000đ Suất 2D",
             ticker_qr: "Thanh Toán VietQR & Vé Điện Tử QR", ticker_points: "Đăng Ký Hội Viên Tặng Ngay 50 Điểm",
             cinema_hours_label: "Giờ mở cửa", cinema_hours_daily: "(hằng ngày, kể cả ngày lễ)",
             ft_otp_qr: "Xác thực tài khoản qua email OTP · Quét vé QR khi vào rạp.",
             faq_refund_intro: "Gửi yêu cầu hoàn vé tại mục", faq_refund_cutoff: "Số phút tối thiểu trước giờ chiếu",
             faq_refund_fee: "Phí xử lý mỗi vé",
             link_full_schedule: "Lịch chiếu đầy đủ", link_pricing: "Xem bảng giá",
-            promo1_tag: "COMBO BẮP NƯỚC", promo1_title: "Combo Couple Chỉ 110K", promo1_desc: "1 Bắp lớn + 2 Nước ngọt · Nhận nhanh tại quầy",
-            promo2_tag: "ƯU ĐÃI U22", promo2_title: "Đồng Giá Học Sinh 65K", promo2_desc: "Áp dụng mọi suất chiếu 2D từ Thứ 2 đến Thứ 5",
-            promo3_tag: "STORYLINE MEMBER", promo3_title: "Tặng 50 Điểm Thành Viên", promo3_desc: "Tích đến 12% mỗi giao dịch · Đổi vé 2D miễn phí",
-            tech1_title: "Màn Hình IMAX 4K", tech1_desc: "Hình ảnh Laser sắc nét, độ tương phản sống động trên màn hình cong khổ lớn.",
+            tech1_title: "Màn Hình Cong Khổ Lớn", tech1_desc: "Hình ảnh Laser sắc nét, độ tương phản sống động trên màn hình cong khổ lớn.",
             tech2_title: "Âm Thanh Dolby Atmos", tech2_desc: "Hệ thống âm thanh vòm 360° chân thực đến từng chi tiết.",
             tech3_title: "Ghế Đôi Sweetbox", tech3_desc: "Hàng ghế đôi riêng tư, êm ái dành cho các cặp đôi và gia đình.",
             tech4_title: "Vào Rạp Bằng Mã QR", tech4_desc: "Không cần in vé giấy — mở mã QR trên điện thoại và quét trực tiếp tại cửa phòng chiếu.",
             ft_movies_col: "Phim & Lịch", ft_account_col: "Tài Khoản & Vé", ft_policy_col: "Chính Sách Rạp",
             ft_now: "Phim Đang Chiếu", ft_up: "Phim Sắp Chiếu", ft_sch: "Lịch Chiếu Theo Ngày", ft_price: "Bảng Giá Vé",
             ft_lookup: "Tra Cứu Mã Vé", ft_login: "Đăng Nhập Hội Viên", ft_reg: "Đăng Ký Thành Viên", ft_pts: "Quản Lý Điểm Thưởng",
-            ft_p1: "Thanh toán VietQR tự động xác nhận", ft_p2: "Vào rạp nhanh bằng mã QR điện tử", ft_p3: "Hoàn / hủy vé trước giờ chiếu 60 phút",
+            ft_p1: "Thanh toán VietQR tự động xác nhận", ft_p2: "Vào rạp nhanh bằng mã QR điện tử", ft_p3: "Hoàn / hủy vé trước giờ chiếu",
             ft_copy: "Cổng đặt vé trực tuyến dành cho khách hàng.",
             login_title: "Đăng Nhập", login_sub: "Dành cho khách hàng & hội viên Storyline Cinema",
             login_or: "hoặc tiếp tục với", login_no_acc: "Chưa có tài khoản?",
@@ -278,24 +271,21 @@ window.StorylineI18n = {
             sec_promo: "EXCLUSIVE PROMOS & COMBOS", sec_tech: "STORYLINE CINEMA EXPERIENCE",
             tab_now: "Now Showing", tab_up: "Coming Soon",
             btn_buy: "Book Tickets", btn_more: "View All", btn_details: "Details",
-            ticker_movies: "Blockbusters Now Showing", ticker_u22: "U22 Student Tickets for VND 65,000",
+            ticker_movies: "Blockbusters Now Showing", ticker_u22: "VND 20,000 Off 2D With U22GALAXY",
             ticker_qr: "VietQR Payments & QR E-Tickets", ticker_points: "Earn 50 Points When You Join",
             cinema_hours_label: "Opening hours", cinema_hours_daily: "(daily, including public holidays)",
             ft_otp_qr: "Verify your account by email and scan your e-ticket at the entrance.",
             faq_refund_intro: "Request a refund under", faq_refund_cutoff: "Minimum minutes before showtime",
             faq_refund_fee: "Processing fee per ticket",
             link_full_schedule: "Full schedule", link_pricing: "View pricing",
-            promo1_tag: "CONCESSION DEAL", promo1_title: "Couple Combo Only 110K", promo1_desc: "1 Large Popcorn + 2 Sodas 32oz · Fast-Track pickup",
-            promo2_tag: "STUDENT U22", promo2_title: "Flat 65K For Students", promo2_desc: "Valid for all 2D showtimes Monday to Thursday",
-            promo3_tag: "STORYLINE MEMBER", promo3_title: "Free 50 Welcome Points", promo3_desc: "Earn up to 12% per order · Redeem free 2D tickets",
-            tech1_title: "IMAX 4K Laser", tech1_desc: "Ultra-sharp Laser projection with vivid contrast on a giant curved screen.",
+            tech1_title: "Giant Curved Screen", tech1_desc: "Ultra-sharp Laser projection with vivid contrast on a giant curved screen.",
             tech2_title: "Dolby Atmos 7.1", tech2_desc: "Immersive 360° surround sound bringing every cinematic detail to life.",
             tech3_title: "Sweetbox Couple Seats", tech3_desc: "Cozy private double seating designed for couples and families.",
             tech4_title: "Fast-Track QR Check-in", tech4_desc: "Paperless entry — scan your e-ticket QR code at the gate in 3 seconds.",
             ft_movies_col: "Movies & Schedule", ft_account_col: "Account & Tickets", ft_policy_col: "Cinema Policies",
             ft_now: "Now Showing", ft_up: "Coming Soon", ft_sch: "Daily Showtimes", ft_price: "Ticket Pricing",
             ft_lookup: "Ticket Lookup", ft_login: "Member Sign In", ft_reg: "Join Membership", ft_pts: "Manage Rewards",
-            ft_p1: "Instant VietQR payment verification", ft_p2: "Fast-Track entry via QR e-ticket", ft_p3: "Online refund requests up to 60 mins prior",
+            ft_p1: "Instant VietQR payment verification", ft_p2: "Fast-Track entry via QR e-ticket", ft_p3: "Online refund requests before showtime",
             ft_copy: "Online customer ticket booking portal.",
             login_title: "Sign In", login_sub: "For Storyline Cinema guests & members",
             login_or: "or continue with", login_no_acc: "Don't have an account?",
@@ -372,12 +362,12 @@ window.StorylineI18n = {
         "MIỄN PHÍ TRỌN ĐỜI": "FREE FOR LIFE",
         "Đặt vé nhanh hơn, tích điểm thưởng cho mỗi suất chiếu.": "Book faster and earn loyalty points on every showtime.",
         "Đăng ký hội viên, nhận ngay 50 điểm chào mừng.": "Join membership and get 50 welcome points instantly.",
-        "Tích lũy 5% – 12% điểm thưởng mỗi đơn vé": "Earn 5% – 12% reward points on every ticket order",
+        "Mỗi 1.000đ tiền vé được 1 điểm": "Earn 1 point per VND 1,000 of tickets",
         "Quản lý vé điện tử QR & lịch sử giao dịch": "Manage QR e-tickets & booking history",
-        "Đổi điểm lấy vé 2D & combo bắp nước miễn phí": "Redeem points for free 2D tickets & combos",
+        "Đổi điểm lấy vé 2D, combo & voucher": "Redeem points for 2D tickets, combos & vouchers",
         "Tạo thẻ thành viên điện tử chỉ trong 30 giây": "Create your digital membership card in 30 seconds",
-        "Hỗ trợ hoàn / hủy vé trực tuyến trước 60 phút": "Online refund requests up to 60 minutes before showtime",
-        "Quà tặng vé xem phim miễn phí dịp sinh nhật": "Free movie ticket gift on your birthday",
+        "Hỗ trợ hoàn / hủy vé trực tuyến trước giờ chiếu": "Online refund requests before showtime, minimum",
+        "phút": "minutes",
         "Tất cả": "All",
         "Mọi thể loại": "All Genres",
         "Mặc định": "Default",
@@ -421,12 +411,23 @@ window.StorylineI18n = {
         "Kho Quà Đổi Điểm": "Rewards Catalog",
         "Cập Nhật Thông Tin Cá Nhân": "Update Personal Info",
         "Lưu Thay Đổi": "Save Changes",
+        "Mật khẩu hiện tại": "Current password",
+        "Mã gửi tới email mới": "Code sent to the new email",
+        "Mã gửi tới email hiện tại": "Code sent to the current email",
+        "Gửi mã": "Send code",
+        "Xác nhận chủ tài khoản": "Confirm it's you",
+        "Nhận mã qua email hiện tại": "Get a code by current email",
+        "Dùng mật khẩu hiện tại": "Use current password",
+        "Tài khoản đang hoạt động": "Account active",
+        "Hồ sơ hội viên đang ngừng, liên hệ rạp để mở lại.": "Your membership is suspended. Contact the cinema to reopen it.",
+        "Còn một bước nữa": "One more step",
+        "Hoàn Tất": "Finish",
         "Trợ Lý Storyline Cinema": "Storyline Cinema Assistant",
         "Gợi ý phim · Giá vé · Chính sách rạp": "Movie tips · Pricing · Policies",
         "Phim gì hay?": "Top movies?",
         "Phim gia đình": "Family movies",
-        "Phim IMAX": "IMAX / 3D",
-        "Giá vé U22": "Student U22",
+        "Phim 3D": "3D movies",
+        "Ưu đãi U22": "U22 offer",
         "Hoàn vé": "Refunds",
         "Mở Google Maps": "Open Google Maps",
         "Xem Lịch Chiếu": "View Showtimes",
@@ -471,9 +472,6 @@ window.StorylineI18n = {
         "Đổi mật khẩu mới (để trống nếu giữ nguyên)": "New Password (leave blank to keep current)",
         "Nhập lại mật khẩu mới": "Confirm New Password",
         "Đăng Ký Hội Viên Miễn Phí": "Join Membership Free",
-        "BẢN TIN NGÂN HÀ": "GALAXY NEWSLETTER",
-        "Cập nhật mỗi thứ 5": "Updated every Thursday",
-        "Nhận Lịch Chiếu Sớm & Mã Giảm Giá Độc Quyền": "Get Early Showtimes & Exclusive Promo Codes",
         "Đặt Vé Ngay": "Book Tickets Now",
         "Chương Trình Ưu Đãi Đang Áp Dụng": "Active Promotions & Offers",
         "Quy Định Phân Loại Độ Tuổi": "Age Rating Policy",
@@ -497,9 +495,9 @@ window.StorylineI18n = {
         "ĐANG CHIẾU HOT": "NOW SHOWING HOT",
         "Xem Trailer HD": "Watch HD Trailer",
         "Kéo hoặc bấm poster để đổi phim": "Drag or click poster to switch movie",
-        "5% giá trị đơn vé": "5% of ticket value",
-        "10% giá trị đơn vé": "10% of ticket value",
-        "12% giá trị đơn vé": "12% of ticket value",
+        "Ưu đãi của tôi": "My Offers",
+        "Không hết hạn": "No expiry",
+        "Món đang tạm ngừng bán": "Currently unavailable",
         "Bạn chưa có suất chiếu sắp tới nào.": "You have no upcoming showtimes yet.",
         "Chọn suất chiếu ngay →": "Choose a showtime now →",
         "Mọi khung giờ": "All time slots",
@@ -512,15 +510,16 @@ window.StorylineI18n = {
         "Hotline CSKH": "Customer Care Hotline",
         "1. Chính sách hoàn / hủy vé trực tuyến như thế nào?": "1. What is the online ticket refund / cancellation policy?",
         "2. Đặt vé xong tôi có cần in vé giấy không?": "2. Do I need to print a paper ticket after booking?",
-        "3. Quy định độ tuổi C13, C16, C18 và vé Học sinh – Sinh viên U22?": "3. What are the C13, C16, C18 age ratings and U22 student ticket rules?",
+        "3. Quy định độ tuổi C13, C16, C18 và ưu đãi U22?": "3. What are the C13, C16, C18 age ratings and the U22 offer?",
         "4. Đã mua vé rồi có mua thêm Combo Bắp Nước được không?": "4. Can I add Popcorn & Drink combos after booking my ticket?",
         "5. Vì sao hệ thống không cho để trống 1 ghế lẻ?": "5. Why does the system prevent leaving a single empty seat gap?",
-        "Gửi Yêu Cầu Hỗ Trợ / Đặt Vé Nhóm": "Send Support Request / Group Booking",
-        "Cần hỗ trợ sự cố vé hoặc thuê phòng chiếu riêng (từ 20 khách)? Gửi lời nhắn, CSKH sẽ phản hồi trong 15 phút.": "Need ticket help or private hall rental (20+ guests)? Send a message and our team will reply within 15 minutes.",
-        "Chủ đề": "Topic",
-        "Hỗ trợ vé / QR": "Ticket / QR Support",
-        "Nội dung chi tiết": "Message Details",
-        "Gửi Yêu Cầu Hỗ Trợ": "Submit Support Request",
+        "Hỗ Trợ / Đặt Vé Nhóm": "Support / Group Booking",
+        "Gọi Hotline": "Call Hotline",
+        "Chưa có đánh giá": "No reviews yet",
+        "Chưa mở bán": "Not on sale yet",
+        "Đã ngừng chiếu": "No longer showing",
+        "Đã qua giờ chiếu": "Showtime has passed",
+        "Hiện chưa bán bắp nước": "Concessions are not on sale right now",
         "An Toàn & Bảo Mật Giao Dịch": "Safe & Secure Transactions",
         "Tại Quầy POS": "At Box Office",
         "Ưu Đãi, Voucher & Đặc Quyền Hội Viên": "Offers, Vouchers & Member Perks",
@@ -552,8 +551,8 @@ window.StorylineI18n = {
         // Handle common dynamic patterns
         let out = viText;
         if (/^Hạng\s+(Silver|Gold|Diamond)\s*·/.test(trimmed)) return trimmed.replace("Hạng", "Tier");
-        if (/^\d+\s*\/\s*\d+\s+điểm hạng$/.test(trimmed)) return trimmed.replace("điểm hạng", "tier pts");
-        if (/^Còn\s+\d+\s+điểm hạng nữa để thăng hạng/.test(trimmed)) {
+        if (/^[\d.]+\s*\/\s*[\d.]+\s+điểm hạng$/.test(trimmed)) return trimmed.replace("điểm hạng", "tier pts");
+        if (/^Còn\s+[\d.]+\s+điểm hạng nữa để thăng hạng/.test(trimmed)) {
             return trimmed.replace("Còn", "Need").replace("điểm hạng nữa để thăng hạng", "more tier pts to reach");
         }
         if (/^Xem Thẻ Hội Viên & Đổi Điểm/.test(trimmed)) {
@@ -571,14 +570,13 @@ window.StorylineI18n = {
         if (trimmed === "Chiều (12:00 - 17:59)") return "Afternoon (12:00 - 17:59)";
         if (trimmed === "Tối (từ 18:00)") return "Evening (from 18:00)";
         if (trimmed === "Không có suất chiếu phù hợp trong ngày này.") return "No matching showtimes available on this date.";
-        if (trimmed === "Thứ 3 Vui Vẻ đồng giá 55K") return "Happy Tuesday Flat 55K";
-        if (trimmed === "Ưu đãi Học Sinh - Sinh Viên U22 chỉ 49K") return "U22 Student Offer Only 49K";
         if (trimmed === "Combo Bắp Nước mua online giảm đến 20%") return "Online Popcorn & Drink Combos Up to 20% Off";
-        if (trimmed === "Tích điểm hội viên 5% - 12% mỗi hóa đơn") return "Earn 5% - 12% Member Points Every Order";
-        if (/^Thiếu\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Thiếu", "Need").replace("điểm", "more pts");
+        if (/^Thiếu\s+[\d.]+\s+điểm$/.test(trimmed)) return trimmed.replace("Thiếu", "Need").replace("điểm", "more pts");
         if (/^Tất cả\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Tất cả", "All");
         if (/^Hợp lệ\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Hợp lệ", "Valid");
         if (/^Đã vào rạp\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã vào rạp", "Checked in");
+        if (/^Đã qua giờ chiếu\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã qua giờ chiếu", "Past");
+        if (/^\d+\/\d+ vé đã vào/.test(trimmed)) return trimmed.replace("vé đã vào", "tickets checked in").replace("Đã qua giờ chiếu", "Showtime has passed");
         if (/^Chờ hoàn\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Chờ hoàn", "Pending refund");
         if (/^Đã hủy\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã hủy", "Cancelled");
         if (/^Tham gia:\s*/.test(trimmed)) return trimmed.replace("Tham gia:", "Joined:");
@@ -591,8 +589,8 @@ window.StorylineI18n = {
                 .replace("phim đang chiếu", "now showing movies")
                 .replace("phim sắp chiếu", "upcoming movies");
         }
-        if (/^[+-]?\d+\s+điểm$/.test(trimmed)) return trimmed.replace("điểm", "pts");
-        if (/^Đổi\s+\d+\s+điểm$/.test(trimmed)) return trimmed.replace("Đổi", "Redeem").replace("điểm", "pts");
+        if (/^[+-]?[\d.]+\s+điểm$/.test(trimmed)) return trimmed.replace("điểm", "pts");
+        if (/^Đổi\s+[\d.]+\s+điểm$/.test(trimmed)) return trimmed.replace("Đổi", "Redeem").replace("điểm", "pts");
         return out;
     },
     _applyTree(lang) {
@@ -627,13 +625,10 @@ window.StorylineI18n = {
                 "Nhập 6 số OTP nhận được": "Enter the 6-digit OTP",
                 "≥ 6 ký tự": "≥ 6 characters",
                 "Xác nhận": "Confirm",
-                "12 chữ số": "12 digits",
-                "Nhập email của bạn...": "Enter your email...",
                 "Tìm theo tên phim, mã vé, ghế...": "Search by movie, ticket code, seat...",
                 "Tối thiểu 6 ký tự": "Minimum 6 characters",
                 "Xác nhận mật khẩu mới": "Confirm new password",
-                "Chia sẻ cảm nhận của bạn về bộ phim...": "Share your thoughts about this movie...",
-                "Nhập mã vé hoặc nhu cầu của bạn...": "Enter your ticket code or request details..."
+                "Chia sẻ cảm nhận của bạn về bộ phim...": "Share your thoughts about this movie..."
             };
             el.placeholder = lang === "en" ? (map[orig] || orig) : orig;
         });
@@ -736,9 +731,7 @@ window.StorylineTheme = {
 // ============================================================================
 window.StorylineAuth = {
     KEY: "storyline_member_demo",
-    TICKETS_KEY: "storyline_tickets_demo",
     FAV_KEY: "storyline_fav_movies",
-    REVIEWS_KEY: "storyline_movie_reviews",
 
     getUser() { try { const r = localStorage.getItem(this.KEY); return r ? JSON.parse(r) : null; } catch { return null; } },
     login(user) { localStorage.setItem(this.KEY, JSON.stringify(user)); this.syncNavbar(); window.dispatchEvent(new CustomEvent("storyline:auth-changed", { detail: user })); },
@@ -754,60 +747,38 @@ window.StorylineAuth = {
         return !exists;
     },
 
-    getReviews(movieId) {
-        const seed = [
-            { author: "Minh Quân", stars: 5, date: "03/12/2026", text: "Hình ảnh IMAX 4K siêu nét, âm thanh Dolby Atmos cực đã! Rất đáng xem ngoài rạp." },
-            { author: "Thảo Vy", stars: 4, date: "02/12/2026", text: "Phim cuốn từ đầu tới cuối, ghế VIP hàng F ngồi rất thoải mái, soát vé QR nhanh." }
-        ];
+    // Đăng nhập xong quay lại đúng trang đang xem. Chỉ nhận đường dẫn trong web, không nhận trang tài khoản.
+    nextUrl(fallback = "/Account/Profile") {
+        const next = new URLSearchParams(window.location.search).get("next") || "";
         try {
-            const all = JSON.parse(localStorage.getItem(this.REVIEWS_KEY) || "{}");
-            return all[movieId] || seed;
-        } catch { return seed; }
+            const url = new URL(next, window.location.origin);
+            if (next.startsWith("/") && url.origin === window.location.origin && !/^\/(account\/(login|register)|auth\/)/i.test(url.pathname))
+                return url.pathname + url.search + url.hash;
+        } catch {}
+        return fallback;
     },
-    addReview(movieId, review) {
-        let all = {};
-        try { all = JSON.parse(localStorage.getItem(this.REVIEWS_KEY) || "{}"); } catch {}
-        const list = all[movieId] || this.getReviews(movieId);
-        list.unshift(review);
-        all[movieId] = list;
-        localStorage.setItem(this.REVIEWS_KEY, JSON.stringify(all));
+    loginUrl() {
+        // Trang nào đang có lựa chọn dở thì tự lưu lại lúc này
+        window.dispatchEvent(new Event("storyline:before-login"));
+        return `/Account/Login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     },
-
-    getTickets() {
-        const defaults = [
-            { code: "VE882194", movie: "Kẻ Trộm Mặt Trăng 4", room: "Phòng 01", format: "2D Phụ đề", date: "04/12/2026", time: "19:30", seats: ["F06", "F07"], total: 320000, age: "C13", status: "Chưa soát vé", phone: "0912345678" },
-            { code: "VE771203", movie: "Dune: Hành Tinh Cát 2", room: "Phòng 03", format: "IMAX Laser", date: "15/11/2026", time: "20:00", seats: ["E06", "E07"], total: 360000, age: "C16", status: "Đã vào rạp", phone: "0912345678" }
-        ];
-        try { const raw = localStorage.getItem(this.TICKETS_KEY); return raw ? JSON.parse(raw) : defaults; } catch { return defaults; }
-    },
-    addTicket(ticket) {
-        const list = this.getTickets();
-        list.unshift(ticket);
-        localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
-    },
-    updateTicketStatus(code, status) {
-        const list = this.getTickets();
-        const target = list.find(t => t.code.toUpperCase() === (code || "").toUpperCase());
-        if (target) {
-            target.status = status;
-            localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
+    goLogin(delay = 700) { setTimeout(() => { window.location.href = this.loginUrl(); }, delay); },
+    bindLoginLinks() {
+        const onAuthPage = /^\/account\/(login|register)/i.test(window.location.pathname);
+        const next = this.nextUrl("");
+        if (onAuthPage) {
+            if (next) document.querySelectorAll('a[href="/Account/Login"], a[href="/Account/Register"], a[href^="/auth/external/"]')
+                .forEach(a => { a.href = `${a.getAttribute("href")}?next=${encodeURIComponent(next)}`; });
+            return;
         }
-        return target;
-    },
-    addCombosToTicket(code, addedItems, extraTotal) {
-        const list = this.getTickets();
-        const target = list.find(t => t.code.toUpperCase() === (code || "").toUpperCase());
-        if (target) {
-            target.combos = target.combos || [];
-            addedItems.forEach(item => {
-                const ex = target.combos.find(c => c.name === item.name);
-                if (ex) ex.qty += item.qty;
-                else target.combos.push({ name: item.name, qty: item.qty });
-            });
-            target.total = (target.total || 0) + extraTotal;
-            localStorage.setItem(this.TICKETS_KEY, JSON.stringify(list));
-        }
-        return target;
+        document.addEventListener("click", e => {
+            const link = e.target.closest?.('a[href="/Account/Login"]');
+            if (!link) return;
+            // Nút Đăng Nhập trên thanh menu vẫn về Hồ sơ như cũ, trừ khi khách đang chọn ghế
+            if (link.closest("#preLoginAuthArea") && !/^\/booking\//i.test(window.location.pathname)) return;
+            e.preventDefault();
+            window.location.href = this.loginUrl();
+        });
     },
     updateUserProfile(patch) {
         const u = this.getUser();
@@ -815,10 +786,6 @@ window.StorylineAuth = {
         const next = { ...u, ...patch };
         this.login(next);
         return next;
-    },
-    findTicket(query) {
-        const q = (query || "").trim().toUpperCase();
-        return this.getTickets().find(t => t.code.toUpperCase() === q || (t.phone && t.phone === q));
     },
     initials(name) {
         const p = (name || "NV").trim().split(/\s+/);
@@ -908,9 +875,22 @@ window.StorylineQr = {
     }
 };
 
+/* Điểm phim lấy từ đánh giá thật (thang 5 sao). Phim chưa ai đánh giá thì ghi rõ. */
+window.StorylineRating = {
+    html(rating) {
+        return rating
+            ? `<i class="bi bi-star-fill me-1"></i>${window.StorylineValidator.escapeHtml(rating)}`
+            : "Chưa có đánh giá";
+    }
+};
+
 window.StorylineTicketExport = {
     async downloadPng(ticket) {
         if (!ticket) return;
+        if (!ticket.qrToken) {
+            window.StorylineToast.show("Vé này không còn dùng để vào cổng nên không tải được ảnh vé.", "error");
+            return;
+        }
         const c = document.createElement("canvas");
         c.width = 820; c.height = 420;
         const ctx = c.getContext("2d");
@@ -995,7 +975,7 @@ window.StorylineTicketExport = {
 
         try {
             const qrImg = new Image();
-            qrImg.src = await window.StorylineQr.source(ticket.qrToken || ticketCode);
+            qrImg.src = await window.StorylineQr.source(ticket.qrToken);
             await qrImg.decode();
             ctx.imageSmoothingEnabled = false;
             ctx.drawImage(qrImg, 594, 72, 176, 176);
@@ -1009,14 +989,78 @@ window.StorylineTicketExport = {
 // ============================================================================
 // SHARED FRONTEND INTEGRITY VALIDATOR (PHONE, EMAIL, CCCD, OTP, PASSWORD)
 // ============================================================================
+/* ==================== ĐƠN ĐANG CHỜ THANH TOÁN VNPAY (TRẢ TIẾP / HỦY ĐƠN) ==================== */
+window.StorylinePendingPayments = {
+    timer: null,
+    turn: 0,
+
+    // match: lọc đơn cần hiện ở trang này. onChange: chạy sau khi có đơn bị hủy hoặc hết giờ.
+    async render(box, { match = () => true, onChange = () => {} } = {}) {
+        const turn = ++this.turn;
+        let items = [];
+        try {
+            const res = await fetch("/api/customer/booking/pending", { cache: "no-store" });
+            if (res.ok) items = (await res.json()).filter(match);
+        } catch {}
+        if (turn !== this.turn) return; // đã có lần tải mới hơn
+        clearInterval(this.timer);
+        const reload = () => { this.render(box, { match, onChange }); onChange(); };
+        const esc = window.StorylineValidator.escapeHtml;
+
+        box.classList.toggle("d-none", !items.length);
+        box.innerHTML = !items.length ? "" : `
+            <div class="fw-bold text-primary-theme mb-2">Đơn đang chờ thanh toán</div>` + items.map(p => `
+            <div class="subtle-box p-3 mb-2" data-attempt="${esc(p.attemptId)}" style="border-left: 4px solid var(--bs-warning) !important;">
+                <div class="fw-semibold text-primary-theme">${p.isAddOn ? "Bắp nước mua thêm · " : ""}${esc(p.movie)}</div>
+                <div class="small text-secondary-theme tabular-nums">
+                    ${esc(p.time)} · ${esc(p.room)}${p.isAddOn || !p.seats.length ? "" : ` · Ghế ${esc(p.seats.join(", "))}`}
+                    ${p.products.length ? `<br>${p.products.map(x => `${esc(x.name)} ×${x.qty}`).join(", ")}` : ""}
+                    <br>Đơn ${esc(p.orderCode)} · <strong>${p.amount.toLocaleString("vi-VN")}đ</strong> · còn <strong data-left></strong>
+                </div>
+                ${p.canResume ? "" : `<div class="small text-warning mt-1">Suất chiếu hoặc vé của đơn này đã thay đổi nên không trả tiếp được.</div>`}
+                <div class="d-flex gap-2 mt-2">
+                    ${p.canResume ? `<button type="button" class="btn-brand btn-sm" data-act="resume">Trả tiếp</button>` : ""}
+                    <button type="button" class="btn-outline-theme btn-sm" data-act="cancel">Hủy đơn</button>
+                </div>
+            </div>`).join("");
+        if (!items.length) return;
+
+        box.querySelectorAll("[data-act]").forEach(btn => btn.addEventListener("click", async () => {
+            const act = btn.dataset.act;
+            const id = btn.closest("[data-attempt]").dataset.attempt;
+            if (act === "cancel" && !window.confirm("Hủy đơn này? Nếu bạn vừa trả tiền xong, hãy chờ vài phút để rạp nhận kết quả thay vì hủy.")) return;
+            btn.disabled = true;
+            try {
+                const res = await fetch(`/api/customer/booking/payment/${id}/${act}`, { method: "POST" });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.checkoutUrl) { window.location.assign(data.checkoutUrl); return; }
+                window.StorylineToast.show(res.ok ? "Đã hủy đơn." : data.message || "Không thực hiện được. Vui lòng thử lại.", res.ok ? "success" : "error");
+                reload();
+            } catch {
+                btn.disabled = false;
+                window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+            }
+        }));
+
+        const loadedAt = Date.now();
+        const tick = () => {
+            const passed = Math.floor((Date.now() - loadedAt) / 1000);
+            items.forEach(p => {
+                const left = Math.max(0, p.secondsLeft - passed);
+                box.querySelector(`[data-attempt="${p.attemptId}"] [data-left]`).textContent =
+                    `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+            });
+            if (items.some(p => passed > p.secondsLeft)) reload();
+        };
+        tick();
+        this.timer = setInterval(tick, 1000);
+    }
+};
+
 window.StorylineValidator = {
     cleanPhone(v) { return String(v || "").replace(/[\s.-]/g, ""); },
     isValidPhone(v) { return /^(03|05|07|08|09)\d{8}$/.test(this.cleanPhone(v)); },
     isValidEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim()); },
-    isValidCccd(v) {
-        const s = String(v || "").trim();
-        return s === "" || /^\d{12}$/.test(s);
-    },
     isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
     isValidName(v) { return String(v || "").trim().length >= 2; },
     passwordChecks(pw) {

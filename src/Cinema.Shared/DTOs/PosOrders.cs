@@ -24,7 +24,10 @@ public sealed record PosRefundSummary(int Id, int OrderId, string Code, string O
     decimal Paid, decimal Fee, decimal Amount, string? Payment, DateTimeOffset? ShowtimeStartsAt,
     string? Processor, DateTimeOffset? ProcessedAt, string? BankReference,
     bool NeedsPayoutReconciliation = false, int? PriorRefundId = null, decimal PriorPaidAmount = 0,
-    bool IsDisruption = false, bool IsCounterMistake = false);
+    bool IsDisruption = false, bool IsCounterMistake = false, IReadOnlyList<PosRefundAddOn>? AddOns = null);
+
+/// <summary>Bắp nước mua thêm trên web, được duyệt hoặc từ chối cùng khoản hoàn vé.</summary>
+public sealed record PosRefundAddOn(string OrderCode, string Products, decimal Amount);
 
 public sealed record PosOrderDetail(PosOrderRow Order, string? Phone, string Cashier, string? Terminal,
     DateTimeOffset? PaidAt, string? Auditorium, DateTimeOffset? ShowtimeStartsAt,

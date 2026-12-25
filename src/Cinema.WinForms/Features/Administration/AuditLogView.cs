@@ -52,6 +52,7 @@ internal sealed class AuditLogView : AdminView
         ("SoldSeatsLocked", "Khóa ghế đã bán"),
         ("MissingRefundsCreated", "Bổ sung khoản hoàn còn thiếu"),
         ("PosQrCancelled", "Hủy mã QR tại quầy"),
+        ("WebPaymentCancelled", "Khách hủy đơn chờ thanh toán"),
         ("TicketCheckInUndone", "Hoàn tác vé qua cổng"),
         ("VnpayReconciled", "Đối soát VNPAY"),
         ("LegacyPaymentVerified", "Đơn Web cũ: xác nhận đã thu"),

@@ -4,6 +4,9 @@ public static class PosMemberPolicy
 {
     public const int PointsPerDiscount = 100;
     public const decimal DiscountPerPoint = 100m;
+    public const decimal AmountPerPoint = 1_000m;
+    public const decimal GoldMultiplier = 1.2m;
+    public const decimal DiamondMultiplier = 1.5m;
     public const long GoldThreshold = 2_000;
     public const long DiamondThreshold = 5_000;
 
@@ -14,9 +17,9 @@ public static class PosMemberPolicy
 
     public static (long Tier, long Spendable) Earn(decimal paidTicketTotal, string tier)
     {
-        decimal basePoints = paidTicketTotal / 1_000m;
+        decimal basePoints = paidTicketTotal / AmountPerPoint;
         long tierPoints = (long)basePoints;
-        decimal rate = tier switch { "Gold" => 1.2m, "Diamond" => 1.5m, _ => 1m };
+        decimal rate = tier switch { "Gold" => GoldMultiplier, "Diamond" => DiamondMultiplier, _ => 1m };
         return tierPoints == 0 ? (0, 0) : (tierPoints, (long)(basePoints * rate));
     }
 

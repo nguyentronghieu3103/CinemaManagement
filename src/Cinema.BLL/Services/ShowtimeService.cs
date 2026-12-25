@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Cinema.BLL.Services;
 
 /// <summary>Xếp suất, cấu hình giá theo suất và mở/dừng bán cho Quản lý.</summary>
-public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContext db)
+public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContext db, ITicketMailQueue ticketMail)
 {
     public const int CleanupMinutes = 20;
     private const decimal MaxPrice = 10_000_000m;
@@ -250,7 +250,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         var showtime = await showtimes.TrackedAsync(id, ct)
             ?? throw BusinessRuleException.NotFound("showtime_not_found", "Không tìm thấy suất chiếu.");
         var now = DateTime.UtcNow;
-        if (showtime.SalesStatus != ManagerShowtimeStatus.Cancelled)
+        bool alreadyCancelled = showtime.SalesStatus == ManagerShowtimeStatus.Cancelled;
+        if (!alreadyCancelled)
             EnsureNotEnded(showtime, now);
         var orders = await paidOrders.Select(o => new { o.OrderId, o.TotalAmount }).ToArrayAsync(ct);
         if (orders.Any(o => !orderIds.Contains(o.OrderId)))
@@ -272,6 +273,8 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (!alreadyCancelled)
+            ticketMail.ShowtimeCancelled(orders.Select(o => o.OrderId).ToArray(), reason);
         return await RowAsync(id, ct);
     }
 

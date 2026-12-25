@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
 using Cinema.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -11,8 +13,13 @@ public sealed record CustomerCreateReviewRequest(int Rating, string Content);
 
 [ApiController]
 [Route("api/customer/community")]
-public sealed class CustomerCommunityApiController(CustomerCommunityStore communityStore) : ControllerBase
+public sealed class CustomerCommunityApiController(
+    CustomerCommunityStore communityStore,
+    MovieReviewService movieReviews) : ControllerBase
 {
+    private const string NotWatched = "Bạn đánh giá được sau khi có vé phim này đã qua cổng soát vé.";
+    private const string AlreadyReviewed = "Bạn đã đánh giá phim này. Hãy xóa đánh giá cũ nếu muốn viết lại.";
+
     [Authorize(Policy = CustomerAuth.Policy)]
     [HttpGet("favorites")]
     public async Task<IActionResult> GetFavorites(CancellationToken ct)
@@ -44,9 +51,24 @@ public sealed class CustomerCommunityApiController(CustomerCommunityStore commun
         if (movieId <= 0)
             return BadRequest(new { message = "Mã phim không hợp lệ." });
 
-        var list = await communityStore.GetReviewsAsync(movieId, ct);
-        double avg = list.Count > 0 ? Math.Round(list.Average(r => r.Rating), 1) : 0;
-        return Ok(new { movieId, count = list.Count, averageRating = avg, reviews = list });
+        var all = await communityStore.GetReviewsAsync(movieId, ct);
+        var watchers = await movieReviews.WatchersAsync(movieId, all.Select(r => r.UserAccountId), ct);
+        var list = all.Where(r => watchers.Contains(r.UserAccountId)).ToArray();
+
+        var session = await HttpContext.AuthenticateAsync(CustomerAuth.Scheme);
+        string? blocked = null;
+        if (session.Succeeded && int.TryParse(session.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out int userId))
+            blocked = !await movieReviews.HasWatchedAsync(userId, movieId, ct) ? NotWatched
+                : list.Any(r => r.UserAccountId == userId) ? AlreadyReviewed
+                : null;
+        return Ok(new
+        {
+            movieId,
+            count = list.Length,
+            rating = list.Length > 0 ? MovieReviewService.Format(list.Average(r => r.Rating)) : null,
+            blocked,
+            reviews = list
+        });
     }
 
     [Authorize(Policy = CustomerAuth.Policy)]
@@ -65,9 +87,12 @@ public sealed class CustomerCommunityApiController(CustomerCommunityStore commun
         if (content.Length < 5 || content.Length > 500)
             return BadRequest(new { message = "Nội dung đánh giá cần từ 5 đến 500 ký tự." });
 
+        if (!await movieReviews.HasWatchedAsync(userId, movieId, ct))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = NotWatched });
+
         string author = User.FindFirstValue(ClaimTypes.Name) ?? "Hội viên Storyline";
         var item = await communityStore.AddReviewAsync(movieId, userId, author, req.Rating, content, ct);
-        return Ok(new { review = item });
+        return item is null ? Conflict(new { message = AlreadyReviewed }) : Ok(new { review = item });
     }
 
     [Authorize(Policy = CustomerAuth.Policy)]

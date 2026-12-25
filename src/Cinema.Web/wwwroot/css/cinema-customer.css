@@ -431,12 +431,6 @@ body {
 }
 
 /* Real Cinema Footer Extras */
-.footer-newsletter-bar {
-  background: linear-gradient(135deg, #160c36 0%, #3b1775 55%, #831843 100%);
-  border-radius: 20px;
-  padding: 24px 28px;
-  border: 1px solid rgba(196, 181, 253, 0.25);
-}
 .footer-social-btn {
   width: 36px; height: 36px;
   border-radius: 10px;

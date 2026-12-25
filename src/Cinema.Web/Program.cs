@@ -34,6 +34,7 @@ namespace Cinema.Web
             builder.Services.AddHttpClient();
             builder.Services.AddScoped<CustomerAuthService>();
             builder.Services.AddScoped<CustomerSettingsService>();
+            builder.Services.AddScoped<CustomerPricingService>();
             builder.Services.AddScoped<CustomerBookingService>();
             builder.Services.AddScoped<WebPaymentService>();
             builder.Services.AddScoped<VnpayReconciliationService>();
@@ -82,7 +83,13 @@ namespace Cinema.Web
             builder.Services.AddSingleton<PasswordResetEmailSender>();
             builder.Services.AddSingleton<CustomerOtpStore>();
             builder.Services.AddSingleton<CustomerEmailOtpSender>();
+            builder.Services.AddScoped<TicketMailService>();
+            builder.Services.AddSingleton<TicketMailQueue>();
+            builder.Services.AddSingleton<ITicketMailQueue>(services => services.GetRequiredService<TicketMailQueue>());
+            builder.Services.AddHostedService(services => services.GetRequiredService<TicketMailQueue>());
             builder.Services.AddSingleton<CustomerCommunityStore>();
+            builder.Services.AddSingleton<IMovieReviewSource>(services => services.GetRequiredService<CustomerCommunityStore>());
+            builder.Services.AddScoped<MovieReviewService>();
             builder.Services.AddSingleton<InternalPasswordResetQueue>();
             builder.Services.AddHostedService(services => services.GetRequiredService<InternalPasswordResetQueue>());
             builder.Services.AddRateLimiter(options =>

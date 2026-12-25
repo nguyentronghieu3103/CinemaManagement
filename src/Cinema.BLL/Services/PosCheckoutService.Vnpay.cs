@@ -27,14 +27,7 @@ public sealed partial class PosCheckoutService
             // "Failed" vẫn có thể thành công nếu khách thử lại trên trang VNPAY, nên cũng phải đóng lại.
             if (order.Status == "Draft" && attempt is { State: "Waiting" or "Failed" } && attempt.ExpiresAtUtc > now)
             {
-                attempt.State = "Failed";
-                attempt.ExpiresAtUtc = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
-                db.AuditLogs.Add(new AuditLog
-                {
-                    ActorUserId = employeeId, OccurredAtUtc = now, ActionCode = QrCancelled, EntityType = "Order",
-                    EntityKey = orderId.ToString(CultureInfo.InvariantCulture),
-                    DetailsJson = AuditDetails.Json(new { orderCode = order.Code, total = attempt.Amount })
-                });
+                db.AuditLogs.Add(VnpayAttempts.Cancel(attempt, order.Code, employeeId, QrCancelled, now));
                 await db.SaveChangesAsync(ct);
             }
             await transaction.CommitAsync(ct);

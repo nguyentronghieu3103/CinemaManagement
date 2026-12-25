@@ -61,6 +61,8 @@
 
         <!-- Nội dung chính -->
         <div class="col-lg-9">
+            <div id="pfInactiveNotice" class="alert alert-warning small fw-semibold d-none" role="alert">Hồ sơ hội viên đang ngừng, liên hệ rạp để mở lại.</div>
+
             <!-- ==================== TAB 1: TỔNG QUAN DASHBOARD ==================== -->
             <div id="pfTabOverview" class="d-flex flex-column gap-4">
                 <!-- 4 Thẻ KPI Tổng Quan -->
@@ -92,7 +94,7 @@
                                 <span class="badge bg-warning bg-opacity-10 text-warning rounded-circle p-2"><i class="bi bi-stars"></i></span>
                             </div>
                             <div class="fw-extrabold fs-5 text-brand tabular-nums" id="kpiPoints">0 điểm</div>
-                            <div class="small text-muted-theme mt-1 tabular-nums" id="kpiTierRate">Tích 5% mỗi đơn</div>
+                            <div class="small text-muted-theme mt-1 tabular-nums" id="kpiTierRate">—</div>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
@@ -139,22 +141,22 @@
                             <div class="subtle-box p-3">
                                 <div class="d-flex justify-content-between small mb-1">
                                     <span class="text-secondary-theme fw-semibold" id="pfNextTierLabel">Tiến trình lên hạng Gold</span>
-                                    <strong class="text-primary-theme tabular-nums" id="pfProgressText">0 / 300 điểm hạng</strong>
+                                    <strong class="text-primary-theme tabular-nums" id="pfProgressText">—</strong>
                                 </div>
                                 <div class="progress mb-2" style="height: 8px; background: var(--bg-surface);">
                                     <div class="progress-bar bg-galaxy" id="pfProgressBar" style="width: 0%;"></div>
                                 </div>
-                                <div class="small text-muted-theme" id="pfNextTierHint">Còn 300 điểm hạng để mở khóa đặc quyền Gold (10%).</div>
+                                <div class="small text-muted-theme" id="pfNextTierHint">—</div>
                             </div>
                             <div class="subtle-box p-3">
                                 <div class="d-flex justify-content-between small mb-2">
                                     <span class="text-secondary-theme">Quyền lợi tích điểm hiện tại</span>
-                                    <strong class="text-success" id="pfEarnRateText">5% giá trị đơn vé</strong>
+                                    <strong class="text-success" id="pfEarnRateText">—</strong>
                                 </div>
                                 <div class="d-flex gap-2 flex-wrap" style="font-size: 0.74rem;">
-                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillSilver">Silver · 5% (0 điểm)</span>
-                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillGold">Gold · 10% (300 điểm)</span>
-                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillDiamond">Diamond · 12% (500 điểm)</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillSilver">Silver</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillGold">Gold · từ @PosMemberPolicy.GoldThreshold.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) điểm hạng</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillDiamond">Diamond · từ @PosMemberPolicy.DiamondThreshold.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) điểm hạng</span>
                                 </div>
                             </div>
                         </div>
@@ -203,7 +205,10 @@
                     <a href="/Showtimes" class="btn-brand btn-sm text-decoration-none"><i class="bi bi-plus-lg me-1"></i>Đặt Thêm Vé</a>
                 </div>
 
-                <!-- Giao dịch VNPAY đang đối soát hoặc đã được rạp hoàn tiền -->
+                <!-- Đơn đã sang VNPAY nhưng chưa trả -->
+                <div id="pfPendingPayments" class="mb-3 d-none"></div>
+
+                <!-- Giao dịch VNPAY không thành vé: chờ đối soát, đã hoàn tiền hoặc chưa thu tiền -->
                 <div id="pfPaymentNotices" class="d-flex flex-column gap-2 mb-3 d-none"></div>
 
                 <!-- Bộ lọc & tìm kiếm vé -->
@@ -218,6 +223,7 @@
                         <button type="button" class="btn btn-sm btn-brand py-1 px-2" data-filter="all" onclick="setTicketFilter('all')">Tất cả</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="valid" onclick="setTicketFilter('valid')">Hợp lệ</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="used" onclick="setTicketFilter('used')">Đã vào rạp</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="past" onclick="setTicketFilter('past')">Đã qua giờ chiếu</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="pending" onclick="setTicketFilter('pending')">Chờ hoàn</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="cancelled" onclick="setTicketFilter('cancelled')">Đã hủy</button>
                     </div>
@@ -244,43 +250,19 @@
                     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                         <div>
                             <h5 class="fw-bold text-primary-theme mb-0">Kho Quà Đổi Điểm</h5>
-                            <div class="small text-secondary-theme">Đổi điểm tích lũy lấy vé miễn phí, combo bắp nước hoặc voucher giảm giá</div>
+                            <div class="small text-secondary-theme">Đổi điểm lấy vé 2D, combo hoặc voucher giảm tiền vé</div>
                         </div>
                         <span class="badge bg-galaxy fs-6 tabular-nums px-3 py-2" id="pfRewardPts">0 điểm</span>
                     </div>
-                    <div class="row g-3" id="pfRewardCatalog">
-                        <div class="col-md-4">
-                            <div class="subtle-box p-3 h-100 d-flex flex-column">
-                                <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <div class="fw-bold text-primary-theme">Vé 2D Miễn Phí</div>
-                                    <span class="badge bg-galaxy">100 điểm</span>
-                                </div>
-                                <div class="small text-secondary-theme mb-3">Áp dụng mọi suất chiếu 2D tiêu chuẩn tất cả các ngày trong tuần.</div>
-                                <button type="button" class="btn-brand btn-sm mt-auto" data-cost="100" onclick="doRedeem('FREE_2D_TICKET', 'Vé 2D Miễn Phí')">Đổi 100 điểm</button>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="subtle-box p-3 h-100 d-flex flex-column">
-                                <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <div class="fw-bold text-primary-theme">Combo Couple</div>
-                                    <span class="badge bg-galaxy">80 điểm</span>
-                                </div>
-                                <div class="small text-secondary-theme mb-3">Gồm 1 Bắp ngọt cỡ lớn + 2 Ly nước ngọt nhận trực tiếp tại quầy F&amp;B.</div>
-                                <button type="button" class="btn-brand btn-sm mt-auto" data-cost="80" onclick="doRedeem('COMBO_COUPLE', 'Combo Couple')">Đổi 80 điểm</button>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="subtle-box p-3 h-100 d-flex flex-column">
-                                <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <div class="fw-bold text-primary-theme">Voucher 40.000đ</div>
-                                    <span class="badge bg-galaxy">40 điểm</span>
-                                </div>
-                                <div class="small text-secondary-theme mb-3">Trừ trực tiếp 40.000đ vào hóa đơn đặt vé hoặc bắp nước tiếp theo.</div>
-                                <button type="button" class="btn-brand btn-sm mt-auto" data-cost="40" onclick="doRedeem('VOUCHER_40K', 'Voucher 40.000đ')">Đổi 40 điểm</button>
-                            </div>
-                        </div>
-                    </div>
+                    <div class="row g-3" id="pfRewardCatalog"></div>
+                    <div class="small text-muted-theme mt-3">Mã đổi trên web chỉ dùng khi đặt vé trên web.</div>
                     <div id="pfRedeemMsg" class="small fw-semibold mt-3 d-none"></div>
+                </div>
+
+                <!-- Mã chưa dùng và quyền vé Quản lý đổi giúp -->
+                <div class="surface-box p-4">
+                    <h6 class="fw-bold text-primary-theme mb-3"><i class="bi bi-ticket-detailed me-2 text-brand"></i>Ưu đãi của tôi</h6>
+                    <div id="pfOffers" class="d-flex flex-column gap-2"></div>
                 </div>
 
                 <!-- Lịch Sử Tích & Đổi Điểm -->
@@ -311,7 +293,7 @@
                     <div><span class="text-muted-theme">Mã hội viên:</span> <strong class="text-primary-theme tabular-nums" id="pfSetCode">—</strong></div>
                     <div><span class="text-muted-theme">Hạng hiện tại:</span> <strong class="text-brand" id="pfSetTier">—</strong></div>
                     <div><span class="text-muted-theme">Ngày tham gia:</span> <strong class="text-primary-theme tabular-nums" id="pfSetJoined">—</strong></div>
-                    <div><span class="badge bg-success bg-opacity-10 text-success"><i class="bi bi-patch-check-fill me-1"></i>Tài khoản đang hoạt động</span></div>
+                    <div><span id="pfSetStatus" class="badge"></span></div>
                 </div>
 
                 <form onsubmit="saveProfileSettings(event)" class="row g-3" novalidate>
@@ -347,6 +329,37 @@
                             <button type="button" class="btn form-control-theme border-start-0" onclick="togglePfPass('pfEditPassConfirm', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
                         </div>
                     </div>
+                    <div class="col-12 d-none" id="pfNewEmailBox">
+                        <div class="subtle-box p-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="pfNewEmailOtp">Mã gửi tới email mới</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" id="pfNewEmailOtp" class="form-control form-control-theme tabular-nums" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 chữ số" />
+                                <button type="button" class="btn-outline-theme btn-sm flex-shrink-0" id="btnNewEmailOtp" onclick="sendProfileCode(true)">Gửi mã</button>
+                            </div>
+                            <div id="pfNewEmailOtpMsg" class="small fw-semibold mt-2 d-none"></div>
+                        </div>
+                    </div>
+                    <div class="col-12 d-none" id="pfConfirmBox">
+                        <div class="subtle-box p-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-bold small text-primary-theme">Xác nhận chủ tài khoản</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-brand fw-semibold text-decoration-none" id="btnConfirmMode" onclick="setConfirmMode(!confirmByCode)">Nhận mã qua email hiện tại</button>
+                            </div>
+                            <div id="pfConfirmByPass">
+                                <label class="form-label small fw-semibold text-secondary-theme" for="pfCurrentPass">Mật khẩu hiện tại</label>
+                                <input type="password" id="pfCurrentPass" class="form-control form-control-theme" autocomplete="current-password" />
+                                <div class="form-text">Đăng nhập bằng Google hoặc Facebook thì chọn nhận mã qua email.</div>
+                            </div>
+                            <div id="pfConfirmByCode" class="d-none">
+                                <label class="form-label small fw-semibold text-secondary-theme" for="pfConfirmOtp">Mã gửi tới email hiện tại</label>
+                                <div class="d-flex gap-2">
+                                    <input type="text" id="pfConfirmOtp" class="form-control form-control-theme tabular-nums" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 chữ số" />
+                                    <button type="button" class="btn-outline-theme btn-sm flex-shrink-0" id="btnConfirmOtp" onclick="sendProfileCode(false)">Gửi mã</button>
+                                </div>
+                                <div id="pfConfirmOtpMsg" class="small fw-semibold mt-2 d-none"></div>
+                            </div>
+                        </div>
+                    </div>
                     <div class="col-12">
                         <div id="pfSettingsMsg" class="small fw-semibold mb-2 d-none"></div>
                         <button type="submit" class="btn-brand px-4" id="btnSaveProfile">Lưu Thay Đổi</button>
@@ -371,7 +384,7 @@
             <div class="modal-body p-4" id="invModalBody"></div>
             <div class="modal-footer border-top py-2 px-4" style="border-color: var(--border-color) !important;">
                 <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>In Hóa Đơn</button>
-                <button type="button" class="btn-brand btn-sm" onclick="downloadInvoiceTicketPng()"><i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)</button>
+                <button type="button" class="btn-brand btn-sm" id="btnInvoicePng" onclick="downloadInvoiceTicketPng()"><i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)</button>
             </div>
         </div>
     </div>
@@ -382,6 +395,14 @@
     let profileData = null;
     let currentInvoiceTicket = null;
     let currentTicketFilter = "all";
+    // Mốc hạng và hệ số tích điểm lấy từ PosMemberPolicy, cùng chỗ hệ thống dùng để tính điểm.
+    const TIERS = {
+        silver: { from: 0, rate: 1 },
+        gold: { from: @PosMemberPolicy.GoldThreshold, rate: @PosMemberPolicy.GoldMultiplier.ToString(CultureInfo.InvariantCulture) },
+        diamond: { from: @PosMemberPolicy.DiamondThreshold, rate: @PosMemberPolicy.DiamondMultiplier.ToString(CultureInfo.InvariantCulture) }
+    };
+    const POINT_AMOUNT = @PosMemberPolicy.AmountPerPoint.ToString(CultureInfo.InvariantCulture);
+    const num = value => (value || 0).toLocaleString("vi-VN");
 
     function togglePfPass(id, btn) {
         const el = document.getElementById(id);
@@ -405,7 +426,7 @@
 
     function getTicketStatusClass(status) {
         if (!status) return "bg-success";
-        if (status.includes("vào rạp")) return "bg-secondary";
+        if (status.includes("vào rạp") || status.includes("Đã qua giờ chiếu")) return "bg-secondary";
         if (status.includes("Chờ duyệt") || status.includes("Chờ hoàn tiền")) return "bg-warning text-dark";
         if (status.includes("hủy")) return "bg-danger";
         return "bg-success";
@@ -414,8 +435,9 @@
     function matchesTicketFilter(ticket, filter) {
         const s = ticket.status || "";
         if (filter === "all") return true;
-        if (filter === "valid") return s.includes("Hợp lệ");
+        if (filter === "valid") return ticket.isUpcoming;
         if (filter === "used") return s.includes("vào rạp");
+        if (filter === "past") return s.includes("Đã qua giờ chiếu");
         if (filter === "pending") return s.includes("Chờ duyệt") || s.includes("Chờ hoàn tiền");
         if (filter === "cancelled") return s.includes("hủy");
         return true;
@@ -436,6 +458,7 @@
             all: `Tất cả (${all.length})`,
             valid: `Hợp lệ (${all.filter(t => matchesTicketFilter(t, "valid")).length})`,
             used: `Đã vào rạp (${all.filter(t => matchesTicketFilter(t, "used")).length})`,
+            past: `Đã qua giờ chiếu (${all.filter(t => matchesTicketFilter(t, "past")).length})`,
             pending: `Chờ hoàn (${all.filter(t => matchesTicketFilter(t, "pending")).length})`,
             cancelled: `Đã hủy (${all.filter(t => matchesTicketFilter(t, "cancelled")).length})`
         };
@@ -450,11 +473,13 @@
         const notices = profileData?.paymentNotices || [];
         const box = document.getElementById("pfPaymentNotices");
         box.classList.toggle("d-none", !notices.length);
-        box.innerHTML = notices.map(n => `
-            <div class="subtle-box p-3" style="border-left: 4px solid var(${n.refunded ? '--bs-success' : '--bs-warning'}) !important;">
-                <div class="fw-semibold text-primary-theme">${esc(n.message)}</div>
+        const colors = { Refunded: "--bs-success", NotCharged: "--bs-secondary" };
+        box.innerHTML = !notices.length ? "" : `<div class="fw-bold text-primary-theme">Giao dịch chưa ra vé</div>` + notices.map(n => `
+            <div class="subtle-box p-3" style="border-left: 4px solid var(${colors[n.state] || "--bs-warning"}) !important;">
+                <div class="fw-semibold text-primary-theme">${esc(n.title)}</div>
+                <div class="small text-secondary-theme">${esc(n.message)}</div>
                 <div class="small text-secondary-theme tabular-nums">
-                    ${n.movie ? `${esc(n.movie)} · ${esc(n.time)} · ` : ""}Đơn ${esc(n.orderCode)} · ${(n.amount || 0).toLocaleString("vi-VN")}đ
+                    ${n.isAddOn ? "Bắp nước mua thêm · " : ""}${n.movie ? `${esc(n.movie)} · ${esc(n.time)} · ` : ""}Đơn ${esc(n.orderCode)} · ${(n.amount || 0).toLocaleString("vi-VN")}đ
                 </div>
             </div>`).join("");
     }
@@ -485,7 +510,7 @@
             const comboSummary = (t.combos && t.combos.length)
                 ? `<div class="small text-muted-theme mt-1"><i class="bi bi-cup-straw me-1"></i>${t.combos.map(c => `${esc(c.name)} ×${c.qty}`).join(", ")}</div>`
                 : "";
-            const isValid = (t.status || "").includes("Hợp lệ");
+            const isValid = t.isUpcoming;
             return `
                 <div class="subtle-box p-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                     <div class="min-w-0">
@@ -501,6 +526,7 @@
                             Mã vé: <strong class="text-primary-theme">${esc(t.code)}</strong> · Tổng tiền: <strong class="text-brand">${(t.total || 0).toLocaleString("vi-VN")}đ</strong>
                         </div>
                         ${comboSummary}
+                        ${t.refundNote ? `<div class="small text-brand fw-semibold mt-1"><i class="bi bi-cash-coin me-1"></i>${esc(t.refundNote)}</div>` : ""}
                     </div>
                     <div class="d-flex gap-2 flex-shrink-0 flex-wrap">
                         <button type="button" class="btn-outline-theme btn-sm" onclick="openInvoiceModal('${esc(t.code)}')"><i class="bi bi-receipt me-1"></i>Hóa Đơn</button>
@@ -593,62 +619,71 @@
         const rateText = document.getElementById("pfEarnRateText");
         const kpiRate = document.getElementById("kpiTierRate");
 
-        let targetPts = 300;
-        let pct = Math.min(100, Math.round((u.tierPoints * 100) / 300));
+        const styles = {
+            silver: "linear-gradient(135deg, #1e293b 0%, #4338ca 55%, #6366f1 100%)",
+            gold: "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 52%, #ec4899 100%)",
+            diamond: "linear-gradient(135deg, #0f172a 0%, #0284c7 48%, #9333ea 100%)"
+        };
+        const current = TIERS[tier] ? tier : "silver";
+        const next = { silver: "Gold", gold: "Diamond" }[current];
+        const target = next ? TIERS[next.toLowerCase()].from : TIERS.diamond.from;
+        const rate = `${num(TIERS[current].rate)} điểm / ${num(POINT_AMOUNT)}đ tiền vé`;
 
-        ["tierPillSilver", "tierPillGold", "tierPillDiamond"].forEach(id => {
-            document.getElementById(id).className = "badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1";
+        ["Silver", "Gold", "Diamond"].forEach(name => {
+            document.getElementById(`tierPill${name}`).className = name.toLowerCase() === current
+                ? "badge bg-galaxy px-2 py-1" : "badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1";
         });
-
-        if (tier === "diamond") {
-            card.style.background = "linear-gradient(135deg, #0f172a 0%, #0284c7 48%, #9333ea 100%)";
-            targetPts = Math.max(500, u.tierPoints);
-            pct = 100;
-            nextLabel.innerText = "Đã đạt hạng cao nhất Diamond";
-            nextHint.innerText = "Bạn đang hưởng mức tích điểm tối đa 12% & ưu tiên mọi sự kiện rạp.";
-            rateText.innerText = "12% giá trị đơn vé";
-            kpiRate.innerText = "Hạng Diamond · 12%";
-            document.getElementById("tierPillDiamond").className = "badge bg-galaxy px-2 py-1";
-        } else if (tier === "gold") {
-            card.style.background = "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 52%, #ec4899 100%)";
-            targetPts = 500;
-            pct = Math.min(100, Math.round((u.tierPoints * 100) / targetPts));
-            nextLabel.innerText = "Tiến trình lên hạng Diamond";
-            nextHint.innerText = `Còn ${Math.max(0, targetPts - u.tierPoints)} điểm hạng nữa để thăng hạng Diamond (12%).`;
-            rateText.innerText = "10% giá trị đơn vé";
-            kpiRate.innerText = "Hạng Gold · 10%";
-            document.getElementById("tierPillGold").className = "badge bg-galaxy px-2 py-1";
-        } else {
-            card.style.background = "linear-gradient(135deg, #1e293b 0%, #4338ca 55%, #6366f1 100%)";
-            targetPts = 300;
-            pct = Math.min(100, Math.round((u.tierPoints * 100) / targetPts));
-            nextLabel.innerText = "Tiến trình lên hạng Gold";
-            nextHint.innerText = `Còn ${Math.max(0, targetPts - u.tierPoints)} điểm hạng nữa để thăng hạng Gold (10%).`;
-            rateText.innerText = "5% giá trị đơn vé";
-            kpiRate.innerText = "Hạng Silver · 5%";
-            document.getElementById("tierPillSilver").className = "badge bg-galaxy px-2 py-1";
-        }
-
-        document.getElementById("pfProgressText").innerText = `${u.tierPoints} / ${targetPts} điểm hạng`;
-        document.getElementById("pfProgressBar").style.width = `${pct}%`;
+        card.style.background = styles[current];
+        rateText.innerText = rate;
+        kpiRate.innerText = rate;
+        nextLabel.innerText = next ? `Tiến trình lên hạng ${next}` : "Đã đạt hạng cao nhất Diamond";
+        nextHint.innerText = next
+            ? `Còn ${num(Math.max(0, target - u.tierPoints))} điểm hạng nữa để thăng hạng ${next}`
+            : "Bạn đang hưởng mức tích điểm cao nhất.";
+        document.getElementById("pfProgressText").innerText = next ? `${num(u.tierPoints)} / ${num(target)} điểm hạng` : `${num(u.tierPoints)} điểm hạng`;
+        document.getElementById("pfProgressBar").style.width = `${next ? Math.min(100, Math.round(u.tierPoints * 100 / target)) : 100}%`;
 
         const qrImg = document.getElementById("pfMemberQr");
         if (qrImg) window.StorylineQr.show(qrImg, u.memberCode);
     }
 
-    function updateRewardButtons(points) {
-        document.querySelectorAll("#pfRewardCatalog button[data-cost]").forEach(btn => {
-            const cost = parseInt(btn.getAttribute("data-cost"), 10);
-            if (points < cost) {
-                btn.disabled = true;
-                btn.className = "btn btn-outline-theme btn-sm mt-auto opacity-75";
-                btn.innerText = `Thiếu ${cost - points} điểm`;
-            } else {
-                btn.disabled = false;
-                btn.className = "btn-brand btn-sm mt-auto";
-                btn.innerText = `Đổi ${cost} điểm`;
-            }
-        });
+    function renderRewards(points) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const catalog = document.getElementById("pfRewardCatalog");
+        catalog.innerHTML = (profileData.rewards || []).map(r => {
+            const missing = r.cost - points;
+            const label = r.unavailableReason || (missing > 0 ? `Thiếu ${num(missing)} điểm` : `Đổi ${num(r.cost)} điểm`);
+            const disabled = r.unavailableReason || missing > 0;
+            return `
+                <div class="col-md-4">
+                    <div class="subtle-box p-3 h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="fw-bold text-primary-theme">${esc(r.title)}</div>
+                            ${r.cost > 0 ? `<span class="badge bg-galaxy">${num(r.cost)} điểm</span>` : ""}
+                        </div>
+                        <div class="small text-secondary-theme mb-3">${esc(r.description)}</div>
+                        <button type="button" class="${disabled ? "btn btn-outline-theme opacity-75" : "btn-brand"} btn-sm mt-auto" data-reward="${esc(r.code)}" ${disabled ? "disabled" : ""}>${esc(label)}</button>
+                    </div>
+                </div>`;
+        }).join("");
+        catalog.querySelectorAll("button[data-reward]").forEach(btn => btn.addEventListener("click", () =>
+            doRedeem(profileData.rewards.find(r => r.code === btn.dataset.reward), btn)));
+
+        const offers = profileData.offers || [];
+        const box = document.getElementById("pfOffers");
+        box.innerHTML = offers.length ? offers.map(o => `
+            <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                <div>
+                    <div class="fw-bold text-primary-theme">${esc(o.title)}${o.code ? ` · <code class="text-brand">${esc(o.code)}</code>` : ""}</div>
+                    <div class="small text-secondary-theme">${esc(o.usage)}</div>
+                    <div class="small text-muted-theme">${esc(o.expiry)}${o.isHeld ? " · Đang giữ cho đơn chờ thanh toán" : ""}</div>
+                </div>
+                ${o.code ? `<button type="button" class="btn-outline-theme btn-sm flex-shrink-0" data-copy="${esc(o.code)}"><i class="bi bi-copy me-1"></i>Sao chép</button>` : ""}
+            </div>`).join("") : `<div class="subtle-box p-3 text-center text-muted-theme small">Bạn chưa có ưu đãi nào.</div>`;
+        box.querySelectorAll("button[data-copy]").forEach(btn => btn.addEventListener("click", () => {
+            navigator.clipboard?.writeText(btn.dataset.copy);
+            window.StorylineToast.show(`Đã sao chép mã ${btn.dataset.copy}`, "success");
+        }));
     }
 
     async function loadProfile() {
@@ -657,7 +692,7 @@
             const res = await fetch("/api/customer/auth/profile");
             if (res.status === 401) {
                 window.StorylineAuth.logout();
-                window.location.href = "/Account/Login";
+                window.StorylineAuth.goLogin(0);
                 return;
             }
             if (!res.ok) throw new Error("Profile API error");
@@ -707,12 +742,12 @@
         document.getElementById("kpiFavCount").innerText = `${favIds.length} phim đã lưu`;
 
         updateTierCardAndProgress(u);
-        updateRewardButtons(u.points || 0);
+        renderRewards(u.points || 0);
         renderSpendingChart(stats.monthlySpending);
         renderPointHistories(profileData.pointHistory || []);
 
         // Upcoming Ticket Spotlight
-        const upcoming = tickets.find(t => t.isUpcoming) || tickets.find(t => (t.status || "").includes("Hợp lệ"));
+        const upcoming = tickets.find(t => t.isUpcoming);
         const spotlight = document.getElementById("pfUpcomingSpotlight");
         if (!upcoming) {
             spotlight.innerHTML = `
@@ -726,6 +761,7 @@
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                             <span class="badge bg-success">Sẵn sàng vào rạp</span>
+                            ${/^\d/.test(upcoming.status) ? `<span class="badge bg-secondary">${esc(upcoming.status)}</span>` : ""}
                             <span class="badge bg-galaxy">${esc(upcoming.format || "2D")}</span>
                             <strong class="text-primary-theme fs-6">${esc(upcoming.movie)}</strong>
                         </div>
@@ -744,6 +780,10 @@
         document.getElementById("pfSetCode").innerText = u.memberCode;
         document.getElementById("pfSetTier").innerText = `${u.tier} Member`;
         document.getElementById("pfSetJoined").innerText = u.joinedAt || "—";
+        const status = document.getElementById("pfSetStatus");
+        status.innerText = u.memberActive ? "Tài khoản đang hoạt động" : "Hồ sơ hội viên đang ngừng";
+        status.className = `badge bg-opacity-10 ${u.memberActive ? "bg-success text-success" : "bg-danger text-danger"}`;
+        document.getElementById("pfInactiveNotice").classList.toggle("d-none", u.memberActive);
         document.getElementById("pfEditName").value = u.name || "";
         document.getElementById("pfEditEmail").value = u.email || "";
         document.getElementById("pfEditPhone").value = u.phone || "";
@@ -752,6 +792,7 @@
         birthInput.readOnly = !!u.birthDate;
 
         // Tickets list
+        window.StorylinePendingPayments.render(document.getElementById("pfPendingPayments"), { onChange: loadProfile });
         renderPaymentNotices();
         renderTicketsList();
 
@@ -782,7 +823,7 @@
                                 <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none d-block text-truncate">${esc(m.title)}</a>
                                 <div class="small text-muted-theme mb-2">${esc(m.genre)} · ${m.duration}p</div>
                                 <div class="d-flex gap-2">
-                                    <a href="/Movies/Details/${m.id}" class="btn-brand btn-sm py-0 px-2 text-decoration-none" style="font-size:0.75rem;">Đặt Vé</a>
+                                    <a href="/Movies/Details/${m.id}" class="btn-brand btn-sm py-0 px-2 text-decoration-none" style="font-size:0.75rem;">${m.saleNotice ? esc(m.saleNotice) : "Đặt Vé"}</a>
                                     <button type="button" class="btn-outline-theme btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="removeFavMovie('${esc(String(m.id))}')">Bỏ lưu</button>
                                 </div>
                             </div>
@@ -795,18 +836,16 @@
 
     function openInvoiceModal(code) {
         const esc = window.StorylineValidator.escapeHtml;
-        const tk = (profileData?.tickets || []).find(t => t.code === code) || window.StorylineAuth.findTicket(code);
+        const tk = (profileData?.tickets || []).find(t => t.code === code);
         if (!tk) return;
         currentInvoiceTicket = tk;
+        document.getElementById("btnInvoicePng").classList.toggle("d-none", !tk.qrPayload);
         document.getElementById("invHeaderCode").innerText = `Hóa đơn #INV-${tk.code} · Mã vé ${tk.code}`;
         const isCancelled = (tk.status || "").includes("hủy");
         const matchedEarn = (profileData?.pointHistory || []).find(h =>
             h.entryType === "Earn" && h.pointsDelta > 0 &&
             ((tk.orderCode && (h.note || "").includes(tk.orderCode)) || (h.note || "").includes(tk.code)));
-        const tier = (profileData?.user?.tier || "Silver").toLowerCase();
-        const rate = tier === "diamond" ? 0.12 : tier === "gold" ? 0.10 : 0.05;
-        const earnedPts = isCancelled ? 0 : (matchedEarn ? matchedEarn.pointsDelta : Math.max(1, Math.round(((tk.total || 0) * rate) / 1000)));
-        const earnedPtsText = isCancelled ? "0 điểm (đã hoàn vé)" : `+${earnedPts} điểm`;
+        const earnedPtsText = isCancelled ? "0 điểm (đã hoàn vé)" : matchedEarn ? `+${num(matchedEarn.pointsDelta)} điểm` : "Xem ở Lịch sử tích điểm";
         const comboRows = (tk.combos && tk.combos.length)
             ? tk.combos.map(c => `<tr><td>${esc(c.name)} ×${c.qty}</td><td class="text-end fw-semibold text-primary-theme">${c.lineTotal > 0 ? Number(c.lineTotal).toLocaleString("vi-VN") + "đ" : "Đã gộp"}</td></tr>`).join("")
             : `<tr><td class="text-muted-theme">Bắp nước đi kèm</td><td class="text-end text-muted-theme">Không có</td></tr>`;
@@ -833,7 +872,7 @@
 
     function downloadInvoiceTicketPng() {
         if (currentInvoiceTicket && window.StorylineTicketExport) {
-            window.StorylineTicketExport.downloadPng(currentInvoiceTicket);
+            window.StorylineTicketExport.downloadPng({ ...currentInvoiceTicket, qrToken: currentInvoiceTicket.qrPayload });
         }
     }
 
@@ -843,6 +882,48 @@
             window.StorylineToast.show("Đã bỏ lưu phim khỏi danh sách yêu thích.", "info");
         } catch {}
         await loadProfile();
+    }
+
+    // Đổi email cần mã gửi tới email mới. Đổi mật khẩu hoặc email còn phải xác nhận đúng chủ tài khoản.
+    let confirmByCode = false;
+    const hasPlaceholderEmail = () => (profileData?.user?.email || "").endsWith("@@oauth.storylinecinema.vn");
+    function profileChanges() {
+        const email = document.getElementById("pfEditEmail").value.trim().toLowerCase();
+        const emailChanged = !!profileData && email !== (profileData.user.email || "").toLowerCase();
+        const passwordChanged = !!document.getElementById("pfEditPass").value;
+        return { emailChanged, needsOwner: passwordChanged || (emailChanged && !hasPlaceholderEmail()) };
+    }
+    function syncConfirmBoxes() {
+        const { emailChanged, needsOwner } = profileChanges();
+        document.getElementById("pfNewEmailBox").classList.toggle("d-none", !emailChanged);
+        document.getElementById("pfConfirmBox").classList.toggle("d-none", !needsOwner);
+    }
+    function setConfirmMode(byCode) {
+        confirmByCode = byCode;
+        document.getElementById("pfConfirmByPass").classList.toggle("d-none", byCode);
+        document.getElementById("pfConfirmByCode").classList.toggle("d-none", !byCode);
+        document.getElementById("btnConfirmMode").innerText = byCode ? "Dùng mật khẩu hiện tại" : "Nhận mã qua email hiện tại";
+    }
+    async function sendProfileCode(toNewEmail) {
+        const btn = document.getElementById(toNewEmail ? "btnNewEmailOtp" : "btnConfirmOtp");
+        const msg = document.getElementById(toNewEmail ? "pfNewEmailOtpMsg" : "pfConfirmOtpMsg");
+        const show = (text, err) => { msg.className = `small fw-semibold mt-2 ${err ? "text-danger" : "text-success"}`; msg.innerText = text; };
+        const newEmail = document.getElementById("pfEditEmail").value.trim();
+        if (toNewEmail && !window.StorylineValidator.isValidEmail(newEmail)) { show("Email không đúng định dạng.", true); return; }
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/customer/auth/profile/send-otp", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ newEmail: toNewEmail ? newEmail : null })
+            });
+            const data = await res.json().catch(() => ({}));
+            show(data.message || (res.ok ? "Đã gửi mã." : "Chưa gửi được mã. Vui lòng thử lại sau."), !res.ok);
+        } catch {
+            show("Lỗi kết nối máy chủ.", true);
+        } finally {
+            btn.disabled = false;
+        }
     }
 
     async function saveProfileSettings(e) {
@@ -867,6 +948,14 @@
         if (newPassword && !V.isStrongPassword(newPassword)) { showMsg(V.STRONG_PW_MSG, true); return; }
         if (newPassword && newPassword !== confirmPassword) { showMsg("Mật khẩu nhập lại không khớp.", true); return; }
 
+        const { emailChanged, needsOwner } = profileChanges();
+        const newEmailOtp = document.getElementById("pfNewEmailOtp").value.trim();
+        const currentPassword = document.getElementById("pfCurrentPass").value;
+        const confirmOtp = document.getElementById("pfConfirmOtp").value.trim();
+        if (emailChanged && !V.isValidOtp(newEmailOtp)) { showMsg("Bấm Gửi mã rồi nhập mã 6 chữ số gửi tới email mới.", true); return; }
+        if (needsOwner && !confirmByCode && !currentPassword) { showMsg("Nhập mật khẩu hiện tại để xác nhận.", true); return; }
+        if (needsOwner && confirmByCode && !V.isValidOtp(confirmOtp)) { showMsg("Bấm Gửi mã rồi nhập mã 6 chữ số gửi tới email hiện tại.", true); return; }
+
         const btn = document.getElementById("btnSaveProfile");
         btn.disabled = true;
         btn.innerText = "Đang lưu...";
@@ -874,7 +963,10 @@
             const res = await fetch("/api/customer/auth/profile", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null, birthDate })
+                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null, birthDate,
+                    newEmailOtp: emailChanged ? newEmailOtp : null,
+                    currentPassword: needsOwner && !confirmByCode ? currentPassword : null,
+                    confirmOtp: needsOwner && confirmByCode ? confirmOtp : null })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -882,8 +974,10 @@
                 return;
             }
             document.getElementById("pfEditPass").value = "";
-            document.getElementById("pfEditPassConfirm").value = "";
+            ["pfEditPassConfirm", "pfCurrentPass", "pfNewEmailOtp", "pfConfirmOtp"].forEach(id => { document.getElementById(id).value = ""; });
+            ["pfNewEmailOtpMsg", "pfConfirmOtpMsg"].forEach(id => document.getElementById(id).classList.add("d-none"));
             await loadProfile();
+            syncConfirmBoxes();
             showMsg("Đã cập nhật thông tin tài khoản thành công!", false);
             window.StorylineToast.show("Đã cập nhật thông tin tài khoản thành công!", "success");
         } catch {
@@ -911,33 +1005,40 @@
         });
     }
 
-    async function doRedeem(rewardCode, title) {
+    async function doRedeem(reward, btn) {
+        btn.disabled = true;
         const msg = document.getElementById("pfRedeemMsg");
         msg.classList.remove("d-none", "text-danger", "text-success");
         try {
             const res = await fetch("/api/customer/auth/redeem", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ rewardCode })
+                body: JSON.stringify({ rewardCode: reward.code, expectedCost: reward.cost })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 msg.classList.add("text-danger");
                 msg.innerText = data.message || "Đổi điểm thất bại.";
+                btn.disabled = false;
                 return;
             }
             await loadProfile();
             msg.classList.add("text-success");
             msg.innerText = data.message;
-            window.StorylineToast.show(`Đổi thành công "${title}"!`, "success");
+            window.StorylineToast.show(`Đổi thành công "${reward.title}"!`, "success");
         } catch {
             msg.classList.add("text-danger");
             msg.innerText = "Lỗi kết nối máy chủ.";
+            btn.disabled = false;
         }
     }
 
+    // Quay lại từ trang VNPAY thì trình duyệt có thể hiện lại trang cũ: tải lại để thấy đơn đang chờ
+    window.addEventListener("pageshow", e => { if (e.persisted) window.location.reload(); });
+
     document.addEventListener("DOMContentLoaded", function () {
         window.StorylineValidator?.bindPasswordMeter("pfEditPass", "pfPassMeter");
+        ["pfEditEmail", "pfEditPass"].forEach(id => document.getElementById(id).addEventListener("input", syncConfirmBoxes));
         loadProfile();
         switchPfTab("@activeTab");
     });

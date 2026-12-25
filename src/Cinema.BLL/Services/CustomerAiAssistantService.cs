@@ -167,7 +167,10 @@ public sealed class CustomerAiAssistantService(
         return all;
     }
 
-    private const string StudentOffer = "Ưu đãi U22 công bố mức 65.000đ cho suất 2D từ thứ Hai đến thứ Năm. Mang thẻ học sinh, sinh viên hoặc CCCD để xác nhận. Giá và mã ưu đãi áp dụng cho từng suất được hiển thị khi đặt vé.";
+    private const string StudentOffer = "Khách dưới 22 tuổi nhập mã U22GALAXY khi đặt vé trên web để giảm 20.000đ cho suất 2D. Hồ sơ hội viên cần có ngày sinh.";
+
+    private static readonly string LoyaltyPolicy = string.Create(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),
+        $"Hội viên được 1 điểm cho mỗi {PosMemberPolicy.AmountPerPoint:N0}đ tiền vé, hạng Gold (từ {PosMemberPolicy.GoldThreshold:N0} điểm hạng) nhân {PosMemberPolicy.GoldMultiplier:0.#}, hạng Diamond (từ {PosMemberPolicy.DiamondThreshold:N0} điểm hạng) nhân {PosMemberPolicy.DiamondMultiplier:0.#}. Khi đặt vé, {PosMemberPolicy.PointsPerDiscount} điểm giảm được {PosMemberPolicy.GetDiscount(PosMemberPolicy.PointsPerDiscount):N0}đ tiền vé.");
 
     private static bool IsRefundQuery(string question) =>
         question.Contains("hoàn vé") || question.Contains("hủy vé") || question.Contains("phí hoàn") ||
@@ -205,8 +208,9 @@ public sealed class CustomerAiAssistantService(
 
         if (q.Contains("combo") || q.Contains("bắp") || q.Contains("nước"))
         {
-            string comboText = combos.Count > 0 ? string.Join(", ", combos) : "Combo đôi (125.000đ), Bắp bơ lớn (69.000đ), Cola lớn (45.000đ)";
-            parts.Add($"Menu bắp nước đang mở bán tại {settings.CinemaName}: {comboText}. Bạn có thể chọn ở Bước 2 khi đặt vé hoặc mua thêm tại Tra Cứu Vé!");
+            string comboText = combos.Count > 0 ? $"Menu bắp nước đang mở bán tại {settings.CinemaName}: {string.Join(", ", combos)}. Bạn có thể chọn ở Bước 2 khi đặt vé hoặc mua thêm tại Tra Cứu Vé!"
+                : "Hiện rạp chưa bán bắp nước trên web.";
+            parts.Add(comboText);
         }
 
         if (IsStudentOfferQuery(q))
@@ -215,7 +219,7 @@ public sealed class CustomerAiAssistantService(
             parts.Add("Giá vé phụ thuộc suất chiếu và loại ghế. Bạn có thể xem giá của từng ghế ở bước Chọn Ghế.");
 
         if (q.Contains("điểm") || q.Contains("hội viên") || q.Contains("voucher"))
-            parts.Add("Hội viên tích điểm 5%–12% theo hạng và có thể dùng 40 điểm để giảm 40.000đ.");
+            parts.Add(LoyaltyPolicy);
 
         if (q.Contains("địa chỉ") || q.Contains("ở đâu") || q.Contains("hotline") || q.Contains("gửi xe") || q.Contains("bản đồ") || q.Contains("mở cửa"))
             parts.Add($"Thông tin rạp: {settings.CinemaName} tọa lạc tại {settings.Address} (mở cửa {settings.OpensAt}–{settings.ClosesAt}, hotline {settings.Hotline}). Hầm gửi xe miễn phí 3 giờ đầu khi có mã vé QR!");
@@ -241,6 +245,9 @@ public sealed class CustomerAiAssistantService(
                 parts.Insert(0, "Lịch chiếu hôm nay: Hiện rạp chưa có suất chiếu mới mở bán trong hôm nay, bạn có thể theo dõi lịch cập nhật tại mục Lịch Chiếu (/Showtimes).");
             }
         }
+
+        if (q.Contains("imax"))
+            parts.Insert(0, "Rạp hiện chỉ chiếu 2D và 3D, chưa có phòng IMAX.");
 
         if (parts.Count > 0)
             return string.Join("\n\n", parts);
@@ -269,7 +276,7 @@ public sealed class CustomerAiAssistantService(
                              "Dữ liệu thật từ SQL Server:\n" +
                              "Phim đang chiếu: " + string.Join("; ", movies.Select(m => $"{m.Title} ({m.Genre}, {m.Age}, {m.Format}, suất {m.NextTime})")) + "\n" +
                              "Bắp nước: " + string.Join(", ", combos) + "\n" +
-                             $"Giá vé theo suất chiếu và loại ghế được hiển thị ở bước Chọn Ghế. {StudentOffer} Giữ ghế thanh toán: {settings.SeatHoldMinutes} phút. {DescribeRefundPolicy(settings)}\n" +
+                             $"Giá vé theo suất chiếu và loại ghế được hiển thị ở bước Chọn Ghế. {StudentOffer} {LoyaltyPolicy} Rạp chỉ chiếu 2D và 3D, không có IMAX. Giữ ghế thanh toán: {settings.SeatHoldMinutes} phút. {DescribeRefundPolicy(settings)}\n" +
                              "Câu hỏi của khách: " + question;
 
             var payload = new

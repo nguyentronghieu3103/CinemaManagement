@@ -46,7 +46,11 @@ public sealed record CustomerBookingInitDto(
     IReadOnlyList<CustomerSeatDto> Seats,
     IReadOnlyList<CustomerComboProductDto> Combos,
     int SeatHoldMinutes = 10,
-    int SalesCutoffMinutes = 0);
+    int SalesCutoffMinutes = 0,
+    CustomerOwnHoldDto? OwnHold = null);
+
+/// <summary>Ghế chính khách đang giữ ở suất này mà chưa sang bước trả tiền.</summary>
+public sealed record CustomerOwnHoldDto(int OrderId, string OrderCode, DateTime HoldUntilUtc, int HoldSeconds, string[] SeatCodes);
 
 public sealed record CustomerHoldRequest(
     int ShowtimeId,
@@ -113,10 +117,11 @@ public sealed class CustomerBookingService(
     CinemaDbContext db,
     PosShowtimeService posShowtimes,
     PosConcessionService posConcessions,
-    CustomerSettingsService settingsService)
+    CustomerSettingsService settingsService,
+    ITicketMailQueue ticketMail)
 {
     private const int DefaultHoldMinutes = 10;
-    public async Task<CustomerBookingInitDto?> GetBookingInitAsync(int showtimeId, CancellationToken ct = default)
+    public async Task<CustomerBookingInitDto?> GetBookingInitAsync(int showtimeId, int? userAccountId = null, CancellationToken ct = default)
     {
         DateTime nowUtc = DateTime.UtcNow;
         var settings = await settingsService.GetEffectiveSettingsAsync(ct);
@@ -143,6 +148,23 @@ public sealed class CustomerBookingService(
         var seatMap = await posShowtimes.GetSeatMapAsync(showtimeId, ct);
         if (seatMap is null) return null;
 
+        var ownSeats = userAccountId is not int user ? [] : await (from seat in db.ShowtimeSeats.AsNoTracking()
+            join order in db.Orders.AsNoTracking() on seat.HeldByOrderId equals (int?)order.OrderId
+            where seat.ShowtimeId == showtimeId && seat.HoldUntilUtc > nowUtc && !seat.IsBlocked && seat.Seat.IsActive &&
+                order.CreatedByUserId == user && order.SalesChannel == "Web" && order.Status == "Draft"
+            orderby order.OrderId descending, seat.Seat.RowNumber, seat.Seat.ColumnNumber
+            select new { order.OrderId, order.OrderCode, seat.SeatId, seat.Seat.SeatCode, HoldUntilUtc = seat.HoldUntilUtc!.Value })
+            .ToListAsync(ct);
+        var ownSeatIds = ownSeats.Select(s => s.SeatId).ToHashSet();
+        CustomerOwnHoldDto? ownHold = null;
+        if (ownSeats.Count > 0)
+        {
+            var latest = ownSeats.Where(s => s.OrderId == ownSeats[0].OrderId).ToArray();
+            DateTime until = DateTime.SpecifyKind(latest.Min(s => s.HoldUntilUtc), DateTimeKind.Utc);
+            ownHold = new(latest[0].OrderId, latest[0].OrderCode, until,
+                Math.Max(1, (int)(until - nowUtc).TotalSeconds), latest.Select(s => s.SeatCode).ToArray());
+        }
+
         var seats = seatMap.Seats
             .OrderBy(s => s.Row)
             .ThenBy(s => s.Column)
@@ -152,7 +174,7 @@ public sealed class CustomerBookingService(
                 s.Row,
                 s.Column,
                 s.SeatType,
-                s.Availability.ToString(),
+                (ownSeatIds.Contains(s.SeatId) ? PosSeatAvailability.Available : s.Availability).ToString(),
                 s.Price ?? DefaultPrice(s.SeatType)))
             .ToArray();
 
@@ -200,7 +222,8 @@ public sealed class CustomerBookingService(
             seats,
             combos,
             settings.SeatHoldMinutes,
-            settings.SalesCutoffMinutes);
+            settings.SalesCutoffMinutes,
+            ownHold);
     }
 
     public async Task<CustomerBookingResult<CustomerHoldResponseDto>> HoldSeatsAsync(
@@ -218,9 +241,11 @@ public sealed class CustomerBookingService(
             return new(false, "Danh sách ghế không hợp lệ.");
 
         var member = await db.Members.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.UserAccountId == userAccountId && m.IsActive, ct);
+            .FirstOrDefaultAsync(m => m.UserAccountId == userAccountId, ct);
         if (member is null)
             return new(false, "Vui lòng đăng nhập tài khoản hội viên để giữ ghế và đặt vé.");
+        if (!member.IsActive)
+            return new(false, CustomerAuthService.InactiveMemberMessage);
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
@@ -398,7 +423,7 @@ public sealed class CustomerBookingService(
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Member:{order.MemberId!.Value}", ct);
             await db.Entry(order.Member).ReloadAsync(ct);
             if (!order.Member.IsActive)
-                return new(false, "Tài khoản hội viên không còn hoạt động.");
+                return new(false, CustomerAuthService.InactiveMemberMessage);
 
             DateTime nowUtc = DateTime.UtcNow;
             var attempt = await db.WebVnpayPayments.SingleOrDefaultAsync(p => p.OrderId == order.OrderId &&
@@ -422,7 +447,11 @@ public sealed class CustomerBookingService(
                 if (frozen is null)
                     return new(false, "Không đọc được báo giá đã giữ cho giao dịch này.");
             }
-            if (!await db.Showtimes.ForSaleAt(db, nowUtc).AnyAsync(s => s.ShowtimeId == show, ct))
+            // Dừng bán chỉ chặn đơn mới. Khách đã sang VNPAY thì vẫn nhận vé, trừ khi suất bị hủy.
+            var usableShowtimes = notification is null
+                ? db.Showtimes.ForSaleAt(db, nowUtc)
+                : db.Showtimes.Where(s => s.SalesStatus != "Cancelled" && s.StartsAtUtc > nowUtc);
+            if (!await usableShowtimes.AnyAsync(s => s.ShowtimeId == show, ct))
                 return new(false, "Suất chiếu đã đóng bán hoặc không còn hiệu lực.");
             var seats = await db.ShowtimeSeats
                 .Include(s => s.Seat)
@@ -676,6 +705,7 @@ public sealed class CustomerBookingService(
             }
 
             await tx.CommitAsync(ct);
+            ticketMail.TicketsIssued(order.OrderId);
 
             var local = ToLocal(order.Showtime.StartsAtUtc);
             var receipt = new CustomerBookingReceiptDto(
@@ -726,7 +756,7 @@ public sealed class CustomerBookingService(
         if (stored is null)
             return new(Error: "Mã đổi thưởng đã thay đổi. Cần đối soát giao dịch.");
         // Pending bookings created before migration 16 did not persist the concession discount separately.
-        decimal productDiscount = quote.ProductDiscount ?? (stored.RewardCode == "COMBO_COUPLE"
+        decimal productDiscount = quote.ProductDiscount ?? (stored.RewardCode == CustomerRewards.Combo
             ? await GetComboVoucherDiscountAsync(products, ct) : 0);
         return new(quote.Voucher, ProductDiscount: productDiscount, Stored: stored);
     }
@@ -748,7 +778,9 @@ public sealed class CustomerBookingService(
         if (code == "NEWMEM50")
         {
             bool hasPreviousOrder = await db.Orders.AnyAsync(o => o.OrderId != order.OrderId &&
-                o.MemberId == order.MemberId && o.PaidAtUtc != null && !o.PaymentNeedsReview, ct);
+                o.MemberId == order.MemberId && o.PaidAtUtc != null && !o.PaymentNeedsReview &&
+                // Rạp hủy suất hoặc khóa ghế thì đơn đó không tính, khách được dùng lại mã.
+                !o.RefundRequests.Any(r => r.IsDisruption && r.Status != "Rejected" && r.Status != "Expired"), ct);
             if (!hasPreviousOrder)
                 hasPreviousOrder = await LoyaltyReservations.WebBookings(db, order.Member.MemberId, order.OrderId, now)
                     .AnyAsync(p => p.BookingVoucherCode == "NEWMEM50", ct);
@@ -770,11 +802,11 @@ public sealed class CustomerBookingService(
         if (stored is null)
             return new(Error: "Mã không hợp lệ, đã dùng hoặc không thuộc tài khoản này.");
 
-        if (stored.RewardCode == "FREE_2D_TICKET" && order.Showtime.FormatCode == "2D")
+        if (stored.RewardCode == CustomerRewards.FreeTicket && order.Showtime.FormatCode == "2D")
             return new(code, prices.Max(), Stored: stored);
-        if (stored.RewardCode == "VOUCHER_40K")
-            return new(code, 40_000, Stored: stored);
-        if (stored.RewardCode == "COMBO_COUPLE")
+        if (stored.RewardCode == CustomerRewards.Voucher)
+            return new(code, CustomerRewards.VoucherAmount, Stored: stored);
+        if (stored.RewardCode == CustomerRewards.Combo)
         {
             decimal productDiscount = await GetComboVoucherDiscountAsync(products, ct);
             if (productDiscount > 0)
@@ -787,8 +819,7 @@ public sealed class CustomerBookingService(
     private async Task<decimal> GetComboVoucherDiscountAsync(List<OrderProduct> products, CancellationToken ct)
     {
         var ids = products.Select(p => p.ProductId).ToArray();
-        var comboId = await db.Products.Where(p => ids.Contains(p.ProductId) && p.CategoryCode == "Combo" &&
-            (p.ProductCode == "DEMO-FNB-COMBO" || p.ProductName == "Combo đôi"))
+        var comboId = await db.Products.Where(p => ids.Contains(p.ProductId)).ComboProducts()
             .OrderBy(p => p.ProductId).Select(p => (int?)p.ProductId).FirstOrDefaultAsync(ct);
         return comboId is int id ? products.Single(p => p.ProductId == id).UnitPrice : 0;
     }

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.Shared;
+using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
@@ -31,10 +32,13 @@ public sealed record CustomerLookupTicketDto(
     int RefundCutoffMinutes = 60,
     string? QrPayload = null,
     IReadOnlyList<CustomerAddOnDto>? AddOns = null,
-    string? DisruptionReason = null);
+    string? DisruptionReason = null,
+    string? RefundNote = null,
+    bool CanWithdrawRefund = false);
 
 public sealed record CustomerAddOnDto(int OrderId, string OrderCode, decimal Total,
-    IReadOnlyList<CustomerTicketComboDto> Products, string Status, bool CanRequestRefund);
+    IReadOnlyList<CustomerTicketComboDto> Products, string Status, bool CanRequestRefund,
+    string? RefundNote = null, bool CanWithdrawRefund = false);
 
 public sealed record CustomerAddComboRequest(
     int OrderId,
@@ -42,7 +46,8 @@ public sealed record CustomerAddComboRequest(
 
 public sealed record CustomerRefundRequestDto(
     int OrderId,
-    string? Reason);
+    string? Reason,
+    decimal? ExpectedAmount = null);
 
 public sealed record CustomerLookupResult<T>(
     bool Ok,
@@ -56,6 +61,8 @@ public sealed class CustomerTicketLookupService(
     PosConcessionService posConcessions,
     CustomerSettingsService settingsService)
 {
+    private sealed record QuotedAddOn(int ProductId, decimal UnitPrice, int Quantity);
+
     public async Task<CustomerLookupTicketDto?> LookupAsync(string query, int? actorUserId, CancellationToken ct = default)
     {
         string raw = (query ?? string.Empty).Trim();
@@ -197,6 +204,9 @@ public sealed class CustomerTicketLookupService(
             int[] prodIds = choices.Select(c => c.ProductId).ToArray();
             var catalog = await posConcessions.Catalog(nowUtc,
                     notification is null ? SaleChannel.Web : SaleChannel.Any, prodIds, notification?.AttemptId).ToDictionaryAsync(p => p.ProductId, ct);
+            // Khách trả đúng giá đã báo, dù rạp đổi giá trong lúc khách đang ở trang VNPAY.
+            var quotedPrices = notification is null || attempt is null ? null
+                : JsonSerializer.Deserialize<QuotedAddOn[]>(attempt.QuoteJson)?.ToDictionary(line => line.ProductId, line => line.UnitPrice);
             var lines = new List<OrderProduct>();
             foreach (var choice in choices)
             {
@@ -205,13 +215,13 @@ public sealed class CustomerTicketLookupService(
                 lines.Add(new OrderProduct
                 {
                     ProductId = prod.ProductId, ProductNameAtSale = prod.Name,
-                    UnitPrice = prod.Price, Quantity = choice.Quantity
+                    UnitPrice = quotedPrices is null ? prod.Price : quotedPrices.GetValueOrDefault(prod.ProductId), Quantity = choice.Quantity
                 });
             }
 
             decimal amount = lines.Sum(line => line.UnitPrice * line.Quantity);
             string quote = JsonSerializer.Serialize(lines.OrderBy(line => line.ProductId)
-                .Select(line => new { line.ProductId, line.UnitPrice, line.Quantity }));
+                .Select(line => new QuotedAddOn(line.ProductId, line.UnitPrice, line.Quantity)));
             if (notification is null)
             {
                 if (!gatewayEnabled)
@@ -230,7 +240,7 @@ public sealed class CustomerTicketLookupService(
             if (attempt is null || attempt.State != "Waiting" || attempt.ExpiresAtUtc <= nowUtc ||
                 attempt.Amount != amount || attempt.QuoteJson != quote || notification.AmountInMinorUnits != amount * 100 ||
                 string.IsNullOrWhiteSpace(notification.TransactionNo))
-                return new(false, "Đơn hoặc giá bắp nước đã thay đổi. Cần đối soát giao dịch.");
+                return new(false, "Giao dịch không khớp với bắp nước đã báo giá. Cần đối soát.");
 
             var bankReference = $"VNPAY-SBX-{notification.TransactionNo}";
             if (await db.Orders.AnyAsync(o => o.BankReference == bankReference, ct))
@@ -292,10 +302,13 @@ public sealed class CustomerTicketLookupService(
         if (reason.Length > 400)
             return new(false, "Lý do hoàn tiền tối đa 400 ký tự.");
 
+        // Hoàn vé thì bắp nước mua thêm chưa giao được gửi kèm. Chỉ hoàn bắp nước thì không kéo theo vé.
+        var (ticketOrderId, orderIds) = await RefundPolicy.TogetherAsync(db, req.OrderId, ct);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
-            await PosOrderService.LockRefundAsync(db, req.OrderId, ct);
+            foreach (int id in orderIds)
+                await PosOrderService.LockRefundAsync(db, id, ct);
             var order = await db.Orders
                 .Include(o => o.Showtime)
                 .Include(o => o.Member)
@@ -321,9 +334,7 @@ public sealed class CustomerTicketLookupService(
                 .Where(t => t.OrderId == order.OrderId)
                 .Select(t => new { t.CheckedInAtUtc, t.CancelledAtUtc })
                 .ToListAsync(ct);
-            var parentId = await db.WebVnpayPayments.Where(p => p.AddOnOrderId == order.OrderId && p.State == "Paid")
-                .Select(p => (int?)p.OrderId).SingleOrDefaultAsync(ct);
-            if (ticketList.Count == 0 && parentId is null)
+            if (ticketList.Count == 0 && ticketOrderId == order.OrderId)
                 return new(false, "Không tìm thấy vé hoặc giao dịch bắp nước hợp lệ.");
             if (ticketList.Any(t => t.CheckedInAtUtc != null || t.CancelledAtUtc != null))
                 return new(false, "Vé đã được soát vào rạp hoặc đã hủy.");
@@ -339,23 +350,36 @@ public sealed class CustomerTicketLookupService(
             int activeTickets = ticketList.Count(t => t.CancelledAtUtc == null);
             decimal fee = RefundPolicy.Fee(paidAmount, activeTickets, settings.FixedRefundFee);
 
-            db.RefundRequests.Add(new RefundRequest
+            var items = new List<(int OrderId, decimal Paid, decimal Fee)> { (order.OrderId, paidAmount, fee) };
+            if (ticketOrderId == order.OrderId)
+            {
+                var addOns = await db.Orders.AsNoTracking().Where(o => orderIds.Contains(o.OrderId) && o.OrderId != ticketOrderId &&
+                        o.Status == "Paid" && !o.PaymentNeedsReview && !o.OrderProducts.Any(line => line.FulfilledAtUtc != null) &&
+                        !o.RefundRequests.Any(r => r.Status == "Pending" || r.Status == "Approved" || r.Status == "Refunded"))
+                    .Select(o => new { o.OrderId, Paid = o.TotalAmount ?? o.Subtotal }).ToListAsync(ct);
+                items.AddRange(addOns.Select(o => (o.OrderId, o.Paid, 0m)));
+            }
+            if (req.ExpectedAmount is { } expected && expected != items.Sum(item => item.Paid - item.Fee))
+                return new(false, "Số tiền hoàn vừa thay đổi. Hãy tra cứu lại vé để xem số mới trước khi gửi.");
+
+            db.RefundRequests.AddRange(items.Select(item => new RefundRequest
             {
                 RequestCode = $"RF-{Guid.NewGuid():N}"[..18].ToUpperInvariant(),
-                OrderId = order.OrderId,
+                OrderId = item.OrderId,
                 RequestedByUserId = actorUserId,
                 RequestedAtUtc = nowUtc,
                 Reason = reason,
-                RequestNote = "Gửi từ trang Tra Cứu Vé Web Khách Hàng",
+                RequestNote = item.OrderId == order.OrderId ? "Gửi từ trang Tra Cứu Vé Web Khách Hàng"
+                    : $"Bắp nước mua thêm, hoàn cùng vé của đơn {order.OrderCode}",
                 Status = "Pending",
-                PaidOrderAmount = paidAmount,
-                RefundFee = fee
-            });
+                PaidOrderAmount = item.Paid,
+                RefundFee = item.Fee
+            }));
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
-            var updated = await LoadOrderTicketAsync(parentId ?? order.OrderId, ct);
+            var updated = await LoadOrderTicketAsync(ticketOrderId, ct);
             return new(true, null, updated);
         }
         catch
@@ -365,9 +389,42 @@ public sealed class CustomerTicketLookupService(
         }
     }
 
+    /// <summary>Khách rút yêu cầu còn chờ duyệt. Vé dùng lại được ngay, bắp nước gửi kèm cũng được rút.</summary>
+    public async Task<CustomerLookupResult<CustomerLookupTicketDto>> WithdrawRefundAsync(int orderId, int actorUserId, CancellationToken ct)
+    {
+        var (ticketOrderId, orderIds) = await RefundPolicy.TogetherAsync(db, orderId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        foreach (int id in orderIds)
+            await PosOrderService.LockRefundAsync(db, id, ct);
+        var order = await db.Orders.AsNoTracking().Where(o => o.OrderId == orderId)
+            .Select(o => new { o.SalesChannel, IsOwner = o.CreatedByUserId == actorUserId || o.Member.UserAccountId == actorUserId })
+            .SingleOrDefaultAsync(ct);
+        if (order is null)
+            return new(false, "Không tìm thấy đơn vé.");
+        if (!order.IsOwner)
+            return new(false, "Bạn không có quyền rút yêu cầu hoàn vé của người khác.", Forbidden: true);
+        var request = await db.RefundRequests.SingleOrDefaultAsync(r => r.OrderId == orderId && r.Status == "Pending", ct);
+        if (request is null)
+            return new(false, "Yêu cầu đã được duyệt hoặc không còn chờ duyệt nên không rút được.");
+        if (!CanWithdraw(request, order.SalesChannel))
+            return new(false, "Khoản hoàn này do rạp gây ra nên không cần rút. Bạn sẽ được hoàn đủ tiền.");
+
+        foreach (var item in await RefundPolicy.GroupAsync(db, request, ticketOrderId, orderIds, ct))
+        {
+            item.Status = "Expired";
+            item.ReviewNote = RefundPolicy.WithdrawnNote;
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new(true, null, await LoadOrderTicketAsync(ticketOrderId, ct));
+    }
+
+    private static bool CanWithdraw(RefundRequest? request, string salesChannel) =>
+        request is { Status: "Pending", IsDisruption: false } &&
+        !(salesChannel == "POS" && request.RefundFee == 0 && PosCounterMistake.IsReason(request.Reason));
+
     private async Task<CustomerLookupTicketDto?> LoadOrderTicketAsync(int orderId, CancellationToken ct)
     {
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, orderId);
         var order = await db.Orders.AsNoTracking()
             .Where(o => o.OrderId == orderId && o.ShowtimeId != null)
             .Select(o => new
@@ -401,39 +458,41 @@ public sealed class CustomerTicketLookupService(
                     op.Quantity,
                     LineTotal = op.LineAmount ?? (op.UnitPrice * op.Quantity)
                 }).ToList(),
-                LatestRefund = o.RefundRequests.Where(r => !r.IsRecordedInstallment)
-                    .OrderByDescending(r => r.Status == "Approved" || r.Status == "Pending")
-                    .ThenByDescending(r => r.RefundRequestId)
-                    .Select(r => new { r.RequestCode, r.Status, r.RefundFee, r.PriorPaidAmount,
-                        r.IsDisruption, Reason = r.DisruptedByUserId == null ? r.Reason : null })
-                    .FirstOrDefault()
+                o.PaymentMethod,
+                o.SalesChannel,
+                Refunds = o.RefundRequests.ToList()
             })
             .SingleOrDefaultAsync(ct);
 
         if (order is null || order.Tickets.Count == 0) return null;
 
         DateTime nowUtc = DateTime.UtcNow;
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        var attendance = TicketAttendance.Of(order.Tickets, t => t.CancelledAtUtc != null, t => t.CheckedInAtUtc != null,
+            order.StartsAtUtc, settings.GateClosesAfterStartMinutes, nowUtc);
+        var latestRefund = RefundPolicy.Latest(order.Refunds);
         bool isCheckedIn = order.Tickets.Any(t => t.CheckedInAtUtc != null);
-        bool isRefunded = order.Status == "Refunded" || order.LatestRefund?.Status == "Refunded" || order.Tickets.All(t => t.CancelledAtUtc != null);
-        bool isRefundApproved = !isRefunded && order.LatestRefund?.Status == "Approved";
-        bool isRefundPending = !isRefunded && (order.LatestRefund?.Status == "Pending" || isRefundApproved);
+        bool isRefunded = order.Status == "Refunded" || latestRefund?.Status == "Refunded" || order.Tickets.All(t => t.CancelledAtUtc != null);
+        bool isRefundApproved = !isRefunded && latestRefund?.Status == "Approved";
+        bool isRefundPending = !isRefunded && (latestRefund?.Status == "Pending" || isRefundApproved);
 
-        bool isDisrupted = isRefundPending && order.LatestRefund!.IsDisruption;
+        bool isDisrupted = isRefundPending && latestRefund!.IsDisruption;
 
         string status = order.PaymentNeedsReview ? "Chờ xác minh thanh toán" :
             isRefunded ? "Đã hoàn vé"
             : isRefundPending
                 ? RefundPolicy.CustomerStatus(order.ShowtimeCancelled, isDisrupted, isRefundApproved)
-                : isCheckedIn
-                    ? "Đã vào rạp"
-                    : order.ShowtimeCancelled ? "Suất chiếu đã hủy"
-                    : order.LatestRefund?.Status == "Expired" ? "Đã hết hạn hoàn vé"
+                : order.ShowtimeCancelled ? "Suất chiếu đã hủy"
+                : attendance.Status is { } attended ? attended
+                    : latestRefund?.Status == "Expired" ? "Đã hết hạn hoàn vé"
+                    : latestRefund?.Status == "Rejected" ? RefundPolicy.RejectedStatus
                     : "Hợp lệ · Chưa soát vé";
 
-        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
         int activeTicketCount = Math.Max(1, order.Tickets.Count(t => t.CancelledAtUtc == null));
-        decimal fee = order.LatestRefund?.RefundFee ?? RefundPolicy.Fee(order.TotalAmount, activeTicketCount, settings.FixedRefundFee);
-        decimal net = Math.Max(0, order.TotalAmount - fee - (order.LatestRefund?.PriorPaidAmount ?? 0));
+        // Yêu cầu đã bị từ chối thì lần gửi sau tính phí theo quy định hiện tại.
+        var feeSource = isRefundPending || isRefunded ? latestRefund : null;
+        decimal fee = feeSource?.RefundFee ?? RefundPolicy.Fee(order.TotalAmount, activeTicketCount, settings.FixedRefundFee);
+        decimal net = Math.Max(0, order.TotalAmount - fee - (feeSource?.PriorPaidAmount ?? 0));
         var local = ToLocal(order.StartsAtUtc);
         var addOnIds = db.WebVnpayPayments.Where(p => p.OrderId == orderId && p.State == "Paid" && p.AddOnOrderId != null)
             .Select(p => p.AddOnOrderId);
@@ -445,13 +504,27 @@ public sealed class CustomerTicketLookupService(
                 Products = o.OrderProducts.Select(line => new CustomerTicketComboDto(
                     line.ProductNameAtSale, line.Quantity, line.LineAmount ?? line.UnitPrice * line.Quantity)).ToList(),
                 Delivered = o.OrderProducts.Any(line => line.FulfilledAtUtc != null),
-                HasRefund = o.RefundRequests.Any(r => r.Status == "Approved" ||
-                    (r.Status == "Pending" && (r.IsDisruption || order.StartsAtUtc > nowUtc)))
+                o.PaymentMethod, o.PaymentNeedsReview, o.SalesChannel, Refunds = o.RefundRequests.ToList()
             }).ToListAsync(ct);
-        var addOns = addOnOrders.Select(o => new CustomerAddOnDto(o.OrderId, o.OrderCode, o.Total, o.Products,
-            o.Status == "Refunded" ? "Đã hoàn tiền" : o.HasRefund ? "Chờ xử lý hoàn tiền" : o.Delivered ? "Đã giao" : "Đã thanh toán",
-            o.Status == "Paid" && !o.HasRefund && !o.Delivered && !order.ShowtimeCancelled &&
-                order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes))).ToArray();
+        var addOns = addOnOrders.Select(o =>
+        {
+            var refund = RefundPolicy.Latest(o.Refunds);
+            bool hasRefund = refund?.Status is "Pending" or "Approved";
+            string addOnStatus = o.Status == "Refunded" ? "Đã hoàn tiền" : refund?.Status switch
+            {
+                "Pending" => "Chờ duyệt hoàn",
+                "Approved" => "Đã duyệt · Chờ hoàn tiền",
+                _ when o.Delivered => "Đã giao",
+                "Rejected" => "Yêu cầu hoàn bị từ chối",
+                _ => "Đã thanh toán"
+            };
+            return new CustomerAddOnDto(o.OrderId, o.OrderCode, o.Total, o.Products, addOnStatus,
+                o.Status == "Paid" && !o.PaymentNeedsReview && !hasRefund && !o.Delivered && !order.ShowtimeCancelled &&
+                    order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes),
+                RefundPolicy.CustomerNote(o.OrderCode, o.PaymentMethod, o.Refunds),
+                // Bắp nước gửi kèm vé thì rút cùng vé bằng một nút.
+                CanWithdraw(refund, o.SalesChannel) && !(isRefundPending && !isRefundApproved && !isDisrupted));
+        }).ToArray();
 
         var remaining = order.Tickets.Where(t => t.CancelledAtUtc == null && t.CheckedInAtUtc == null)
             .Select(t => t.QrToken).ToArray();
@@ -460,7 +533,7 @@ public sealed class CustomerTicketLookupService(
             order.OrderId,
             order.OrderCode,
             order.Tickets[0].TicketCode,
-            order.PaymentNeedsReview || order.ShowtimeCancelled || isDisrupted || isRefundApproved ? Guid.Empty : order.Tickets[0].QrToken,
+            order.PaymentNeedsReview || order.ShowtimeCancelled || isRefundPending ? Guid.Empty : order.Tickets[0].QrToken,
             order.MovieTitle,
             order.FormatCode,
             string.IsNullOrWhiteSpace(order.AgeRating) ? "P" : order.AgeRating,
@@ -471,17 +544,20 @@ public sealed class CustomerTicketLookupService(
             order.Combos.Select(c => new CustomerTicketComboDto(c.ProductNameAtSale, c.Quantity, c.LineTotal)).ToArray(),
             order.TotalAmount,
             status,
-            order.LatestRefund?.RequestCode,
+            latestRefund?.RequestCode,
             fee,
             net,
             CanAddCombo: order.Status == "Paid" && !order.PaymentNeedsReview && !order.ShowtimeCancelled && order.StartsAtUtc > nowUtc &&
                 !isCheckedIn && !isRefundPending && !isRefunded,
             CanRequestRefund: order.Status == "Paid" && !order.PaymentNeedsReview && !order.ShowtimeCancelled && !order.HasDeliveredProducts && !isCheckedIn && !isRefundPending && !isRefunded && order.StartsAtUtc > nowUtc.AddMinutes(settings.RefundCutoffMinutes),
             RefundCutoffMinutes: settings.RefundCutoffMinutes,
-            QrPayload: remaining.Length > 0 && !isRefunded && !isRefundApproved && !order.PaymentNeedsReview &&
-                !order.ShowtimeCancelled && !isDisrupted ? OrderTicketQr.Create(remaining) : null,
+            // Cổng không nhận vé đang chờ hoàn, nên không đưa mã cho đến khi khách rút yêu cầu.
+            QrPayload: attendance.CanStillEnter && !isRefunded && !isRefundPending && !order.PaymentNeedsReview &&
+                !order.ShowtimeCancelled ? OrderTicketQr.Create(remaining) : null,
             AddOns: addOns,
-            DisruptionReason: isDisrupted ? order.LatestRefund!.Reason : null);
+            DisruptionReason: isDisrupted && latestRefund!.DisruptedByUserId is null ? latestRefund.Reason : null,
+            RefundNote: RefundPolicy.CustomerNote(order.OrderCode, order.PaymentMethod, order.Refunds),
+            CanWithdrawRefund: !isRefunded && CanWithdraw(latestRefund, order.SalesChannel));
     }
 
     private static DateTimeOffset ToLocal(DateTime utc) =>

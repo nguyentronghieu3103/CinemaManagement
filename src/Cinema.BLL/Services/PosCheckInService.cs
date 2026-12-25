@@ -375,6 +375,9 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
         if (await db.RefundRequests.AnyAsync(request =>
             request.OrderId == ticket.OrderId && request.Status == PosRefundStatus.Approved, ct))
             return (RefundHeld, "Quản lý đã duyệt hoàn tiền. Vé đang tạm khóa để chờ thực chi.");
+        if (await db.RefundRequests.AnyAsync(request =>
+            request.OrderId == ticket.OrderId && request.Status == PosRefundStatus.Pending, ct))
+            return (RefundHeld, "Vé đang chờ duyệt hoàn tiền. Khách muốn vào xem thì bấm Rút yêu cầu ở trang Tra cứu trên web, hoặc nhờ Quản lý từ chối yêu cầu.");
         var gate = session.ToDto(settings);
         if (PosCheckInGate.IsOpen(LocalTime(now), gate))
             return (Valid, "Vé đúng suất và chưa qua cổng. Xác nhận khi khách vào.");

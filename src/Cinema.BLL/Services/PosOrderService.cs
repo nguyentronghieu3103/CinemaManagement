@@ -17,7 +17,6 @@ public sealed class PosOrderService(CinemaDbContext db)
 
     public async Task<PosOrderPage> ListAsync(PosOrderQuery filter, CancellationToken ct)
     {
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct);
         var orders = Invoices();
         if (filter.Search?.Trim() is { Length: > 0 } search)
         {
@@ -58,7 +57,6 @@ public sealed class PosOrderService(CinemaDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockRefundAsync(db, id, ct);
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var row = await Invoices().SingleOrDefaultAsync(item => item.Id == id, ct)
             ?? throw new PosPaymentException("invoice_not_found", "Không tìm thấy hóa đơn.");
         var tickets = await db.Tickets.AsNoTracking().Where(ticket => ticket.OrderId == id)
@@ -70,7 +68,8 @@ public sealed class PosOrderService(CinemaDbContext db)
             .OrderBy(product => product.OrderProductId)
             .Select(product => new PosOrderProduct(product.ProductNameAtSale, product.Quantity, product.UnitPrice,
                 product.LineAmount ?? product.Quantity * product.UnitPrice, product.FulfilledAtUtc != null)).ToListAsync(ct);
-        var refund = await Refunds().Where(item => item.Request.OrderId == id && !item.Request.IsRecordedInstallment)
+        var refund = await Refunds().Where(item => item.Request.OrderId == id && !item.Request.IsRecordedInstallment &&
+                !(item.Request.Status == Expired && item.Request.ReviewNote == RefundPolicy.WithdrawnNote))
             .OrderByDescending(item => item.Request.Status == Approved || item.Request.Status == Pending)
             .ThenByDescending(item => item.Request.RefundRequestId).FirstOrDefaultAsync(ct);
         DateTime now = DateTime.UtcNow;
@@ -111,18 +110,33 @@ public sealed class PosOrderService(CinemaDbContext db)
 
     public async Task<PosRefundQueue> QueueAsync(int page, CancellationToken ct)
     {
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct);
-        var requests = Refunds().Where(item => item.Request.Status == Pending || item.Request.Status == Approved);
+        var requests = Refunds(db.RefundRequests.AsNoTracking().WithoutJoinedAddOns(db))
+            .Where(item => item.Request.Status == Pending || item.Request.Status == Approved);
         int count = await requests.CountAsync(ct);
         int pages = Pages(count);
         page = Math.Clamp(page, 1, pages);
         var rows = await requests.OrderBy(item => item.Request.Status == Pending ? 0 : 1)
             .ThenBy(item => item.Request.RefundRequestId).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(ct);
-        return new(page, pages, count, rows.Select(ToRefund).ToArray());
+        int[] orderIds = rows.Where(item => !item.Request.IsDisruption).Select(item => item.Request.OrderId).ToArray();
+        var addOns = (await (from payment in db.WebVnpayPayments.AsNoTracking()
+            join refund in db.RefundRequests.AsNoTracking() on payment.AddOnOrderId equals (int?)refund.OrderId
+            where orderIds.Contains(payment.OrderId) && payment.State == "Paid" && !refund.IsDisruption &&
+                (refund.Status == Pending || refund.Status == Approved)
+            orderby refund.OrderId
+            select new
+            {
+                TicketOrderId = payment.OrderId, refund.Status, refund.Order.OrderCode, Amount = refund.PaidOrderAmount - refund.RefundFee,
+                Products = refund.Order.OrderProducts.Select(line => new { line.ProductNameAtSale, line.Quantity }).ToList()
+            }).ToListAsync(ct)).ToLookup(item => (item.TicketOrderId, item.Status));
+        return new(page, pages, count, rows.Select(row => ToRefund(row) with
+        {
+            AddOns = addOns[(row.Request.OrderId, row.Request.Status)].Select(item => new PosRefundAddOn(item.OrderCode,
+                string.Join(", ", item.Products.Select(line => $"{line.ProductNameAtSale} ×{line.Quantity}")), item.Amount)).ToArray()
+        }).ToArray());
     }
 
     public Task<int> PendingCountAsync(CancellationToken ct) =>
-        db.RefundRequests.AsNoTracking().AwaitingReview(DateTime.UtcNow).CountAsync(ct);
+        db.RefundRequests.AsNoTracking().AwaitingReview(db).CountAsync(ct);
 
     public async Task<int> RequestAsync(int id, int actor, PosRefundInput input, CancellationToken ct)
     {
@@ -134,7 +148,6 @@ public sealed class PosOrderService(CinemaDbContext db)
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockRefundAsync(db, id, ct);
         var row = await RequireInvoiceAsync(id, ct);
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var active = await db.RefundRequests.AsNoTracking().Active().Where(item => item.OrderId == id)
             .SingleOrDefaultAsync(ct);
         if (active is not null)
@@ -171,15 +184,13 @@ public sealed class PosOrderService(CinemaDbContext db)
         if (id == 0)
             throw new PosPaymentException("refund_not_found", "Không tìm thấy yêu cầu hoàn tiền.");
 
+        var (ticketOrderId, orderIds) = await RefundPolicy.TogetherAsync(db, id, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockRefundAsync(db, id, ct);
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
+        foreach (int orderId in orderIds)
+            await LockRefundAsync(db, orderId, ct);
         var request = await FindRequestAsync(id, refundId, ct);
         if (request.Status == Expired)
-        {
-            await transaction.CommitAsync(ct);
-            throw new PosPaymentException("refund_expired", "Yêu cầu đã hết hạn khi suất chiếu bắt đầu.");
-        }
+            throw ClosedRequest(request);
         if (request.RequestedByUserId == actor)
             throw new PosPaymentException("self_review", "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.");
         if (request.Status == Rejected && !input.Approve || request.Status == Approved && input.Approve)
@@ -192,13 +203,19 @@ public sealed class PosOrderService(CinemaDbContext db)
             throw new PosPaymentException("reason_required", "Nhập lý do từ chối yêu cầu.");
 
         DateTime now = DateTime.UtcNow;
-        if (input.Approve)
-            await RequireEligibleAsync(await RequireInvoiceAsync(id, ct), now, false, ct,
-                alreadyRequested: true, disruption: request.IsDisruption);
-        request.Status = input.Approve ? Approved : Rejected;
-        request.ApprovedOrRejectedByUserId = actor;
-        request.ReviewedAtUtc = now;
-        request.ReviewNote = note;
+        // Vé và bắp nước mua thêm trên web được duyệt hoặc từ chối một lần.
+        foreach (var item in await RefundPolicy.GroupAsync(db, request, ticketOrderId, orderIds, ct))
+        {
+            if (item.RequestedByUserId == actor)
+                continue;
+            if (input.Approve)
+                await RequireEligibleAsync(await RequireInvoiceAsync(item.OrderId, ct), now, false, ct,
+                    alreadyRequested: true, disruption: item.IsDisruption);
+            item.Status = input.Approve ? Approved : Rejected;
+            item.ApprovedOrRejectedByUserId = actor;
+            item.ReviewedAtUtc = now;
+            item.ReviewNote = note;
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return id;
@@ -261,13 +278,9 @@ public sealed class PosOrderService(CinemaDbContext db)
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await PosShiftService.LockEmployeeAsync(db, actor, ct);
         await LockRefundAsync(db, id, ct);
-        await RefundPolicy.ExpireAsync(db, DateTime.UtcNow, ct, id);
         var request = await FindRequestAsync(id, input.RefundId, ct);
         if (request.Status == Expired)
-        {
-            await transaction.CommitAsync(ct);
-            throw new PosPaymentException("refund_expired", "Yêu cầu đã hết hạn khi suất chiếu bắt đầu.");
-        }
+            throw ClosedRequest(request);
         if (request.Status == Refunded)
             return;
         if (request.Status != Approved)
@@ -329,9 +342,8 @@ public sealed class PosOrderService(CinemaDbContext db)
             .ExecuteUpdateAsync(update => update.SetProperty(ticket => ticket.CancelledAtUtc, (DateTime?)now), ct);
 
         await RestoreInventoryAndPointsAsync(id, row.MemberId, request.RequestCode, actor, now, ct);
-        if (request.IsDisruption)
-            await db.CustomerVouchers.Where(voucher => voucher.UsedByOrderId == id)
-                .ExecuteUpdateAsync(set => set.SetProperty(voucher => voucher.UsedByOrderId, (int?)null), ct);
+        await db.CustomerVouchers.Where(voucher => voucher.UsedByOrderId == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(voucher => voucher.UsedByOrderId, (int?)null), ct);
         await transaction.CommitAsync(ct);
     }
 
@@ -351,7 +363,10 @@ public sealed class PosOrderService(CinemaDbContext db)
         PosSeatHoldService.LockResourceAsync(database, $"Cinema.Pos.Refund:{id}", ct);
 
     private static bool CanDeliver(Invoice row, string? refundStatus) =>
-        row.Status == "Paid" && !row.ShowtimeCancelled && !row.Disrupted && refundStatus != Approved;
+        row.Status == "Paid" && !row.ShowtimeCancelled && !row.Disrupted && refundStatus is not (Pending or Approved);
+
+    private static PosPaymentException ClosedRequest(RefundRequest request) => new("refund_expired",
+        RefundPolicy.IsWithdrawn(request) ? "Khách đã rút yêu cầu hoàn tiền này. Hãy tải lại." : "Yêu cầu này không còn hiệu lực. Hãy tải lại.");
 
     internal async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
         int actor, DateTime now, CancellationToken ct)
@@ -418,15 +433,14 @@ public sealed class PosOrderService(CinemaDbContext db)
         var setting = await db.CinemaSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? CinemaSetting.CreateDefault();
         decimal paid = row.Total ?? 0;
         decimal fee = disruption || mistake || row.IsAddOn ? 0 : RefundPolicy.Fee(paid, row.TicketCount, setting.FixedRefundFee);
-        DateTime? deadline = settling || disruption ? null : row.StartsAt?.AddMinutes(alreadyRequested || mistake ? 0 : -setting.RefundCutoffMinutes);
+        DateTime? deadline = settling || disruption || alreadyRequested ? null : row.StartsAt?.AddMinutes(mistake ? 0 : -setting.RefundCutoffMinutes);
         string? block = row.Status != "Paid" ? "Chỉ hoàn cho hóa đơn đã thanh toán." :
             row.SoldAtCounter && row.ShowtimeId is null ? "Hóa đơn chỉ mua bắp nước tại quầy nên không hoàn tiền trên app." :
             (!hasTickets && !row.IsAddOn) || row.StartsAt is null ? "Hóa đơn không có vé hoặc giao dịch bắp nước thuộc suất chiếu." :
             !disruption && row.ShowtimeCancelled ? "Suất chiếu đã hủy. Quản lý xử lý hoàn theo luồng sự cố." :
             !disruption && hasUsedTickets ? "Hóa đơn có vé đã qua cổng hoặc đã hủy." :
             !disruption && hasDeliveredProducts ? "Hóa đơn có bắp nước đã giao." :
-            now >= deadline ? alreadyRequested ? "Suất chiếu đã bắt đầu. Yêu cầu chưa duyệt đã hết hạn."
-                : mistake ? "Suất chiếu đã bắt đầu nên không gửi được yêu cầu hoàn."
+            now >= deadline ? mistake ? "Suất chiếu đã bắt đầu nên không gửi được yêu cầu hoàn."
                 : $"Đã qua hạn gửi yêu cầu hoàn ({Local(deadline):HH:mm dd/MM/yyyy})." :
             paid > fee && row.Payment is not ("Cash" or "VietQR" or "VNPAY")
                 ? "Phương thức thanh toán gốc chưa hỗ trợ hoàn tiền." : null;
@@ -494,13 +508,16 @@ public sealed class PosOrderService(CinemaDbContext db)
                 join original in db.Orders on payment.OrderId equals original.OrderId
                 where payment.AddOnOrderId == order.OrderId && payment.State == "Paid"
                 select original.OrderCode).FirstOrDefault(),
-            RefundStatus = db.RefundRequests.Where(item => item.OrderId == order.OrderId && !item.IsRecordedInstallment)
+            RefundStatus = db.RefundRequests.Where(item => item.OrderId == order.OrderId && !item.IsRecordedInstallment &&
+                    !(item.Status == Expired && item.ReviewNote == RefundPolicy.WithdrawnNote))
                 .OrderByDescending(item => item.Status == Approved || item.Status == Pending)
                 .ThenByDescending(item => item.RefundRequestId).Select(item => item.Status).FirstOrDefault()
         };
 
-    private IQueryable<RefundRow> Refunds() =>
-        from item in db.RefundRequests.AsNoTracking()
+    private IQueryable<RefundRow> Refunds() => Refunds(db.RefundRequests.AsNoTracking());
+
+    private IQueryable<RefundRow> Refunds(IQueryable<RefundRequest> requests) =>
+        from item in requests
         join showtime in db.Showtimes on item.Order.ShowtimeId equals (int?)showtime.ShowtimeId into showtimes
         from showtime in showtimes.DefaultIfEmpty()
         where !item.Order.PaymentNeedsReview

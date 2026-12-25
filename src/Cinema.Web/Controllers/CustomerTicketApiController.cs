@@ -80,6 +80,19 @@ public sealed class CustomerTicketApiController(CustomerTicketLookupService look
         }
     }
 
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpPost("refund/{orderId:int}/withdraw")]
+    public async Task<IActionResult> WithdrawRefund(int orderId, CancellationToken ct = default)
+    {
+        if (!TryGetCurrentUserId(out int actorId))
+            return Unauthorized(new { message = "Vui lòng đăng nhập đúng tài khoản chủ vé để rút yêu cầu." });
+
+        var result = await lookupService.WithdrawRefundAsync(orderId, actorId, ct);
+        if (result.Forbidden)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = result.Error });
+        return result.Ok && result.Data is not null ? Ok(result.Data) : BadRequest(new { message = result.Error });
+    }
+
     private bool TryGetCurrentUserId(out int userId) =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 }

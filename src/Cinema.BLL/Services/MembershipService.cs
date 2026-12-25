@@ -138,9 +138,9 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
     });
 
     public ManagerLoyaltyRules Rules() => new(
-        AmountPerPoint: 1_000m,
-        GoldMultiplier: 1.2m,
-        DiamondMultiplier: 1.5m,
+        AmountPerPoint: PosMemberPolicy.AmountPerPoint,
+        GoldMultiplier: PosMemberPolicy.GoldMultiplier,
+        DiamondMultiplier: PosMemberPolicy.DiamondMultiplier,
         GoldThreshold: PosMemberPolicy.GoldThreshold,
         DiamondThreshold: PosMemberPolicy.DiamondThreshold,
         PointsPerDiscount: PosMemberPolicy.PointsPerDiscount,

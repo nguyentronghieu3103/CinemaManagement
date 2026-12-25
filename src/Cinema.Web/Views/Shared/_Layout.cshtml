@@ -8,11 +8,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title data-cinema-page-title="@(ViewData["Title"])">@ViewData["Title"] - Storyline Cinema</title>
-    <meta name="description" content="@(ViewData["MetaDescription"] ?? "Storyline Cinema — Đặt vé xem phim trực tuyến IMAX 4K, Dolby Atmos 7.1, xem trước phòng chiếu 3D 360°, thanh toán VietQR & soát vé QR Fast-Track 3 giây.")" />
-    <meta name="keywords" content="Storyline Cinema, đặt vé xem phim, lịch chiếu phim, rạp chiếu phim IMAX, Dolby Atmos, vé điện tử QR" />
+    <meta name="description" content="@(ViewData["MetaDescription"] ?? "Storyline Cinema — Đặt vé xem phim trực tuyến 2D, 3D, Dolby Atmos 7.1, xem trước phòng chiếu 3D 360°, thanh toán VietQR & soát vé QR Fast-Track 3 giây.")" />
+    <meta name="keywords" content="Storyline Cinema, đặt vé xem phim, lịch chiếu phim, rạp chiếu phim 3D, Dolby Atmos, vé điện tử QR" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="@ViewData["Title"] - Storyline Cinema" />
-    <meta property="og:description" content="@(ViewData["MetaDescription"] ?? "Trải nghiệm đặt vé xem phim 3D 360° chuẩn rạp IMAX 4K & Dolby Atmos tại Storyline Cinema.")" />
+    <meta property="og:description" content="@(ViewData["MetaDescription"] ?? "Trải nghiệm đặt vé xem phim 3D 360° & Dolby Atmos tại Storyline Cinema.")" />
     <meta property="og:image" content="/images/fpv/fpv-center.jpg" />
     <link rel="icon" type="image/png" href="~/images/storyline_logo.png" />
 
@@ -141,32 +141,13 @@
     {
         <footer class="cinema-footer">
             <div class="container-xl">
-                <!-- Newsletter Bar (BE-ready: POST /api/newsletter) -->
-                <div class="footer-newsletter-bar mb-5">
-                    <div class="row align-items-center g-3">
-                        <div class="col-lg-6">
-                            <div class="d-flex align-items-center gap-2 mb-1">
-                                <span class="badge bg-galaxy">BẢN TIN NGÂN HÀ</span>
-                                <span class="small text-white-50">Cập nhật mỗi thứ 5</span>
-                            </div>
-                            <h5 class="fw-extrabold text-white mb-0">Nhận Lịch Chiếu Sớm &amp; Mã Giảm Giá Độc Quyền</h5>
-                        </div>
-                        <div class="col-lg-6">
-                            <form class="d-flex gap-2" onsubmit="handleNewsletterSubmit(event)" novalidate>
-                                <input type="email" id="ftNewsEmail" class="form-control rounded-pill px-3 border-0" placeholder="Nhập email của bạn..." required />
-                                <button type="submit" id="btnFtNewsSubmit" class="btn-brand rounded-pill px-4 flex-shrink-0">Đăng Ký</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="row g-4">
                     <div class="col-lg-4 col-md-6">
                         <div class="d-flex align-items-center gap-2 mb-3">
                             <img src="~/images/storyline_logo.png" alt="" style="width: 38px; height: 38px; object-fit: contain;" />
                             <div>
                                 <div class="fw-extrabold text-primary-theme text-uppercase text-break" data-cinema-name>Storyline Cinema</div>
-                                <div class="small text-muted-theme">IMAX Laser 4K · Dolby Atmos 7.1</div>
+                                <div class="small text-muted-theme">2D · 3D · Dolby Atmos 7.1</div>
                             </div>
                         </div>
                         <p class="small text-secondary-theme mb-2">
@@ -177,7 +158,7 @@
                             <span data-cinema-hours>—</span> <span data-i18n="cinema_hours_daily">(hằng ngày, kể cả ngày lễ)</span>
                         </p>
                         <p class="small text-secondary-theme mb-3">
-                            <i class="bi bi-telephone-fill me-1 text-brand"></i>Hotline: <strong class="text-primary-theme">1900 8888</strong> · <i class="bi bi-envelope-fill ms-2 me-1 text-brand"></i>cskh&#64;storylinecinema.vn
+                            <i class="bi bi-telephone-fill me-1 text-brand"></i>Hotline: <strong class="text-primary-theme" data-cinema-hotline>1900 8888</strong> · <i class="bi bi-envelope-fill ms-2 me-1 text-brand"></i>cskh&#64;storylinecinema.vn
                         </p>
                         <div class="d-flex gap-2">
                             <a href="https://www.facebook.com" target="_blank" rel="noopener" class="footer-social-btn" aria-label="Facebook"><i class="bi bi-facebook"></i></a>
@@ -246,6 +227,7 @@
             window.StorylineTheme.init();
             window.StorylineI18n.init();
             window.StorylineAuth.syncNavbar();
+            window.StorylineAuth.bindLoginLinks();
 
             // Sync Customer Cookie Auth session from server
             fetch("/api/customer/auth/me")
@@ -261,36 +243,6 @@
                     }
                 })
                 .catch(() => {});
-
-            window.handleNewsletterSubmit = async function (e) {
-                e.preventDefault();
-                const inp = document.getElementById("ftNewsEmail");
-                const btn = document.getElementById("btnFtNewsSubmit");
-                const email = (inp?.value || "").trim();
-                if (!window.StorylineValidator.isValidEmail(email)) {
-                    window.StorylineToast.show("Vui lòng nhập địa chỉ email hợp lệ.", "error");
-                    return;
-                }
-                if (btn) { btn.disabled = true; btn.innerText = "Đang gửi..."; }
-                try {
-                    const res = await fetch("/api/customer/auth/newsletter", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ email })
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) {
-                        window.StorylineToast.show(data.message || "Không thể đăng ký bản tin lúc này.", "error");
-                        return;
-                    }
-                    window.StorylineToast.show(data.message || "Đăng ký nhận bản tin thành công!", "success");
-                    inp.value = "";
-                } catch {
-                    window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
-                } finally {
-                    if (btn) { btn.disabled = false; btn.innerText = "Đăng Ký"; }
-                }
-            };
 
             document.getElementById("btnLogoutUser")?.addEventListener("click", async function () {
                 try { await fetch("/api/customer/auth/logout", { method: "POST" }); } catch {}
@@ -328,7 +280,7 @@
                                     <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-2 flex-shrink-0" style="width: 36px; height: 50px; object-fit: cover;" />
                                     <div class="overflow-hidden">
                                         <div class="fw-bold small text-truncate">${esc(m.title)}</div>
-                                        <div style="font-size: 0.72rem;" class="text-muted-theme">${esc(m.age)} · ${esc(m.genre)} · ${esc(m.format)} · ★ ${esc(m.rating)}</div>
+                                        <div style="font-size: 0.72rem;" class="text-muted-theme">${esc(m.age)} · ${esc(m.genre)} · ${esc(m.format)} · ${m.saleNotice ? esc(m.saleNotice) : m.rating ? "★ " + esc(m.rating) : "Chưa có đánh giá"}</div>
                                     </div>
                                 </a>
                             `).join("");
@@ -378,8 +330,8 @@
             <div class="d-flex flex-wrap gap-1" id="botQuickChips">
                 <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Hôm nay có phim gì hay?')">Phim gì hay?</button>
                 <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim cho gia đình / trẻ em?')">Phim gia đình</button>
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim IMAX hôm nay?')">Phim IMAX</button>
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Giá vé sinh viên bao nhiêu?')">Giá vé U22</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim 3D hôm nay?')">Phim 3D</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Ưu đãi U22 thế nào?')">Ưu đãi U22</button>
                 <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Làm sao hoàn vé?')">Hoàn vé</button>
             </div>
         </div>

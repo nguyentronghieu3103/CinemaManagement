@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
 using Cinema.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,9 +15,13 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
     VnpaySandbox vnpay) : ControllerBase
 {
     [HttpGet("showtimes/{showtimeId:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetShowtimeBookingData(int showtimeId, CancellationToken ct)
     {
-        var data = await bookingService.GetBookingInitAsync(showtimeId, ct);
+        var session = await HttpContext.AuthenticateAsync(CustomerAuth.Scheme);
+        int? userId = session.Succeeded && int.TryParse(session.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            ? id : null;
+        var data = await bookingService.GetBookingInitAsync(showtimeId, userId, ct);
         if (data is null)
             return NotFound(new { message = "Suất chiếu không tồn tại hoặc đã đóng bán." });
         return Ok(data);
@@ -97,6 +102,36 @@ public sealed class CustomerBookingApiController(CustomerBookingService bookingS
             return Unauthorized();
         var status = await payments.StatusAsync(attemptId, id, ct);
         return status is null ? NotFound() : Ok(status);
+    }
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpGet("pending")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PendingPayments(CancellationToken ct) =>
+        TryGetUserId(out int id) ? Ok(await payments.PendingAsync(id, ct)) : Unauthorized();
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpPost("payment/{attemptId:guid}/resume")]
+    public async Task<IActionResult> ResumePayment(Guid attemptId, CancellationToken ct)
+    {
+        if (!TryGetUserId(out int id))
+            return Unauthorized();
+        if (!vnpay.IsConfigured)
+            return BadRequest(new { message = "Thanh toán trực tuyến cần cổng VNPAY được cấu hình." });
+        return await payments.ResumeAsync(attemptId, id, ct) is { } payment
+            ? Accepted(new { checkoutUrl = vnpay.BuildCheckoutUrl(payment, HttpContext.Connection.RemoteIpAddress) })
+            : BadRequest(new { message = "Đơn này không còn trả tiếp được." });
+    }
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [HttpPost("payment/{attemptId:guid}/cancel")]
+    public async Task<IActionResult> CancelPayment(Guid attemptId, CancellationToken ct)
+    {
+        if (!TryGetUserId(out int id))
+            return Unauthorized();
+        return await payments.CancelAsync(attemptId, id, ct)
+            ? Ok(new { ok = true })
+            : BadRequest(new { message = "Đơn đã có kết quả hoặc đã hết giờ giữ, không hủy được nữa." });
     }
 
     private bool TryGetUserId(out int userId) =>

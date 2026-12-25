@@ -1,6 +1,6 @@
 namespace Cinema.DAL.Entities;
 
-public sealed class WebVnpayPayment
+public sealed class WebVnpayPayment : IVnpayAttempt
 {
     public Guid AttemptId { get; set; }
     public int OrderId { get; set; }

@@ -14,6 +14,7 @@
         date = DateTime.Today.ToString("dd/MM/yyyy");
 }
 
+<div class="container-xl"><div id="bookingPending" class="surface-box p-3 mt-4 d-none"></div></div>
 <div id="bookingLoadError" class="container-xl py-4 d-none">
     <div class="surface-box p-5 text-center" role="alert">
         <i class="bi bi-calendar-x fs-1 text-muted-theme d-block mb-3"></i>
@@ -101,11 +102,6 @@
                 <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến &amp; Ưu Đãi</h5>
                 <div class="row g-4 align-items-start">
                     <div class="col-md-6">
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-secondary-theme" for="guestPhone">Số điện thoại nhận vé</label>
-                            <input type="tel" id="guestPhone" class="form-control form-control-theme" value="" placeholder="Nhập số điện thoại (VD: 0912345678)" />
-                        </div>
-
                         <p class="small text-secondary-theme">Đơn có số tiền phải trả sẽ chuyển sang VNPAY Sandbox. Vé được xuất khi máy chủ xác nhận giao dịch.</p>
 
                         <!-- Ô nhập mã ưu đãi / Voucher (khớp 100% mã ở Trang Chủ) -->
@@ -115,6 +111,7 @@
                                 <input type="text" id="voucherInput" class="form-control form-control-theme text-uppercase" placeholder="Nhập mã giảm giá..." />
                                 <button type="button" class="btn-outline-theme px-3 flex-shrink-0" onclick="applyVoucherCode()">Áp Dụng</button>
                             </div>
+                            <div class="small text-muted-theme mt-1">Mã đã đổi điểm nằm ở <a href="/Account/Profile?tab=rewards" target="_blank" class="text-brand">Ưu đãi của tôi</a>.</div>
                             <div id="voucherStatus" class="small mt-1 d-none fw-semibold"></div>
                         </div>
 
@@ -128,7 +125,7 @@
 
                         <label class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" id="chkFreeTicket" onchange="refreshPaymentQuote()" />
-                            <span class="form-check-label">Dùng một quyền vé 2D miễn phí đã đổi tại quầy</span>
+                            <span class="form-check-label">Dùng một quyền vé 2D miễn phí do Quản lý đổi giúp</span>
                         </label>
 
                         <div id="ageAlert" class="alert alert-danger py-2 small d-none">
@@ -314,6 +311,7 @@
     let dbColumnCount = 0;
     let dbCombos = [];
     let activeOrderId = null;
+    let ownHold = null; // ghế chính khách đang giữ ở suất này, máy chủ báo khi tải trang
 
     let curStep = 1;
     let pickedSeats = [];
@@ -326,7 +324,6 @@
     let lightsHudTimer = null;
 
     const comboQty = {};
-    window.StorylineData.combos.forEach(c => comboQty[c.id] = 0);
     let newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
 
     const MINI_SCENES = {
@@ -345,7 +342,6 @@
 
     function getFormatTier() {
         const fmt = (bkMovie.format || "").toUpperCase();
-        if (fmt.includes("IMAX")) return { std: 180000, vip: 195000, pair: 300000, tag: "IMAX" };
         if (fmt.includes("3D")) return { std: 120000, vip: 145000, pair: 280000, tag: "3D" };
         return { std: 85000, vip: 105000, pair: 220000, tag: "2D" };
     }
@@ -833,14 +829,13 @@
     }
 
     /* ==================== COMBOS, TOTALS & STEPPER ==================== */
-    function getActiveCombos() {
-        return (isRealBooking && dbCombos.length) ? dbCombos : window.StorylineData.combos;
-    }
-
     function renderCombos() {
         const esc = window.StorylineValidator.escapeHtml;
-        const list = getActiveCombos();
-        document.getElementById("combosGrid").innerHTML = list.map(c => {
+        if (!dbCombos.length) {
+            document.getElementById("combosGrid").innerHTML = `<div class="col-12"><div class="subtle-box p-4 text-center text-muted-theme">Hiện chưa bán bắp nước</div></div>`;
+            return;
+        }
+        document.getElementById("combosGrid").innerHTML = dbCombos.map(c => {
             const key = String(c.productId ?? c.id);
             const qty = comboQty[key] || 0;
             return `
@@ -933,7 +928,7 @@
 
     function recalcTotals() {
         let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
-        let cb = 0; getActiveCombos().forEach(c => cb += (comboQty[String(c.productId ?? c.id)] || 0) * c.price);
+        let cb = 0; dbCombos.forEach(c => cb += (comboQty[String(c.productId ?? c.id)] || 0) * c.price);
         const vDisc = serverQuote?.discount || 0;
         const fin = serverQuote?.total ?? t + cb;
 
@@ -1151,7 +1146,7 @@
                     });
                     if (res.status === 401) {
                         window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để giữ ghế & đặt vé!", "info");
-                        setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+                        window.StorylineAuth.goLogin();
                         return;
                     }
                     const data = await res.json().catch(() => ({}));
@@ -1178,13 +1173,6 @@
 
         if (curStep === 3) {
             if (isSubmittingOrder) return;
-            const phoneInput = document.getElementById("guestPhone");
-            const phone = window.StorylineValidator.cleanPhone(phoneInput.value);
-            if (!window.StorylineValidator.isValidPhone(phone)) {
-                phoneInput.focus();
-                window.StorylineToast.show("Số điện thoại nhận vé không hợp lệ (cần 10 số, đầu 03/05/07/08/09).", "error");
-                return;
-            }
             isSubmittingOrder = true;
             btnNext.disabled = true;
             btnNext.innerText = "Đang xử lý đơn...";
@@ -1222,8 +1210,7 @@
                         combos: data.combos,
                         total: data.total,
                         age: bkMovie.age,
-                        status: data.status,
-                        phone: phone
+                        status: data.status
                     };
                     document.getElementById("doneCode").innerText = data.primaryTicketCode;
                     document.getElementById("doneMovie").innerText = data.movie;
@@ -1264,6 +1251,7 @@
                 return false;
             }
             const data = await res.json();
+            ownHold = data.ownHold;
             if (data.seatHoldMinutes && data.seatHoldMinutes > 0) {
                 configuredHoldMinutes = data.seatHoldMinutes;
                 if (!holdExpiresAtMs) holdSeconds = configuredHoldMinutes * 60;
@@ -1340,8 +1328,59 @@
         }
     }
 
+    // Tải lại trang giữa chừng: mở lại đúng ghế đang giữ với thời gian còn lại
+    function restoreOwnHold() {
+        if (!ownHold) return;
+        activeOrderId = ownHold.orderId;
+        newCode = ownHold.orderCode;
+        pickedSeats = ownHold.seatCodes.filter(code => dbSeatsByCode[code]);
+        activeSeat = pickedSeats[pickedSeats.length - 1] || null;
+        holdSeconds = ownHold.holdSeconds;
+        holdExpiresAtMs = Date.now() + holdSeconds * 1000;
+        goStep(2);
+        syncAllUI();
+        window.StorylineToast.show(`Bạn đang giữ ghế ${pickedSeats.join(", ")}. Hãy chọn lại bắp nước nếu cần rồi thanh toán.`, "info");
+    }
+
+    // Bị đòi đăng nhập giữa chừng: ghi lại ghế đang chọn, quay lại thì chọn lại đúng ghế đó
+    const PICKED_KEY = "storyline_picked_seats";
+    window.addEventListener("storyline:before-login", () => {
+        if (isRealBooking && pickedSeats.length)
+            sessionStorage.setItem(PICKED_KEY, JSON.stringify({ showtimeId: SHOWTIME_ID, seats: pickedSeats }));
+    });
+
+    function restorePickedSeats() {
+        let saved = null;
+        try { saved = JSON.parse(sessionStorage.getItem(PICKED_KEY)); } catch {}
+        if (!isRealBooking || saved?.showtimeId !== SHOWTIME_ID || !Array.isArray(saved.seats)) return false;
+        sessionStorage.removeItem(PICKED_KEY);
+
+        pickedSeats = saved.seats.filter(c => dbSeatsByCode[c] && !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
+        activeSeat = pickedSeats[pickedSeats.length - 1] || null;
+        // Lượt giữ cũ của khách ở suất này được thay bằng ghế vừa chọn khi bấm tiếp
+        if (pickedSeats.length && ownHold) activeOrderId = ownHold.orderId;
+        syncAllUI();
+        const lost = saved.seats.filter(c => !pickedSeats.includes(c));
+        window.StorylineToast.show(lost.length
+            ? `Ghế ${lost.join(", ")} vừa có người khác chọn. Vui lòng chọn ghế khác.`
+            : `Đã chọn lại ghế ${pickedSeats.join(", ")}. Bấm Tiếp Tục để giữ ghế.`, lost.length ? "error" : "success");
+        return pickedSeats.length > 0;
+    }
+
+    function showPendingPayments() {
+        return window.StorylinePendingPayments.render(document.getElementById("bookingPending"), {
+            match: p => !p.isAddOn && p.showtimeId === SHOWTIME_ID,
+            onChange: () => loadRealBookingInit(true)
+        });
+    }
+
+    // Quay lại từ trang VNPAY thì trình duyệt có thể hiện lại trang cũ: tải lại để thấy đơn đang chờ
+    window.addEventListener("pageshow", e => { if (e.persisted) window.location.reload(); });
+
     document.addEventListener("DOMContentLoaded", async function () {
+        if (isRealBooking) showPendingPayments();
         if (isRealBooking && !await loadRealBookingInit(false)) return;
+        if (!restorePickedSeats()) restoreOwnHold();
         document.getElementById("sumPoster").src = bkMovie.poster;
         document.getElementById("sumAge").innerText = bkMovie.age;
         document.getElementById("sumTitle").innerText = bkMovie.title;
@@ -1394,10 +1433,8 @@
         } else if ((memberUser.points || 0) < 100) {
             chkPts.disabled = true;
             lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 100 điểm để giảm giá vé).`;
-            if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         } else {
             lblPts.innerText = `Dùng điểm giảm tiền vé theo mức 100 điểm = 10.000đ (đang có ${memberUser.points} điểm)`;
-            if (memberUser.phone) document.getElementById("guestPhone").value = memberUser.phone;
         }
 
     });

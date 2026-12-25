@@ -168,14 +168,7 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
         return rows.Select(row =>
         {
             bool qrCancelled = row.Channel == "POS" && cancelled.Contains(row.OrderId.ToString(CultureInfo.InvariantCulture));
-            string state = row.State switch
-            {
-                "Paid" => PosVnpayLookupState.Paid,
-                "Resolved" => PosVnpayLookupState.Refunded,
-                "Failed" => PosVnpayLookupState.NotCharged,
-                "Waiting" when row.ExpiresAtUtc > now => PosVnpayLookupState.Waiting,
-                _ => PosVnpayLookupState.AwaitingAdmin
-            };
+            string state = VnpayAttempts.CustomerState(row.State, row.ExpiresAtUtc, now);
             string detail = state switch
             {
                 PosVnpayLookupState.Paid => "VNPAY đã thu tiền và đơn đã có hóa đơn. Tìm mã đơn ở danh sách hóa đơn.",

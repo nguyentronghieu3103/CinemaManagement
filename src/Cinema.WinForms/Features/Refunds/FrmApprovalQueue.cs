@@ -99,6 +99,11 @@ public partial class FrmApprovalQueue : Form
     private bool CanPick(PosRefundSummary refund) =>
         refund is { IsDisruption: true, Status: PosRefundStatus.Pending } && refund.RequestedBy != userId;
 
+    private static bool HasAddOns(PosRefundSummary refund) => refund.AddOns is { Count: > 0 };
+
+    /// <summary>Số tiền hoàn của vé và bắp nước mua thêm đi cùng.</summary>
+    private static decimal Total(PosRefundSummary refund) => refund.Amount + (refund.AddOns?.Sum(item => item.Amount) ?? 0);
+
     private void TogglePick(DataGridViewRow row)
     {
         if (busy || row.Tag is not PosRefundSummary refund || !CanPick(refund))
@@ -205,6 +210,7 @@ public partial class FrmApprovalQueue : Form
             { Status: PosRefundStatus.Approved } => "Đã duyệt, đang chờ Nhân viên chi tiền cho khách.",
             _ when !independentReviewer => "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.",
             { IsDisruption: true } => "Do rạp hủy suất hoặc khóa ghế: khách luôn được hoàn tiền, nên khoản này chỉ duyệt, không từ chối.",
+            _ when HasAddOns(selected) => "Gồm vé và bắp nước khách mua thêm. Duyệt hoặc từ chối một lần cho cả hai.",
             { IsCounterMistake: true } => "Quầy bán nhầm: không tính phí cho khách. Bạn có thể duyệt hoặc từ chối.",
             _ => string.Empty
         };
@@ -225,8 +231,8 @@ public partial class FrmApprovalQueue : Form
         gridQueue.Rows.Clear();
         foreach (var refund in result.Requests)
         {
-            int index = gridQueue.Rows.Add(picked.ContainsKey(refund.Id), refund.OrderCode, refund.Requester, OrderDisplay.Status("Paid", refund.Status),
-                OrderDisplay.Money(refund.Amount),
+            int index = gridQueue.Rows.Add(picked.ContainsKey(refund.Id), refund.OrderCode + (HasAddOns(refund) ? " + bắp nước" : ""),
+                refund.Requester, OrderDisplay.Status("Paid", refund.Status), OrderDisplay.Money(Total(refund)),
                 refund.IsCounterMistake ? $"Quầy bán nhầm · {refund.Reason}" : refund.Reason);
             gridQueue.Rows[index].Tag = refund;
             if (!CanPick(refund))
@@ -270,6 +276,9 @@ public partial class FrmApprovalQueue : Form
                     $"Người gửi {refund.Requester} · {refund.RequestedAt:dd/MM/yyyy HH:mm}",
                     $"Lý do {refund.Reason}" + (refund.IsCounterMistake ? " · Quầy bán nhầm, không tính phí" : ""), refund.Note ?? string.Empty,
                     $"Đã trả {OrderDisplay.Money(refund.Paid)} · Phí {OrderDisplay.Money(refund.Fee)} · Hoàn {OrderDisplay.Money(refund.Amount)}",
+                    ..(selected.AddOns ?? []).Select(item =>
+                        $"Kèm bắp nước {item.OrderCode}: {item.Products} · Hoàn {OrderDisplay.Money(item.Amount)}"),
+                    HasAddOns(selected) ? $"Tổng hoàn {OrderDisplay.Money(Total(selected))}, {(approve ? "duyệt" : "từ chối")} một lần cho cả vé và bắp nước." : string.Empty,
                     refund.PriorRefundId != null ? $"Đã ghi nhận trước đó {OrderDisplay.Money(refund.PriorPaidAmount)}." :
                         approve ? order.Quote.Detail : string.Empty
                 ])

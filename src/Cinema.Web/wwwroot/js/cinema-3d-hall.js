@@ -134,7 +134,7 @@
     class Storyline3DHall {
         constructor(container, options = {}) {
             this.container = container;
-            this.movie = options.movie || { title: "STORYLINE IMAX", backdrop: "", format: "IMAX 3D" };
+            this.movie = options.movie || { title: "STORYLINE CINEMA", backdrop: "", format: "3D" };
             this.soldSeats = new Set(options.soldSeats || []);
             this.heldSeats = new Set(options.heldSeats || []);
             this.accessibleSeats = new Set(options.accessibleSeats || []);
@@ -340,7 +340,7 @@
                 this.scene.add(b);
             }
 
-            // Luxury Velvet Stage Curtains framing Left & Right of the IMAX Screen
+            // Luxury Velvet Stage Curtains framing Left & Right of the screen
             const curtainGeo = new THREE.CylinderGeometry(0.45, 0.55, 8.6, 12);
             [-8.4, -9.15, -9.85, 8.4, 9.15, 9.85].forEach(cx => {
                 const dr = new THREE.Mesh(curtainGeo, curtainMat);
@@ -460,7 +460,7 @@
             halo.position.set(0, 4.45, -11.38);
             this.scene.add(halo);
 
-            // Curved IMAX screen mesh
+            // Curved screen mesh
             const screenGeo = new THREE.PlaneGeometry(frameW, frameH, 32, 1);
             const pos = screenGeo.attributes.position;
             for (let i = 0; i < pos.count; i++) {
@@ -552,7 +552,7 @@
             } else {
                 ctx.fillStyle = "rgba(255,255,255,0.88)";
                 ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
-                ctx.fillText(`STORYLINE IMAX · ${(this.movie.title || "").toUpperCase()}`, 32, 52);
+                ctx.fillText(`STORYLINE CINEMA · ${(this.movie.title || "").toUpperCase()}`, 32, 52);
             }
 
             this.screenTex.needsUpdate = true;

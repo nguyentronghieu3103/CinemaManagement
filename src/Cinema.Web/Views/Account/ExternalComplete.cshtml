@@ -1,0 +1,53 @@
+@model Cinema.BLL.Services.CustomerExternalIdentity
+@{
+    ViewData["Title"] = "Nhập Số Điện Thoại";
+    ViewData["HideFooter"] = true;
+}
+
+<section class="container py-5" style="max-width: 480px;">
+    <div class="surface-box p-4">
+        <h2 class="fw-extrabold text-primary-theme h4 mb-1">Còn một bước nữa</h2>
+        <p class="small text-secondary-theme mb-4">Chào @(string.IsNullOrWhiteSpace(Model.Name) ? "bạn" : Model.Name). Nhập số điện thoại của bạn để tạo hồ sơ hội viên. Rạp dùng số này để tìm hồ sơ của bạn tại quầy.</p>
+
+        <form onsubmit="completeExternal(event)" novalidate>
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-secondary-theme" for="extPhone">Số điện thoại</label>
+                <input type="tel" id="extPhone" class="form-control form-control-theme" placeholder="0912345678" autocomplete="tel" autofocus required />
+            </div>
+            <div id="extMsg" class="small text-danger fw-semibold mb-3 d-none" role="alert"></div>
+            <button type="submit" class="btn-brand w-100 py-2" id="btnExt">Hoàn Tất</button>
+            <div class="form-text mt-2">Bấm Hoàn Tất là bạn đồng ý với <a href="/Home/Terms" target="_blank" class="text-brand">điều khoản thành viên</a>.</div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+    async function completeExternal(e) {
+        e.preventDefault();
+        const V = window.StorylineValidator;
+        const phone = V.cleanPhone(document.getElementById("extPhone").value);
+        const msg = document.getElementById("extMsg");
+        const fail = text => { msg.classList.remove("d-none"); msg.innerText = text; };
+        if (!V.isValidPhone(phone)) { fail("Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09)."); return; }
+
+        const btn = document.getElementById("btnExt");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/auth/external/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ phone })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { fail(data.message || "Chưa tạo được hồ sơ. Vui lòng thử lại."); return; }
+            window.StorylineAuth.login(data.user);
+            window.location.href = data.next;
+        } catch {
+            fail("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+</script>
+}
