@@ -17,4 +17,4 @@ public sealed record PosPaymentStatus(string State, PosPaidSale? Sale = null);
 
 public sealed record PosDemoQr(string CheckoutUrl, string OrderCode, decimal Amount);
 
-public sealed record PosVnpayQr(string CheckoutUrl, string OrderCode, decimal Amount);
+public sealed record PosVnpayQr(string CheckoutUrl, string OrderCode, decimal Amount, Guid? AttemptId = null);

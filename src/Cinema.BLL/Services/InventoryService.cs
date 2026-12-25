@@ -11,7 +11,6 @@ namespace Cinema.BLL.Services;
 public sealed class InventoryService(ProductRepository products, PosConcessionService concessions, CinemaDbContext db)
 {
     private const decimal MaxPrice = 100_000_000m;
-    private const int MaxImportLines = 50;
 
     public async Task<List<ManagerProductRow>> ListAsync(string? supplier, CancellationToken ct)
     {
@@ -43,15 +42,18 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
             ProductName = clean.Name,
             CategoryCode = clean.Category,
             Description = clean.Description,
+            ImageUrl = clean.ImageUrl,
             ListPrice = input.ListPrice,
             SalePrice = input.SalePrice,
             IsActive = true,
             IsAvailableAtPos = true,
             IsAvailableOnline = true
         };
+        await using var transaction = await products.BeginTransactionAsync(ct);
         products.Add(product);
         await products.SaveAsync(ct);
         await ApplyFlagsAfterInsertAsync(product, input, ct);
+        await transaction.CommitAsync(ct);
         return await RowAsync(product.ProductId, ct);
     }
 
@@ -72,6 +74,8 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         product.ProductName = clean.Name;
         product.CategoryCode = clean.Category;
         product.Description = clean.Description;
+        if (input.ImageUrl is not null)
+            product.ImageUrl = clean.ImageUrl;
         product.ListPrice = input.ListPrice;
         product.SalePrice = input.SalePrice;
         SetSale(product, input.IsActive, input.IsAvailableAtPos, input.IsAvailableOnline);
@@ -148,9 +152,11 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         string supplier = input?.SupplierName?.Trim() ?? string.Empty;
         if (supplier.Length is 0 or > 160)
             throw BusinessRuleException.Invalid("invalid_supplier", "Nhập tên nhà cung cấp (tối đa 160 ký tự).");
-        if (input!.Lines is not { Count: > 0 } lines || lines.Count > MaxImportLines || lines.Any(line => line is null))
-            throw BusinessRuleException.Invalid("invalid_lines", $"Phiếu nhập cần từ 1 đến {MaxImportLines} dòng hàng.");
+        if (input!.Lines is not { Count: > 0 } lines || lines.Count > ManagerImportInput.MaxLines || lines.Any(line => line is null))
+            throw BusinessRuleException.Invalid("invalid_lines", $"Phiếu nhập cần từ 1 đến {ManagerImportInput.MaxLines} dòng hàng.");
         string? note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        if (note is { Length: > ManagerImportInput.MaxNoteLength })
+            throw BusinessRuleException.Invalid("invalid_note", $"Ghi chú phiếu nhập tối đa {ManagerImportInput.MaxNoteLength} ký tự.");
 
         foreach (var line in lines)
         {
@@ -170,8 +176,6 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
 
         string code = $"PN-{DateTime.UtcNow.Add(CinemaLocalTime.Offset):yyMMddHHmmss}";
         string movementNote = note is null ? code : $"{code} - {note}";
-        if (movementNote.Length > 400)
-            movementNote = movementNote[..400];
 
         var movements = new List<StockMovement>();
         await using (var transaction = await products.BeginTransactionAsync(ct))
@@ -189,11 +193,14 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
                 string name = line.NewProductName!.Trim();
                 if (name.Length > 160)
                     name = name[..160];
+                var details = ValidateProductDetails(line.NewProductDescription, line.NewProductImageUrl);
                 var product = new Product
                 {
                     ProductCode = await NextCodeAsync(line.NewProductCategory!, ct, created.Select(item => item.ProductCode)),
                     ProductName = name,
                     CategoryCode = line.NewProductCategory!,
+                    Description = details.Description,
+                    ImageUrl = details.ImageUrl,
                     ListPrice = 0,
                     IsActive = true,
                     IsAvailableAtPos = true,
@@ -288,7 +295,7 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         }
     }
 
-    private static (string Name, string Category, string? Description) Validate(ManagerProductInput input)
+    private static (string Name, string Category, string? Description, string? ImageUrl) Validate(ManagerProductInput input)
     {
         if (input is null)
             throw BusinessRuleException.Invalid("invalid_product", "Thiếu thông tin món.");
@@ -297,12 +304,28 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
             throw BusinessRuleException.Invalid("invalid_name", "Tên món bắt buộc, tối đa 160 ký tự.");
         if (!ManagerProductCategory.All.Contains(input.Category ?? string.Empty))
             throw BusinessRuleException.Invalid("invalid_category", "Nhóm món chỉ gồm Combo, Bắp, Đồ uống hoặc Đồ ăn vặt.");
-        string? description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+        var details = ValidateProductDetails(input.Description, input.ImageUrl);
+        ValidatePrice(input.ListPrice, input.SalePrice, input.IsAvailableAtPos || input.IsAvailableOnline);
+        return (name, input.Category!, details.Description, details.ImageUrl);
+    }
+
+    private static (string? Description, string? ImageUrl) ValidateProductDetails(string? description, string? imageUrl)
+    {
+        description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         if (description is { Length: > 400 })
             throw BusinessRuleException.Invalid("invalid_description", "Mô tả tối đa 400 ký tự.");
-        ValidatePrice(input.ListPrice, input.SalePrice, input.IsAvailableAtPos || input.IsAvailableOnline);
-        return (name, input.Category!, description);
+        imageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
+        if (imageUrl is not null && (imageUrl.Length > 1000 || imageUrl.Contains('\\') ||
+                imageUrl.Any(char.IsControl) || !IsProductImageUrl(imageUrl)))
+            throw BusinessRuleException.Invalid("invalid_image_url",
+                "Ảnh món phải là đường dẫn HTTP/HTTPS hoặc đường dẫn nội bộ bắt đầu bằng /, tối đa 1000 ký tự.");
+        return (description, imageUrl);
     }
+
+    private static bool IsProductImageUrl(string value) =>
+        value.Length > 1 && value[0] == '/' && value[1] != '/' ||
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
+        uri.Host.Length > 0 && uri.UserInfo.Length == 0;
 
     private static void ValidatePrice(decimal listPrice, decimal? salePrice, bool onSale)
     {
@@ -319,8 +342,13 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         string code = fact.UnitCost is not null && fact.Note is { Length: > 0 } note && note.StartsWith("PN-", StringComparison.Ordinal)
             ? note.Split(' ', 2)[0]
             : fact.UnitCost is null ? $"DC-{fact.MovementId}" : $"NK-{fact.MovementId}";
+        string? receiptNote = fact.UnitCost is null ? null : fact.Note;
+        if (receiptNote == code)
+            receiptNote = null;
+        else if (receiptNote?.StartsWith(code + " - ", StringComparison.Ordinal) == true)
+            receiptNote = receiptNote[(code.Length + 3)..];
         return new ManagerReceiptRow(fact.MovementId, code,
             new DateTimeOffset(DateTime.SpecifyKind(fact.CreatedAtUtc, DateTimeKind.Utc)).ToOffset(CinemaLocalTime.Offset),
-            fact.Supplier ?? $"Điều chỉnh: {fact.Note}", fact.Product, fact.Quantity, fact.UnitCost, fact.CreatedBy);
+            fact.Supplier ?? $"Điều chỉnh: {fact.Note}", fact.Product, fact.Quantity, fact.UnitCost, fact.CreatedBy, receiptNote);
     }
 }

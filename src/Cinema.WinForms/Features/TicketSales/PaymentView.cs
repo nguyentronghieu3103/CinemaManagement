@@ -27,7 +27,7 @@ public partial class PaymentView : UserControl
     private bool busy;
     private bool polling;
     private bool qrMayBePending;
-    private bool qrFailed;
+    private Guid? qrAttemptId;
     private Uri? checkoutUri;
     private bool recoverCash;
     private bool closed;
@@ -124,7 +124,7 @@ public partial class PaymentView : UserControl
         api = null;
         holdNotice = null;
         qrNotice = null;
-        qrMayBePending = qrFailed = recoverCash = closed = confirmed = false;
+        qrMayBePending = recoverCash = closed = confirmed = false;
         operatorName = null;
         orderBindingSource.DataSource = null;
         txtPhone.Clear();
@@ -190,7 +190,7 @@ public partial class PaymentView : UserControl
         bool canPay = validPoints && !confirmed && !busy && !recoverCash && hasTime && api is not null;
         bool cash = method == PaymentMethod.Cash;
         btnCash.Enabled = canPay;
-        btnQr.Enabled = canPay && !qrFailed && TotalDue >= 5_000 && (!qrMayBePending || picQr.Image is null);
+        btnQr.Enabled = canPay && TotalDue >= 5_000 && (!qrMayBePending || picQr.Image is null);
         cancelQr.Visible = !cash && qrMayBePending && hasTime;
         cancelQr.Enabled = canPay;
         btnBack.Enabled = !busy && !recoverCash && (!qrMayBePending || !hasTime);
@@ -328,6 +328,7 @@ public partial class PaymentView : UserControl
             if (!closed)
             {
                 ClearQr();
+                qrAttemptId = result.AttemptId;
                 if (!Uri.TryCreate(result.CheckoutUrl, UriKind.Absolute, out var uri) ||
                     uri.Scheme != Uri.UriSchemeHttps || uri.Host != "sandbox.vnpayment.vn")
                     throw new JsonException("Invalid VNPAY checkout URL.");
@@ -339,7 +340,6 @@ public partial class PaymentView : UserControl
         }
         catch (PosPaymentApiException ex)
         {
-            qrFailed |= ex.Code == "vnpay_cancelled";
             qrMayBePending = wasPending || ex.Code is "draft_unavailable" or "vnpay_existing_payment";
             qrNotice = ex.Message;
         }
@@ -409,7 +409,7 @@ public partial class PaymentView : UserControl
         RefreshPayment();
         try
         {
-            var status = await client.CancelVnpayQrAsync(hold.OrderId, CancellationToken.None);
+            var status = await client.CancelVnpayQrAsync(hold.OrderId, qrAttemptId, CancellationToken.None);
             if (status.Sale is { } sale)
             {
                 Complete(current, sale);
@@ -422,7 +422,6 @@ public partial class PaymentView : UserControl
                 return;
             }
             qrMayBePending = false;
-            qrFailed = true;
             ClearQr();
             qrNotice = "Mã QR đã hủy.";
             holdNotice = null;
@@ -449,11 +448,12 @@ public partial class PaymentView : UserControl
             return;
 
         polling = true;
+        var polledAttemptId = qrAttemptId;
         nextPoll = DateTimeOffset.UtcNow.AddSeconds(2);
         try
         {
             var status = await client.GetPaymentStatusAsync(hold.OrderId, CancellationToken.None);
-            if (order != current || busy || !Visible)
+            if (order != current || busy || !Visible || qrAttemptId != polledAttemptId)
                 return;
             if (status.Sale is { } sale)
             {
@@ -478,14 +478,13 @@ public partial class PaymentView : UserControl
             if (status.State is "Expired" or "Cancelled" or "Review" or "Failed")
             {
                 closed = status.State != "Failed";
-                qrFailed = status.State == "Failed";
                 qrMayBePending &= status.State == "Expired";
                 ClearQr();
                 qrNotice = status.State switch
                 {
                     "Expired" => $"Đã hết thời gian giữ {HeldItem}.",
                     "Review" => "VNPAY cần đối soát. Chưa thu thêm tiền.",
-                    "Failed" => "VNPAY chưa thanh toán thành công. Có thể chọn tiền mặt.",
+                    "Failed" => "VNPAY chưa thanh toán thành công. Có thể tạo mã QR mới hoặc chọn tiền mặt.",
                     _ => "Lượt thanh toán đã hủy."
                 };
                 if (status.State == "Review")
@@ -498,7 +497,7 @@ public partial class PaymentView : UserControl
         }
         catch (Exception ex) when (IsRequestError(ex))
         {
-            if (order == current && !busy)
+            if (order == current && !busy && qrAttemptId == polledAttemptId)
             {
                 string message = RequestMessage(ex, "Mất kết nối. Đang thử kiểm tra lại…");
                 if (recoverCash)
@@ -519,6 +518,7 @@ public partial class PaymentView : UserControl
 
     private void ClearQr()
     {
+        qrAttemptId = null;
         checkoutUri = null;
         var previous = picQr.Image;
         picQr.Image = null;

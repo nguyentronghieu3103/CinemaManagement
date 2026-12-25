@@ -70,5 +70,5 @@ public sealed class ProductRepository(CinemaDbContext db)
                 product.IsActive, product.IsAvailableAtPos, product.IsAvailableOnline,
                 db.StockMovements.Where(entry => entry.ProductId == product.ProductId && entry.MovementType == "Receipt")
                     .OrderByDescending(entry => entry.CreatedAtUtc).ThenByDescending(entry => entry.StockMovementId)
-                    .Select(entry => entry.SupplierName).FirstOrDefault()));
+                    .Select(entry => entry.SupplierName).FirstOrDefault(), product.ImageUrl));
 }

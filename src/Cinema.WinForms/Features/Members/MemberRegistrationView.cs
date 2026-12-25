@@ -1,3 +1,4 @@
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.Features.Members;
@@ -10,6 +11,7 @@ public partial class MemberRegistrationView : UserControl
     public MemberRegistrationView()
     {
         InitializeComponent();
+        lblInitialPoints.Text = $"Bạc · {PosMemberPolicy.WelcomePoints} điểm";
         txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
         txtFullName.TextChanged += (_, _) => errors.SetError(FieldAnchor(txtFullName), string.Empty);
         txtPhone.TextChanged += (_, _) => errors.SetError(FieldAnchor(txtPhone), string.Empty);

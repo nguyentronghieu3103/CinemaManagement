@@ -1,6 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -30,7 +31,7 @@ namespace Cinema.WinForms.Features.Members
             cboTier.Items.AddRange(["Bạc", "Vàng", "Kim cương"]);
             cboTier.SelectedIndex = 0;
             cboTier.Enabled = false; // Hạng khởi tạo luôn là Bạc theo chính sách hệ thống
-            numPoints.Value = 0;
+            numPoints.Value = PosMemberPolicy.WelcomePoints;
             numPoints.Enabled = false;
 
             txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);

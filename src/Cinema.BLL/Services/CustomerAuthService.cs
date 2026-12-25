@@ -313,18 +313,8 @@ public sealed class CustomerAuthService(
                     IsActive = true,
                     JoinedAtUtc = nowUtc
                 };
+                MemberWelcomePoints.Add(member, account.UserAccountId, welcomeNote, nowUtc);
                 db.Members.Add(member);
-                await db.SaveChangesAsync(ct);
-                db.PointTransactions.Add(new PointTransaction
-                {
-                    MemberId = member.MemberId,
-                    EntryType = "Adjust",
-                    TierPointsDelta = 50,
-                    SpendablePointsDelta = 50,
-                    Note = welcomeNote,
-                    CreatedByUserId = account.UserAccountId,
-                    CreatedAtUtc = nowUtc
-                });
                 await db.SaveChangesAsync(ct);
                 await db.Entry(member).ReloadAsync(ct);
             }

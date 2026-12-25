@@ -30,8 +30,10 @@ public partial class CinemaDbContext
         });
         modelBuilder.Entity<PosVnpayPayment>(entity =>
         {
-            entity.HasKey(payment => payment.OrderId);
-            entity.Property(payment => payment.OrderId).ValueGeneratedNever();
+            entity.HasKey(payment => payment.AttemptId);
+            entity.Property(payment => payment.AttemptId).ValueGeneratedNever();
+            entity.HasIndex(payment => payment.OrderId).IsUnique().HasFilter("[Cancelled] = 0")
+                .HasDatabaseName("UX_PosVnpayPayments_CurrentOrder");
             entity.Property(payment => payment.Amount).HasPrecision(19, 0);
             entity.Property(payment => payment.FreeTicketDiscount).HasPrecision(19, 0);
             entity.Property(payment => payment.CreatedAtUtc).HasPrecision(0);

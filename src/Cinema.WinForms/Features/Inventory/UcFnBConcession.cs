@@ -77,6 +77,7 @@ namespace Cinema.WinForms.Features.Inventory
             gridMenu.Columns.Insert(colMEdit.Index, colMAtPos);
             gridMenu.Columns.Insert(colMEdit.Index, colMOnline);
             gridMenu.Columns.Add(colMAdjust);
+            gridHist.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ghi chú", ReadOnly = true, FillWeight = 140 });
             colMSupplier.FillWeight = 95;
             btnAddImport.Enabled = false;
 
@@ -244,9 +245,14 @@ namespace Cinema.WinForms.Features.Inventory
             gridHist.SuspendLayout();
             gridHist.Rows.Clear();
             foreach (var receipt in receipts.Where(item => search.Length == 0 ||
-                         Contains(item.Code, search) || Contains(item.Product, search) || Contains(item.Supplier, search)))
-                gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yyyy HH:mm"), receipt.Supplier,
-                    receipt.Product, (receipt.UnitCost is null && receipt.Quantity > 0 ? "+" : string.Empty) + ManagerUi.Number(receipt.Quantity), ManagerUi.Money(receipt.Total), receipt.CreatedBy);
+                         Contains(item.Code, search) || Contains(item.Product, search) || Contains(item.Supplier, search) ||
+                         Contains(item.Note, search)))
+            {
+                int row = gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yyyy HH:mm"), receipt.Supplier,
+                    receipt.Product, (receipt.UnitCost is null && receipt.Quantity > 0 ? "+" : string.Empty) + ManagerUi.Number(receipt.Quantity),
+                    ManagerUi.Money(receipt.Total), receipt.CreatedBy, receipt.Note ?? string.Empty);
+                gridHist.Rows[row].Cells[^1].ToolTipText = receipt.Note ?? string.Empty;
+            }
             gridHist.ResumeLayout();
         }
 

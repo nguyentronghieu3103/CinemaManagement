@@ -2,6 +2,7 @@ namespace Cinema.Shared;
 
 public static class PosMemberPolicy
 {
+    public const int WelcomePoints = 50;
     public const int PointsPerDiscount = 100;
     public const decimal DiscountPerPoint = 100m;
     public const decimal AmountPerPoint = 1_000m;

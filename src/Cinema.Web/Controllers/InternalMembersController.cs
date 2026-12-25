@@ -28,9 +28,11 @@ public sealed class InternalMembersController(PosMemberService members) : Contro
     [HttpPost]
     public async Task<ActionResult<PosMemberProfile>> Register(PosMemberRegistration request, CancellationToken ct)
     {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int actor))
+            return Unauthorized();
         try
         {
-            var result = await members.RegisterAsync(request, ct);
+            var result = await members.RegisterAsync(request, actor, ct);
             return CreatedAtAction(nameof(Get), new { id = result.MemberId }, result);
         }
         catch (PosMemberException ex)

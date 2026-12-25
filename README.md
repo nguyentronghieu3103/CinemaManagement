@@ -6,6 +6,8 @@
 2. Với database hiện có, chạy các script còn thiếu đến `17_Reconcile_Disrupted_Refunds.sql` và `19_Grant_Manager_Approval_Permissions.sql` trước khi cập nhật ứng dụng. Script 19 cấp cho Quản lý hai quyền "Duyệt hoàn tiền" và "Duyệt ca"; mỗi database chỉ cấp một lần.
 3. Cấu hình `ConnectionStrings:CinemaManagement` cho `Cinema.Web`. Có thể dùng profile `Cinema.WinForms + API` trong solution.
 
+Chạy `20_Allow_Pos_Vnpay_Retries.sql` trước khi cập nhật API và POS. Script giữ lịch sử QR cũ để đối soát khi tạo mã VNPAY mới trên cùng đơn.
+
 Đặt vé và mua thêm bắp nước trực tuyến dùng VNPAY Sandbox. Cấu hình `Vnpay:TmnCode`, `Vnpay:HashSecret`, `Vnpay:ReturnUrl` và IPN `/payments/vnpay/ipn` với cổng sandbox. IPN xác nhận giao dịch trước khi hệ thống ghi nhận đã trả tiền. Đơn miễn phí có thể hoàn tất ngay. Màn **Đối soát VNPAY** trong WinForms ghi nhận kết quả kiểm tra hoặc khoản hoàn đã thực hiện ngoài ứng dụng.
 
 Sau khi nâng cấp, vào **Quản trị → Đối soát đơn Web cũ** để kiểm tra chứng từ của các đơn bị đánh dấu. Đơn đang chờ xác minh bị khóa sử dụng vé, mua thêm và hoàn tiền. Nếu xác nhận chưa thu, hệ thống hủy vé chưa sử dụng và giữ lại nhật ký đối soát.
