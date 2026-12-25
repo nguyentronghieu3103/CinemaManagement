@@ -134,6 +134,9 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         if (showtime.StartsAtUtc <= DateTime.UtcNow)
             throw new BusinessRuleException("showtime_started", "Suất đã bắt đầu, không thể đổi giá.");
 
+        // null là giữ tên cũ; chuỗi trống là người dùng đã xóa tên.
+        if (input.Surcharge > 0 && input.SurchargeName is not null && string.IsNullOrWhiteSpace(input.SurchargeName))
+            throw BusinessRuleException.Invalid("invalid_surcharge_name", "Nhập tên phụ thu khi có tiền phụ thu.");
         string? requestedName = string.IsNullOrWhiteSpace(input.SurchargeName) ? null : input.SurchargeName.Trim();
         if (requestedName is { Length: > ManagerPricingInput.MaxSurchargeNameLength })
             throw BusinessRuleException.Invalid("invalid_surcharge_name",

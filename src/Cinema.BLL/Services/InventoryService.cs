@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
@@ -50,6 +51,7 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
             IsAvailableOnline = true
         };
         await using var transaction = await products.BeginTransactionAsync(ct);
+        await EnsureNewNamesAsync([clean.Name], null, ct);
         products.Add(product);
         await products.SaveAsync(ct);
         await ApplyFlagsAfterInsertAsync(product, input, ct);
@@ -60,7 +62,11 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
     public async Task<ManagerProductRow> UpdateAsync(int id, ManagerProductInput input, CancellationToken ct)
     {
         var clean = Validate(input);
+        await using var transaction = await products.BeginTransactionAsync(ct);
         var product = await TrackedAsync(id, ct);
+        // Chỉ kiểm tra khi đổi tên, để món đã lỡ trùng tên từ trước vẫn sửa được giá.
+        if (!ManagerProductName.Same(product.ProductName, clean.Name))
+            await EnsureNewNamesAsync([clean.Name], id, ct);
         if (!string.IsNullOrWhiteSpace(input.Code))
         {
             string code = input.Code.Trim().ToUpperInvariant();
@@ -80,6 +86,7 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         product.SalePrice = input.SalePrice;
         SetSale(product, input.IsActive, input.IsAvailableAtPos, input.IsAvailableOnline);
         await products.SaveAsync(ct);
+        await transaction.CommitAsync(ct);
         return await RowAsync(id, ct);
     }
 
@@ -89,7 +96,10 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         if (input is null)
             throw BusinessRuleException.Invalid("invalid_sale", "Thiếu trạng thái bán.");
         var product = await TrackedAsync(id, ct);
-        ValidatePrice(product.ListPrice, product.SalePrice, input.AtPos || input.Online);
+        // Chỉ đòi giá khi mở bán thêm, để luôn ngừng bán được món đang có giá 0 đ.
+        bool opening = input.AtPos && !(product.IsActive && product.IsAvailableAtPos) ||
+                       input.Online && !(product.IsActive && product.IsAvailableOnline);
+        ValidatePrice(product.ListPrice, product.SalePrice, opening);
         SetSale(product, product.IsActive, input.AtPos, input.Online);
         await products.SaveAsync(ct);
         return await RowAsync(id, ct);
@@ -167,6 +177,8 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
             if (line.ProductId is null && (string.IsNullOrWhiteSpace(line.NewProductName) ||
                                            !ManagerProductCategory.All.Contains(line.NewProductCategory ?? string.Empty)))
                 throw BusinessRuleException.Invalid("invalid_product", "Mỗi dòng phải chọn món có sẵn hoặc nhập tên và nhóm món mới.");
+            if (line.ProductId is null && line.NewProductName!.Trim().Length > ManagerProductName.MaxLength)
+                throw BusinessRuleException.Invalid("invalid_name", $"Tên món tối đa {ManagerProductName.MaxLength} ký tự.");
         }
 
         var existingIds = lines.Where(line => line.ProductId is not null).Select(line => line.ProductId!.Value)
@@ -174,12 +186,16 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
         if (existingIds.Length > 0 && (await products.ExistingIdsAsync(existingIds, ct)).Count != existingIds.Length)
             throw BusinessRuleException.NotFound("product_not_found", "Có món không còn tồn tại. Hãy tải lại danh mục.");
 
-        string code = $"PN-{DateTime.UtcNow.Add(CinemaLocalTime.Offset):yyMMddHHmmss}";
+        // Đuôi ngẫu nhiên để hai phiếu lưu trong cùng một giây không trùng mã.
+        string code = $"PN-{DateTime.UtcNow.Add(CinemaLocalTime.Offset):yyMMddHHmmss}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(2))}";
         string movementNote = note is null ? code : $"{code} - {note}";
 
         var movements = new List<StockMovement>();
         await using (var transaction = await products.BeginTransactionAsync(ct))
         {
+            var newNames = lines.Where(line => line.ProductId is null).Select(line => line.NewProductName!.Trim()).ToArray();
+            if (newNames.Length > 0)
+                await EnsureNewNamesAsync(newNames, null, ct);
             var created = new List<Product>();
             var productIds = new List<int>();
             foreach (var line in lines)
@@ -191,8 +207,6 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
                 }
 
                 string name = line.NewProductName!.Trim();
-                if (name.Length > 160)
-                    name = name[..160];
                 var details = ValidateProductDetails(line.NewProductDescription, line.NewProductImageUrl);
                 var product = new Product
                 {
@@ -254,6 +268,24 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
     private async Task<Product> TrackedAsync(int id, CancellationToken ct) =>
         await products.TrackedAsync(id, ct)
         ?? throw BusinessRuleException.NotFound("product_not_found", "Không tìm thấy món.");
+
+    /// <summary>
+    /// Báo lỗi khi tên trùng món đã có hoặc trùng nhau trong cùng phiếu. Gọi trong transaction:
+    /// khóa giữ đến khi commit nên hai máy không cùng lúc tạo ra một tên.
+    /// </summary>
+    private async Task EnsureNewNamesAsync(IReadOnlyList<string> names, int? exceptId, CancellationToken ct)
+    {
+        await PosSeatHoldService.LockResourceAsync(db, "Cinema.ProductNames", ct);
+        var existing = await products.NamesAsync(ct);
+        for (int i = 0; i < names.Count; i++)
+        {
+            string name = names[i];
+            if (existing.FirstOrDefault(item => item.Id != exceptId && ManagerProductName.Same(item.Name, name)) is { } match)
+                throw new BusinessRuleException("duplicate_name", $"Món \"{match.Name}\" đã có trong danh mục (mã {match.Code}).");
+            if (names.Take(i).Any(other => ManagerProductName.Same(other, name)))
+                throw new BusinessRuleException("duplicate_name", $"Món mới \"{name}\" bị nhập hai lần trong phiếu.");
+        }
+    }
 
     /// <summary>
     /// Cột IsActive/IsAvailableAtPos có giá trị mặc định 1 trong CSDL; EF bỏ qua giá trị false khi INSERT.
@@ -335,6 +367,8 @@ public sealed class InventoryService(ProductRepository products, PosConcessionSe
             throw BusinessRuleException.Invalid("invalid_price", "Giá niêm yết phải là số nguyên không âm.");
         if (salePrice is { } sale && (sale < 0 || sale > listPrice || sale != decimal.Truncate(sale)))
             throw BusinessRuleException.Invalid("invalid_price", "Giá khuyến mãi phải từ 0 đến giá niêm yết.");
+        if (onSale && salePrice == 0)
+            throw BusinessRuleException.Invalid("price_missing", "Giá sau giảm phải lớn hơn 0 đ khi món đang mở bán.");
     }
 
     private static ManagerReceiptRow Receipt(ReceiptFact fact)

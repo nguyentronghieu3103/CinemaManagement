@@ -1,3 +1,4 @@
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -17,6 +18,7 @@ internal sealed class EditMemberModal : Form
     private readonly TextBox phone = new() { MaxLength = 10 };
     private readonly TextBox email = new() { MaxLength = 254 };
     private readonly TextBox reason = new() { MaxLength = 400, PlaceholderText = "Bắt buộc khi đổi số điện thoại hoặc email" };
+    private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
     private readonly Button save = UiTheme.PrimaryButton("Lưu");
 
     internal EditMemberModal(InternalManagerApiClient api, ManagerMemberRow member)
@@ -50,8 +52,8 @@ internal sealed class EditMemberModal : Form
                 : "Khách chưa có tài khoản web. Đổi số điện thoại hoặc email thì phải ghi lý do."
         });
 
-        birth.MaxDate = DateTime.Today;
-        birth.MinDate = DateTime.Today.AddYears(-120);
+        birth.MaxDate = CustomerProfileRules.LatestBirthDate.ToDateTime(TimeOnly.MinValue);
+        birth.MinDate = CustomerProfileRules.EarliestBirthDate.ToDateTime(TimeOnly.MinValue);
         var value = member.BirthDate?.ToDateTime(TimeOnly.MinValue);
         bool valid = value >= birth.MinDate && value <= birth.MaxDate;
         birth.Value = valid ? value!.Value : birth.MaxDate;
@@ -71,9 +73,14 @@ internal sealed class EditMemberModal : Form
         CancelButton = back;
         Controls.AddRange([save, back]);
         foreach (var input in new[] { name, phone, email, reason })
-            input.TextChanged += (_, _) => UpdateState();
+            input.TextChanged += (_, _) =>
+            {
+                errors.SetError(input, string.Empty);
+                UpdateState();
+            };
+        phone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar);
         save.Click += async (_, _) => await SaveAsync();
-        FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); };
+        FormClosed += (_, _) => { lifetime.Cancel(); lifetime.Dispose(); errors.Dispose(); };
         UpdateState();
     }
 
@@ -84,8 +91,25 @@ internal sealed class EditMemberModal : Form
         save.Enabled = name.Text.Trim().Length > 0 && (!contactChanged || reason.Text.Trim().Length > 0);
     }
 
+    /// <summary>Thông tin giữ nguyên như đã lưu thì không kiểm tra lại, để hồ sơ cũ vẫn sửa được phần khác.</summary>
+    private bool ValidateInput()
+    {
+        errors.Clear();
+        string newName = name.Text.Trim(), newPhone = phone.Text.Trim(), newEmail = email.Text.Trim();
+        if (newName != member.Name && !CustomerProfileRules.IsNameValid(newName))
+            errors.SetError(name, CustomerProfileRules.NameMessage);
+        if (newPhone != member.Phone && !CustomerPhoneRules.IsValid(newPhone))
+            errors.SetError(phone, CustomerPhoneRules.InvalidNumberMessage);
+        if (newEmail.Length > 0 && !string.Equals(newEmail, member.Email, StringComparison.OrdinalIgnoreCase) &&
+            !CustomerProfileRules.IsEmailValid(newEmail))
+            errors.SetError(email, CustomerProfileRules.EmailMessage);
+        return !errors.HasErrors;
+    }
+
     private async Task SaveAsync()
     {
+        if (!ValidateInput())
+            return;
         save.Enabled = false;
         var input = new ManagerMemberEdit(name.Text.Trim(), birth.Checked ? DateOnly.FromDateTime(birth.Value) : null,
             phone.Text.Trim(), email.Text.Trim(), reason.Text.Trim(),

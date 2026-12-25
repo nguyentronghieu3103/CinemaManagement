@@ -156,7 +156,7 @@ namespace Cinema.WinForms.Features.Pricing
             //
             this.txtSurchargeName.Location = new System.Drawing.Point(24, 284);
             this.txtSurchargeName.Name = "txtSurchargeName";
-            this.txtSurchargeName.PlaceholderText = "Phụ thu suất";
+            this.txtSurchargeName.PlaceholderText = "Ví dụ: Phụ thu 3D";
             this.txtSurchargeName.Size = new System.Drawing.Size(380, 25);
             this.txtSurchargeName.TabIndex = 8;
             // 

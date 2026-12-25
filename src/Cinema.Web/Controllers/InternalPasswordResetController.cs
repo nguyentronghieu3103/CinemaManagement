@@ -41,6 +41,16 @@ public sealed class InternalPasswordResetController(
     }
 
     [HttpPost("complete")]
-    public async Task<IActionResult> Complete(InternalPasswordResetCompletion input, CancellationToken ct) =>
-        await service.CompleteAsync(input.ResetToken, input.NewPassword, ct) ? NoContent() : BadRequest();
+    public async Task<IActionResult> Complete(InternalPasswordResetCompletion input, CancellationToken ct)
+    {
+        try
+        {
+            return await service.CompleteAsync(input.ResetToken, input.NewPassword, ct) ? NoContent() : BadRequest();
+        }
+        catch (BusinessRuleException ex)
+        {
+            return Problem(statusCode: ex.Status, detail: ex.Message,
+                extensions: new Dictionary<string, object?> { ["code"] = ex.Code });
+        }
+    }
 }

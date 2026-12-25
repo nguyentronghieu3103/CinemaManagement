@@ -1,5 +1,6 @@
 ﻿using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +13,8 @@ public sealed class InternalAuthService(
 {
     public async Task ChangePasswordAsync(int userId, string current, string next, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(next) || next.Length is < 12 or > 128 ||
-            !next.Any(char.IsUpper) || !next.Any(char.IsLower) || !next.Any(char.IsDigit))
-            throw BusinessRuleException.Invalid("weak_password", "Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");
+        if (!InternalPasswordRules.IsValid(next))
+            throw BusinessRuleException.Invalid("weak_password", InternalPasswordRules.ErrorMessage);
         var account = await db.UserAccounts.SingleOrDefaultAsync(x => x.UserAccountId == userId, ct)
             ?? throw BusinessRuleException.NotFound("account_not_found", "Không tìm thấy tài khoản.");
         if (passwordHasher.VerifyHashedPassword(account, account.PasswordHash, current) == PasswordVerificationResult.Failed)

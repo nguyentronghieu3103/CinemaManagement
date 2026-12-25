@@ -1058,9 +1058,19 @@ window.StorylinePendingPayments = {
 window.StorylineValidator = {
     cleanPhone(v) { return String(v || "").replace(/[\s.-]/g, ""); },
     isValidPhone(v) { return /^(03|05|07|08|09)\d{8}$/.test(this.cleanPhone(v)); },
-    isValidEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim()); },
+    isValidEmail(v) { const s = String(v || "").trim(); return s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s); },
     isValidOtp(v) { return /^\d{6}$/.test(String(v || "").trim()); },
-    isValidName(v) { return String(v || "").trim().length >= 2; },
+    NAME_MSG: "Họ tên phải từ 2 đến 120 ký tự.",
+    isValidName(v) { const n = String(v || "").trim().length; return n >= 2 && n <= 120; },
+    // Ngày nhập dở có value rỗng nên phải xem validity. Trả về chuỗi rỗng khi hợp lệ hoặc để trống.
+    birthDateError(input) {
+        if (input.validity.badInput) return "Ngày sinh chưa nhập đủ hoặc không hợp lệ.";
+        if (!input.value) return "";
+        const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+        const oldest = String(Number(today.slice(0, 4)) - 120) + today.slice(4);
+        return input.value > today || input.value < oldest
+            ? "Ngày sinh phải từ hôm nay trở về trước và không quá 120 năm." : "";
+    },
     passwordChecks(pw) {
         const s = String(pw || "");
         return {

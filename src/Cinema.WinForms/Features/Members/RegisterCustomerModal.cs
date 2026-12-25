@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
@@ -30,7 +29,14 @@ namespace Cinema.WinForms.Features.Members
             errors.ContainerControl = this;
             cmbGender.SelectedIndex = 0;
 
-            txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
+            txtName.MaxLength = CustomerProfileRules.NameMaxLength;
+            txtPhone.MaxLength = 10;
+            txtEmail.MaxLength = CustomerProfileRules.EmailMaxLength;
+            dtpBirthDate.MaxDate = CustomerProfileRules.LatestBirthDate.ToDateTime(TimeOnly.MinValue);
+            dtpBirthDate.MinDate = CustomerProfileRules.EarliestBirthDate.ToDateTime(TimeOnly.MinValue);
+            dtpBirthDate.Value = dtpBirthDate.MaxDate;
+            dtpBirthDate.Checked = false;
+            txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar);
             txtName.TextChanged += (_, _) => errors.SetError(txtName, string.Empty);
             txtPhone.TextChanged += (_, _) => errors.SetError(txtPhone, string.Empty);
             txtEmail.TextChanged += (_, _) => errors.SetError(txtEmail, string.Empty);
@@ -49,19 +55,19 @@ namespace Cinema.WinForms.Features.Members
             string email = txtEmail.Text.Trim();
 
             bool valid = true;
-            if (name.Length < 2 || name.Length > 120)
+            if (!CustomerProfileRules.IsNameValid(name))
             {
-                errors.SetError(txtName, "Nhập họ tên từ 2 đến 120 ký tự.");
+                errors.SetError(txtName, CustomerProfileRules.NameMessage);
                 valid = false;
             }
-            if (!Regex.IsMatch(phone, @"^0\d{9}$"))
+            if (!CustomerPhoneRules.IsValid(phone))
             {
-                errors.SetError(txtPhone, "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+                errors.SetError(txtPhone, CustomerPhoneRules.InvalidNumberMessage);
                 valid = false;
             }
-            if (email.Length > 0 && !Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            if (email.Length > 0 && !CustomerProfileRules.IsEmailValid(email))
             {
-                errors.SetError(txtEmail, "Email không đúng định dạng (ví dụ: ten@domain.vn).");
+                errors.SetError(txtEmail, CustomerProfileRules.EmailMessage);
                 valid = false;
             }
             if (!chkConsent.Checked)

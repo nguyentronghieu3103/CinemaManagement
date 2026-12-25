@@ -57,11 +57,10 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
     {
         try
         {
-            string name = PosMemberService.ValidateName(input?.FullName);
-            if (!CustomerAuthService.IsBirthDateValid(input!.BirthDate))
-                throw BusinessRuleException.Invalid("invalid_member", "Ngày sinh không hợp lệ.");
+            PosMemberService.ValidateBirthDate(input.BirthDate);
             PosMemberService.ValidateGender(input.Gender);
             var member = await TrackedAsync(id, ct);
+            string name = PosMemberService.ValidateName(input.FullName, member.FullName);
             var changed = new List<string>();
             if (member.FullName != name)
             {
@@ -82,7 +81,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
                 if (member.UserAccountId is not null)
                     throw new BusinessRuleException("member_has_account",
                         "Khách đã có tài khoản web, số điện thoại và email do Admin đổi.");
-                var (phone, email) = PosMemberService.ValidateContact(input.Phone, input.Email);
+                var (phone, email) = PosMemberService.ValidateContact(input.Phone, input.Email, member);
                 reason = input.Reason?.Trim();
                 if (reason is not { Length: >= 1 and <= 400 })
                     throw BusinessRuleException.Invalid("reason_required", "Nhập lý do đổi số điện thoại hoặc email (tối đa 400 ký tự).");

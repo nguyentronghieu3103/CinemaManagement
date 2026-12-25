@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -54,7 +55,7 @@ internal sealed class ShiftOptionsDialog : Form
             () => DeleteSelectedRow(templates, "ca làm")), 0, 0);
         layout.Controls.Add(templates, 0, 1);
         layout.Controls.Add(SectionHeader("Quầy bán", "+ Thêm quầy", "Xóa quầy",
-            () => AddRow(terminals, [$"QUAY-{terminals.Rows.Count:D2}", $"Quầy vé {terminals.Rows.Count}", true]),
+            AddTerminal,
             () => DeleteSelectedRow(terminals, "quầy bán")), 0, 2);
         layout.Controls.Add(terminals, 0, 3);
 
@@ -115,6 +116,18 @@ internal sealed class ShiftOptionsDialog : Form
         grid.BeginEdit(true);
     }
 
+    /// <summary>Gợi ý số quầy nhỏ nhất chưa dùng.</summary>
+    private void AddTerminal()
+    {
+        terminals.EndEdit();
+        var used = terminals.Rows.Cast<DataGridViewRow>().Select(row => CellText(row, "code"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int number = 1;
+        while (used.Contains($"QUAY-{number:D2}"))
+            number++;
+        AddRow(terminals, [$"QUAY-{number:D2}", $"Quầy vé {number}", true]);
+    }
+
     private void DeleteSelectedRow(DataGridView grid, string itemLabel)
     {
         grid.EndEdit();
@@ -139,7 +152,13 @@ internal sealed class ShiftOptionsDialog : Form
                 continue;
             string label = CellText(row, "label");
             if (label.Length == 0)
-                continue;
+            {
+                // Dòng mới còn trống hoàn toàn thì bỏ qua, vì chưa có gì để mất.
+                if (row.Tag is null && CellText(row, "start").Length == 0 && CellText(row, "end").Length == 0)
+                    continue;
+                ShowRowError(row, "label", "Tên ca không được để trống. Muốn bỏ ca này, hãy bấm \"Xóa ca\".");
+                return;
+            }
             if (!seenShifts.Add(label))
             {
                 MessageBox.Show(this, $"Tên ca \"{label}\" bị trùng. Vui lòng đặt tên khác nhau.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -166,11 +185,17 @@ internal sealed class ShiftOptionsDialog : Form
                 continue;
             string code = CellText(row, "code").ToUpperInvariant();
             string name = CellText(row, "name");
-            if (code.Length == 0 && name.Length == 0)
+            if (row.Tag is null && code.Length == 0 && name.Length == 0)
                 continue;
             if (code.Length == 0 || name.Length == 0)
             {
-                MessageBox.Show(this, "Mỗi quầy bán cần nhập đầy đủ cả Mã quầy và Tên quầy.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ShowRowError(row, code.Length == 0 ? "code" : "name",
+                    "Mỗi quầy bán cần nhập đầy đủ cả Mã quầy và Tên quầy. Muốn bỏ quầy này, hãy bấm \"Xóa quầy\".");
+                return;
+            }
+            if (!PosShiftRules.IsValidTerminalCode(code))
+            {
+                ShowRowError(row, "code", $"Mã quầy \"{code}\" không hợp lệ. {PosShiftRules.TerminalCodeError}");
                 return;
             }
             if (!seenCodes.Add(code))
@@ -189,6 +214,16 @@ internal sealed class ShiftOptionsDialog : Form
         MessageBox.Show(this, "Đã lưu ca làm và quầy bán. Nhân viên sẽ chọn trong danh sách này khi mở ca.", Text,
             MessageBoxButtons.OK, MessageBoxIcon.Information);
         DialogResult = DialogResult.OK;
+    }
+
+    /// <summary>Báo lỗi và đưa con trỏ tới ô cần sửa.</summary>
+    private void ShowRowError(DataGridViewRow row, string column, string message)
+    {
+        MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (row.DataGridView is not { } grid)
+            return;
+        grid.Focus();
+        grid.CurrentCell = row.Cells[column];
     }
 
     private static string CellText(DataGridViewRow row, string column) => row.Cells[column].Value?.ToString()?.Trim() ?? "";

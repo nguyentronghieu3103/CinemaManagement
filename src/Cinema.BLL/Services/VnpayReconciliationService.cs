@@ -22,9 +22,10 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
     {
         string reference = input.Reference?.Trim() ?? "";
         string note = input.Note?.Trim() ?? "";
-        if (reference.Length is < 1 or > 100 || note.Length is < 1 or > 400 ||
-            reference.StartsWith("WEB-", StringComparison.OrdinalIgnoreCase))
-            throw BusinessRuleException.Invalid("review_evidence_required", "Nhập mã chứng từ đối soát thực tế và ghi chú.");
+        if (PaymentReviewRules.LegacyReferenceError(reference) is { } referenceError)
+            throw BusinessRuleException.Invalid("review_evidence_required", referenceError);
+        if (PaymentReviewRules.NoteError(note) is { } noteError)
+            throw BusinessRuleException.Invalid("review_note_required", noteError);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PosOrderService.LockRefundAsync(db, id, ct);
@@ -209,16 +210,17 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
     {
         string reference = input.Reference?.Trim() ?? "";
         string note = input.Note?.Trim() ?? "";
-        if (input.Refunded && reference.Length == 0)
-            throw BusinessRuleException.Invalid("review_evidence_required", "Đã hoàn tiền thì phải nhập mã giao dịch hoàn.");
-        if (reference.Length > 100)
-            throw BusinessRuleException.Invalid("review_evidence_required", "Mã đối soát tối đa 100 ký tự.");
-        if (note.Length is < 1 or > 400)
-            throw BusinessRuleException.Invalid("review_note_required", "Nhập ghi chú đối soát (tối đa 400 ký tự).");
+        if (PaymentReviewRules.ReferenceError(input.Refunded, reference) is { } referenceError)
+            throw BusinessRuleException.Invalid("review_evidence_required", referenceError);
+        if (PaymentReviewRules.NoteError(note) is { } noteError)
+            throw BusinessRuleException.Invalid("review_note_required", noteError);
 
         var now = DateTime.UtcNow;
         string state = input.Refunded ? "Resolved" : "Failed";
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Hai người cùng ghi một mã thì người sau phải thấy nhật ký của người trước.
+        if (input.Refunded)
+            await PosSeatHoldService.LockResourceAsync(db, "Cinema.VnpayReconciliation", ct);
         int updated = await db.WebVnpayPayments.Where(p => p.AttemptId == attemptId &&
                 (p.State == "Review" || p.State == "Waiting" && p.ExpiresAtUtc <= now))
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.State, state), ct);
@@ -228,6 +230,8 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
                 .ExecuteUpdateAsync(set => set.SetProperty(p => p.State, state), ct);
         if (updated == 0)
             throw new BusinessRuleException("review_changed", "Giao dịch không còn chờ đối soát. Tải lại danh sách.");
+        if (input.Refunded && await RefundReferenceUsedAsync(reference, ct))
+            throw new BusinessRuleException("reference_used", "Mã giao dịch hoàn này đã được ghi cho một đơn khác.");
 
         string? orderCode = await db.Orders.Where(order =>
                 db.WebVnpayPayments.Any(payment => payment.AttemptId == attemptId && payment.OrderId == order.OrderId) ||
@@ -241,4 +245,14 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    /// <summary>Mã hoàn khi đối soát chỉ nằm trong nhật ký, còn mã hoàn của yêu cầu hoàn vé nằm ở RefundRequests.</summary>
+    private async Task<bool> RefundReferenceUsedAsync(string reference, CancellationToken ct) =>
+        await db.RefundRequests.AnyAsync(r => r.BankRefundReference == reference, ct) ||
+        await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS [Value] FROM dbo.AuditLogs
+            WHERE ActionCode = 'VnpayReconciled' AND EntityType = 'VnpayPayment'
+              AND JSON_VALUE(DetailsJson, '$.Refunded') = 'true'
+              AND JSON_VALUE(DetailsJson, '$.Reference') = {reference}
+            """).SingleAsync(ct) > 0;
 }

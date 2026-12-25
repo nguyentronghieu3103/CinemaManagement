@@ -287,7 +287,7 @@ namespace Cinema.WinForms.Features.Inventory
             if (api is null)
                 return;
             bool opening = (sale.AtPos && !product.SellsAtPos) || (sale.Online && !product.SellsOnline);
-            if (opening && product.ListPrice == 0)
+            if (opening && product.PosPrice == 0)
             {
                 await EditAsync(product, sale);
                 return;

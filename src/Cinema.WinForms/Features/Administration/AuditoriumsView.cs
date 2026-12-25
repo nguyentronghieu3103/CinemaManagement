@@ -156,6 +156,11 @@ internal sealed class AuditoriumsView : AdminView
         private readonly NumericUpDown vipTo = AdminUi.Number(0, 26);
         private readonly NumericUpDown sweetboxRows = AdminUi.Number(0, 25);
 
+        // Khoảng VIP người dùng muốn; ô nhập được thu theo số hàng nhưng tăng lại số hàng thì trở về khoảng này.
+        private int wantedVipFrom = 4;
+        private int wantedVipTo = 8;
+        private bool fittingRows;
+
         internal AuditoriumDialog(ManagerAuditoriumRow? room, string suggestedCode, Func<AuditoriumDialog, Task> submit)
         {
             creating = room is null;
@@ -183,9 +188,23 @@ internal sealed class AuditoriumsView : AdminView
                 AdminUi.AddRow(grid, "Số hàng ghế đôi ở cuối", sweetboxRows, "mỗi ghế đôi chiếm 2 cột");
                 rows.Value = 10;
                 columns.Value = 12;
-                vipFrom.Value = 4;
-                vipTo.Value = 8;
                 sweetboxRows.Value = 1;
+                FitSpecialRows();
+                rows.ValueChanged += (_, _) => FitSpecialRows();
+                columns.ValueChanged += (_, _) => FitSpecialRows();
+                sweetboxRows.ValueChanged += (_, _) => FitSpecialRows();
+                vipFrom.ValueChanged += (_, _) =>
+                {
+                    if (fittingRows)
+                        return;
+                    wantedVipFrom = (int)vipFrom.Value;
+                    FitSpecialRows();
+                };
+                vipTo.ValueChanged += (_, _) =>
+                {
+                    if (!fittingRows)
+                        wantedVipTo = (int)vipTo.Value;
+                };
             }
             else
             {
@@ -233,6 +252,24 @@ internal sealed class AuditoriumsView : AdminView
                 if (saved)
                     DialogResult = DialogResult.OK;
             };
+        }
+
+        /// <summary>Giữ hàng ghế đôi và hàng VIP nằm gọn trong phòng: VIP luôn ở trước ghế đôi, "từ hàng" = 0 là không có VIP.</summary>
+        private void FitSpecialRows()
+        {
+            if (fittingRows)
+                return;
+            fittingRows = true;
+            sweetboxRows.Maximum = columns.Value < 2 ? 0 : rows.Value - 1;
+            int last = (int)(rows.Value - sweetboxRows.Value);
+            int from = wantedVipFrom <= last ? wantedVipFrom : 0;
+            vipTo.Minimum = 0;
+            vipFrom.Maximum = vipTo.Maximum = last;
+            vipFrom.Value = from;
+            vipTo.Value = from == 0 ? 0 : Math.Clamp(wantedVipTo, from, last);
+            vipTo.Minimum = from;
+            vipTo.Enabled = from > 0;
+            fittingRows = false;
         }
 
         internal AdminAuditoriumInput CreateInput => new("", name.Text.Trim(), supports3D.Checked,

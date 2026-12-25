@@ -78,6 +78,7 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         ValidateMovie(input?.Movie);
         ValidateLinks(input!.Movie);
         ValidateLicense(input.License, input.Movie.ReleaseDate);
+        EnsureReleaseNotBeforeLicense(input.Movie.ReleaseDate, input.License.LicenseStart);
         if (input.Movie.ReleaseDate < Today())
             throw BusinessRuleException.Invalid("invalid_release_date", "Ngày khởi chiếu không được trước hôm nay.");
 
@@ -124,6 +125,9 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
             ValidateLicense(license, info.ReleaseDate);
         else if (info.ReleaseDate != movie.ReleaseDate)
             EnsureReleaseWithinLicense(info.ReleaseDate, license.LicenseEnd);
+        // Hai ngày giữ nguyên thì không kiểm tra, để phim cũ vẫn tạm khóa hoặc sửa thông tin khác được.
+        if (info.ReleaseDate != movie.ReleaseDate || license.LicenseStart != movie.LicenseStartDate)
+            EnsureReleaseNotBeforeLicense(info.ReleaseDate, license.LicenseStart);
 
         if (info.DurationMinutes != movie.DurationMinutes)
             await EnsureNoneAsync(upcoming, "movie_has_showtimes",
@@ -309,10 +313,10 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
             throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Số hàng ghế đôi phải nhỏ hơn tổng số hàng.");
         if (input.SweetboxRows > 0 && input.Columns < 2)
             throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Ghế đôi cần ít nhất 2 cột.");
-        bool hasVip = input.VipFromRow > 0 || input.VipToRow > 0;
+        bool hasVip = input.VipFromRow != 0; // 0 = phòng không có hàng VIP
         int firstSweetboxRow = input.Rows - input.SweetboxRows + 1;
         if (hasVip && (input.VipFromRow < 1 || input.VipToRow < input.VipFromRow || input.VipToRow >= firstSweetboxRow))
-            throw BusinessRuleException.Invalid("invalid_vip_rows", "Khoảng hàng VIP không hợp lệ hoặc chồng lên hàng ghế đôi.");
+            throw BusinessRuleException.Invalid("invalid_vip_rows", "Hàng VIP phải nằm trước các hàng ghế đôi, và \"đến hàng\" không được nhỏ hơn \"từ hàng\".");
         if (await db.Auditoriums.AnyAsync(a => a.AuditoriumCode == code, ct))
             throw new BusinessRuleException("room_code_exists", $"Mã phòng {code} đã tồn tại.");
 
@@ -516,6 +520,13 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
     {
         if (releaseDate > licenseEnd)
             throw BusinessRuleException.Invalid("release_after_license", "Ngày khởi chiếu không được sau ngày hết hạn bản quyền.");
+    }
+
+    /// <summary>Phim đã khởi chiếu từ trước được bỏ qua, để ký lại bản quyền với kỳ hạn mới.</summary>
+    private static void EnsureReleaseNotBeforeLicense(DateOnly? releaseDate, DateOnly? licenseStart)
+    {
+        if (releaseDate >= Today() && releaseDate < licenseStart)
+            throw BusinessRuleException.Invalid("release_before_license", "Ngày khởi chiếu không được trước ngày bắt đầu bản quyền.");
     }
 
     private async Task ApplyLicenseAsync(int actor, Movie movie, AdminMovieLicenseInput input, CancellationToken ct)

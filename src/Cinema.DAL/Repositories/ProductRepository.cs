@@ -9,6 +9,8 @@ namespace Cinema.DAL.Repositories;
 public sealed record ReceiptFact(int MovementId, string? Note, DateTime CreatedAtUtc, string? Supplier,
     string Product, int Quantity, decimal? UnitCost, string CreatedBy);
 
+public sealed record ProductNameFact(int Id, string Code, string Name);
+
 public sealed class ProductRepository(CinemaDbContext db)
 {
     public Task<List<ManagerProductRow>> ListAsync(CancellationToken ct) =>
@@ -22,6 +24,10 @@ public sealed class ProductRepository(CinemaDbContext db)
 
     public Task<bool> CodeExistsAsync(string code, int? exceptId, CancellationToken ct) =>
         db.Products.AsNoTracking().AnyAsync(product => product.ProductCode == code && product.ProductId != exceptId, ct);
+
+    public Task<List<ProductNameFact>> NamesAsync(CancellationToken ct) =>
+        db.Products.AsNoTracking()
+            .Select(product => new ProductNameFact(product.ProductId, product.ProductCode, product.ProductName)).ToListAsync(ct);
 
     public Task<List<string>> CodesWithPrefixAsync(string prefix, CancellationToken ct) =>
         db.Products.AsNoTracking().Where(product => product.ProductCode.StartsWith(prefix))
