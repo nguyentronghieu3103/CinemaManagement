@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
@@ -40,13 +41,15 @@ internal sealed class MovieCatalogView : AdminView
     private readonly NumericUpDown duration = AdminUi.Number(1, 600);
     private readonly ComboBox ageRating = ManagerUi.FilterBox(120, "P", "K", "C13", "C16", "C18");
     private readonly DateTimePicker releaseDate = AdminUi.OptionalDate();
-    private readonly TextBox posterUrl = UrlBox("https://…");
-    private readonly TextBox trailerUrl = UrlBox("https://youtu.be/…");
+    private readonly TextBox posterUrl = AdminUi.Text("/images/posters/… hoặc https://…", MovieMediaLinks.MaxLength);
+    private readonly TextBox trailerUrl = AdminUi.Text("https://youtu.be/…", MovieMediaLinks.MaxLength);
     private readonly TextBox castText = new() { Multiline = true, Height = 48, MaxLength = 600, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox synopsis = new() { Multiline = true, Height = 80, ScrollBars = ScrollBars.Vertical };
     private readonly Label errTitle;
     private readonly Label errGenre;
     private readonly Label errReleaseDate;
+    private readonly Label errPosterUrl;
+    private readonly Label errTrailerUrl;
     private readonly Label errLicenseDates = AdminUi.ErrorLabel();
     private readonly Button save = UiTheme.SuccessButton("LƯU PHIM VÀ BẢN QUYỀN (F2)");
 
@@ -92,8 +95,9 @@ internal sealed class MovieCatalogView : AdminView
         AdminUi.AddField(stack, "Thời lượng (phút) *", duration);
         AdminUi.AddField(stack, "Phân loại độ tuổi", ageRating);
         errReleaseDate = AdminUi.AddFieldWithError(stack, "Ngày khởi chiếu (bỏ tick nếu chưa có)", releaseDate);
-        AdminUi.AddField(stack, "Poster (URL)", posterUrl);
-        AdminUi.AddField(stack, "Trailer (URL)", trailerUrl);
+        errPosterUrl = AdminUi.AddFieldWithError(stack, "Poster (URL)", posterUrl);
+        errTrailerUrl = AdminUi.AddFieldWithError(stack, "Trailer (URL)", trailerUrl);
+        errPosterUrl.MaximumSize = errTrailerUrl.MaximumSize = new System.Drawing.Size(390, 0);
         AdminUi.AddField(stack, "Diễn viên", castText);
         AdminUi.AddField(stack, "Tóm tắt nội dung", synopsis);
 
@@ -127,6 +131,8 @@ internal sealed class MovieCatalogView : AdminView
         deleteMovie.Click += async (_, _) => await DeleteAsync();
         title.TextChanged += (_, _) => AdminUi.SetError(errTitle, null);
         genre.TextChanged += (_, _) => AdminUi.SetError(errGenre, null);
+        posterUrl.TextChanged += (_, _) => ValidateMediaLinks();
+        trailerUrl.TextChanged += (_, _) => ValidateMediaLinks();
         releaseDate.ValueChanged += (_, _) => AdminUi.SetError(errReleaseDate, null);
         licenseStart.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
         licenseEnd.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
@@ -134,14 +140,13 @@ internal sealed class MovieCatalogView : AdminView
         StartCreate();
     }
 
-    private static TextBox UrlBox(string placeholder)
+    private bool ValidateMediaLinks()
     {
-        var box = AdminUi.Text(placeholder, 1000);
-        box.Multiline = true;
-        box.WordWrap = true;
-        box.Height = 60;
-        box.ScrollBars = ScrollBars.Vertical;
-        return box;
+        bool posterValid = MovieMediaLinks.IsPosterValid(posterUrl.Text, current?.PosterUrl);
+        bool trailerValid = MovieMediaLinks.IsTrailerValid(trailerUrl.Text, current?.TrailerUrl);
+        AdminUi.SetError(errPosterUrl, posterValid ? null : MovieMediaLinks.PosterError);
+        AdminUi.SetError(errTrailerUrl, trailerValid ? null : MovieMediaLinks.TrailerError);
+        return posterValid && trailerValid;
     }
 
     protected override async Task LoadDataAsync()
@@ -236,6 +241,7 @@ internal sealed class MovieCatalogView : AdminView
             : $"Duyệt bởi {m.ApprovedBy}{(m.ApprovedAt is { } at ? " lúc " + AdminUi.LocalTime(at) : "")}.";
         licenseInfo.Text = $"{approved}\nTrạng thái chiếu: {ReleaseLabel(m.ReleaseStatus, m.StoppedByManager)} · {m.UpcomingShowtimes} suất sắp chiếu / {m.Showtimes} suất.";
         deleteMovie.Enabled = m.Showtimes == 0;
+        ClearErrors();
         SetCreating(false);
     }
 
@@ -273,13 +279,15 @@ internal sealed class MovieCatalogView : AdminView
         AdminUi.SetError(errTitle, null);
         AdminUi.SetError(errGenre, null);
         AdminUi.SetError(errReleaseDate, null);
+        AdminUi.SetError(errPosterUrl, null);
+        AdminUi.SetError(errTrailerUrl, null);
         AdminUi.SetError(errLicenseDates, null);
     }
 
     private AdminMovieInput? ReadInfo()
     {
         ClearErrors();
-        bool valid = true;
+        bool valid = ValidateMediaLinks();
         if (string.IsNullOrWhiteSpace(title.Text))
         {
             AdminUi.SetError(errTitle, "Vui lòng nhập tên phim.");

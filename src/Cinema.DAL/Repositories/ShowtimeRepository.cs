@@ -76,10 +76,11 @@ public sealed class ShowtimeRepository(CinemaDbContext db)
 
     public void AddSeats(IEnumerable<ShowtimeSeat> seats) => db.ShowtimeSeats.AddRange(seats);
 
-    public async Task ReplaceShowtimeRulesAsync(int showtimeId, IEnumerable<TicketPriceRule> rules, CancellationToken ct)
+    public async Task ReplaceShowtimeRulesAsync(int showtimeId, IEnumerable<TicketPriceRule> rules, bool keepSurcharges,
+        CancellationToken ct)
     {
         var current = await db.TicketPriceRules
-            .Where(rule => rule.ShowtimeId == showtimeId && rule.IsActive)
+            .Where(rule => rule.ShowtimeId == showtimeId && rule.IsActive && (!keepSurcharges || rule.RuleType != "Surcharge"))
             .ToListAsync(ct);
         foreach (var rule in current)
             rule.IsActive = false;
@@ -89,6 +90,10 @@ public sealed class ShowtimeRepository(CinemaDbContext db)
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct) =>
         db.Database.BeginTransactionAsync(ct);
+
+    public Task<int> RenameSurchargeAsync(int ruleId, string name, CancellationToken ct) =>
+        db.TicketPriceRules.Where(rule => rule.TicketPriceRuleId == ruleId && rule.IsActive)
+            .ExecuteUpdateAsync(update => update.SetProperty(rule => rule.RuleName, name), ct);
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

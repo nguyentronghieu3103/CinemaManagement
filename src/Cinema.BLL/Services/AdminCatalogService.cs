@@ -478,7 +478,7 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
         if (input is null || string.IsNullOrWhiteSpace(input.Title) || string.IsNullOrWhiteSpace(input.Genre))
             throw BusinessRuleException.Invalid("invalid_movie", "Cần nhập tên phim và thể loại.");
         if (input.Title.Trim().Length > 200 || input.Genre.Trim().Length > 80 || Length(input.CastText) > 600 ||
-            Length(input.PosterUrl) > 1000 || Length(input.TrailerUrl) > 1000)
+            Length(input.PosterUrl) > MovieMediaLinks.MaxLength || Length(input.TrailerUrl) > MovieMediaLinks.MaxLength)
             throw BusinessRuleException.Invalid("invalid_movie",
                 "Tên phim tối đa 200 ký tự, thể loại 80, diễn viên 600, đường dẫn poster/trailer 1000.");
         if (input.DurationMinutes is < 1 or > 600)
@@ -487,13 +487,12 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
             throw BusinessRuleException.Invalid("invalid_age_rating", "Phân loại độ tuổi chỉ gồm P, K, C13, C16, C18.");
     }
 
-    /// <summary>Chỉ kiểm tra đường dẫn vừa nhập: phim có sẵn poster dạng /images/… vẫn lưu được các phần khác.</summary>
     private static void ValidateLinks(AdminMovieInput input, Movie? saved = null)
     {
-        foreach (var (url, old) in new[] { (input.PosterUrl, saved?.PosterUrl), (input.TrailerUrl, saved?.TrailerUrl) })
-            if (!string.IsNullOrWhiteSpace(url) && url.Trim() != old?.Trim() &&
-                !(Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
-                throw BusinessRuleException.Invalid("invalid_url", "Đường dẫn poster/trailer phải bắt đầu bằng http:// hoặc https://.");
+        if (!MovieMediaLinks.IsPosterValid(input.PosterUrl, saved?.PosterUrl))
+            throw BusinessRuleException.Invalid("invalid_url", MovieMediaLinks.PosterError);
+        if (!MovieMediaLinks.IsTrailerValid(input.TrailerUrl, saved?.TrailerUrl))
+            throw BusinessRuleException.Invalid("invalid_url", MovieMediaLinks.TrailerError);
     }
 
     private static void ValidateLicense(AdminMovieLicenseInput? input, DateOnly? releaseDate)

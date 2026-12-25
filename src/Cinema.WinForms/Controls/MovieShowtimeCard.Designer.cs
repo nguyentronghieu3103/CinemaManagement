@@ -110,7 +110,7 @@ partial class MovieShowtimeCard
         flowShowtimes.Margin = Padding.Empty;
         flowShowtimes.Name = "flowShowtimes";
         flowShowtimes.Padding = new Padding(0, 4, 0, 0);
-        flowShowtimes.WrapContents = false;
+        flowShowtimes.WrapContents = true;
         //
         // MovieShowtimeCard
         //

@@ -12,6 +12,7 @@ public partial class ShowtimeSelectionView : UserControl
     private IReadOnlyList<ShowtimeMovie> movies = [];
     private string? loadMessage;
     private int columnCount;
+    private int measuredGridWidth;
     private bool initialized;
 
     public ShowtimeSelectionView()
@@ -29,6 +30,7 @@ public partial class ShowtimeSelectionView : UserControl
         heading.Controls.Add(lblTitle, 0, 0);
         heading.Controls.Add(counterSale, 1, 0);
         layoutContent.Controls.Add(heading, 0, 1);
+        gridMovies.ClientSizeChanged += (_, _) => ResizeCardRows();
     }
 
     public event EventHandler<ShowtimeSelectedEventArgs>? ShowtimeSelected;
@@ -237,7 +239,7 @@ public partial class ShowtimeSelectionView : UserControl
 
             for (int row = 0; row < gridMovies.RowCount; row++)
             {
-                gridMovies.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                gridMovies.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
             }
 
             int gap = LogicalToDeviceUnits(12);
@@ -249,6 +251,39 @@ public partial class ShowtimeSelectionView : UserControl
                 card.TabIndex = index;
                 gridMovies.Controls.Add(card, column, index / columnCount);
             }
+        }
+        finally
+        {
+            gridMovies.ResumeLayout(true);
+        }
+
+        ResizeCardRows(force: true);
+    }
+
+    private void ResizeCardRows(bool force = false)
+    {
+        int width = gridMovies.ClientSize.Width;
+        if (columnCount == 0 || (!force && width == measuredGridWidth))
+            return;
+
+        measuredGridWidth = width;
+        int columnWidth = width / columnCount;
+        int totalHeight = 0;
+        gridMovies.SuspendLayout();
+        try
+        {
+            for (int row = 0; row < gridMovies.RowCount; row++)
+            {
+                int height = 0;
+                for (int index = row * columnCount; index < Math.Min(cards.Count, (row + 1) * columnCount); index++)
+                {
+                    var card = cards[index];
+                    height = Math.Max(height, card.RequiredHeight(columnWidth - card.Margin.Horizontal) + card.Margin.Vertical);
+                }
+                gridMovies.RowStyles[row].Height = height;
+                totalHeight += height;
+            }
+            gridMovies.Height = totalHeight;
         }
         finally
         {
