@@ -1,3 +1,4 @@
+using Cinema.Shared;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.ShiftManagement;
@@ -32,7 +33,17 @@ internal sealed class EditOpeningCashDialog : Form
         layout.Controls.Add(amount, 1, 1);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var save = new Button { Text = "Lưu", AutoSize = true, DialogResult = DialogResult.OK };
+        var save = new Button { Text = "Lưu", AutoSize = true };
+        save.Click += (_, _) =>
+        {
+            if (!PosShiftRules.IsValidOpeningCash(amount.Value))
+            {
+                MessageBox.Show(this, PosShiftRules.OpeningCashError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                amount.Focus();
+                return;
+            }
+            DialogResult = DialogResult.OK;
+        };
         var cancel = new Button { Text = "Quay lại", AutoSize = true, DialogResult = DialogResult.Cancel };
         actions.Controls.Add(save);
         actions.Controls.Add(cancel);

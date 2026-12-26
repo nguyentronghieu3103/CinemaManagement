@@ -83,12 +83,10 @@
     <div class="galaxy-ticker-track">
         <span class="ticker-chip" data-i18n="ticker_movies"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
         <span class="ticker-chip"><i class="bi bi-stars"></i>Phòng Chiếu 2D, 3D &amp; Dolby Atmos 7.1</span>
-        <span class="ticker-chip" data-i18n="ticker_u22"><i class="bi bi-ticket-perforated-fill"></i>Mã U22GALAXY Giảm 20.000đ Suất 2D</span>
         <span class="ticker-chip" data-i18n="ticker_qr"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip" data-i18n="ticker_points"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
         <span class="ticker-chip" data-i18n="ticker_movies"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
         <span class="ticker-chip"><i class="bi bi-stars"></i>Phòng Chiếu 2D, 3D &amp; Dolby Atmos 7.1</span>
-        <span class="ticker-chip" data-i18n="ticker_u22"><i class="bi bi-ticket-perforated-fill"></i>Mã U22GALAXY Giảm 20.000đ Suất 2D</span>
         <span class="ticker-chip" data-i18n="ticker_qr"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip" data-i18n="ticker_points"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
     </div>
@@ -140,45 +138,15 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- 5. ƯU ĐÃI & MÃ VOUCHER BENTO (COPY MÃ ÁP DỤNG KHI THANH TOÁN) -->
+    <!-- 5. ƯU ĐÃI HỘI VIÊN -->
     <!-- ==================================================================== -->
     <section class="cinema-section reveal-up">
         <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_promo">ƯU ĐÃI &amp; MÃ VOUCHER ĐỘC QUYỀN</h2>
+            <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_promo">ƯU ĐÃI HỘI VIÊN</h2>
             <a href="/Home/Pricing#uu-dai" class="small fw-bold text-brand text-decoration-none"><span data-i18n="link_pricing">Xem tất cả ưu đãi</span> <i class="bi bi-chevron-right"></i></a>
         </div>
         <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="voucher-card h-100" style="min-height: 280px; background-image: url('https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80');">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="badge bg-white text-dark fw-bold">COUPLE &amp; COMBO</span>
-                        <span class="small text-white-50">Áp dụng đặt online</span>
-                    </div>
-                    <div class="my-3">
-                        <h3 class="fw-extrabold mb-2">Đi Đôi Hoặc Mua Combo, Giảm 25.000đ</h3>
-                        <p class="small text-white-50 mb-0" style="max-width: 420px;">Nhập mã khi đặt từ 2 ghế hoặc có mua combo bắp nước. Mã trừ vào tiền vé.</p>
-                    </div>
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <button type="button" class="voucher-code-pill" onclick="copyVoucher('COUPLE110')">
-                            <i class="bi bi-copy"></i>MÃ: COUPLE110
-                        </button>
-                        <a href="/Showtimes" class="btn btn-light btn-sm fw-bold px-3 rounded-pill">Đặt Kèm Vé →</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6 d-flex flex-column gap-4">
-                <div class="voucher-card cool flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=700&auto=format&fit=crop&q=80');">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div>
-                            <span class="badge bg-galaxy mb-2">ƯU ĐÃI U22 / SINH VIÊN</span>
-                            <div class="fw-extrabold fs-5">Khách Dưới 22 Tuổi Giảm 20.000đ</div>
-                            <div class="small text-white-50">Áp dụng suất 2D khi hồ sơ hội viên có ngày sinh.</div>
-                        </div>
-                        <button type="button" class="voucher-code-pill flex-shrink-0" onclick="copyVoucher('U22GALAXY')">
-                            <i class="bi bi-copy"></i>U22GALAXY
-                        </button>
-                    </div>
-                </div>
+            <div class="col-12">
                 <div class="voucher-card warm flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=700&auto=format&fit=crop&q=80');">
                     <div class="d-flex justify-content-between align-items-start gap-2">
                         <div>
@@ -458,11 +426,6 @@
     function openCurrentStageTrailer() {
         const m = stageMovies[stageIndex];
         if (m) openTrailerById(m.id, m.title, m.trailerId);
-    }
-
-    function copyVoucher(code) {
-        if (navigator.clipboard) navigator.clipboard.writeText(code);
-        window.StorylineToast.show(`Đã sao chép mã ưu đãi ${code}! Dùng tại bước Thanh Toán.`, "success");
     }
 
     /* ==================== 2. 3D 360° TECH SHOWCASE MODAL ==================== */

@@ -182,6 +182,17 @@ namespace Cinema.WinForms.Features.Inventory
                     errors.SetError(txtNewName, "Nhập tên và chọn phân loại món mới.");
                     return;
                 }
+                if (products.FirstOrDefault(product => ManagerProductName.Same(product.Name, name)) is { } match)
+                {
+                    errors.SetError(txtNewName, $"Món này đã có (mã {match.Code}). Chuyển sang Chọn món trong danh mục và bật Hiện tất cả món.");
+                    return;
+                }
+                if (lines.Where((other, i) => i != editingRow && other.Input.ProductId is null)
+                    .Any(other => ManagerProductName.Same(other.Name, name)))
+                {
+                    errors.SetError(txtNewName, "Món mới này đã có trong phiếu. Sửa số lượng ở dòng đó.");
+                    return;
+                }
                 line = new(name, new ManagerImportLine(null, name, category.Code, (int)numQty.Value, numPrice.Value,
                     txtNewDescription.Text, txtNewImageUrl.Text));
             }
@@ -195,6 +206,13 @@ namespace Cinema.WinForms.Features.Inventory
                     return;
                 }
                 line = new(item.Product.Name, new ManagerImportLine(item.Product.Id, null, null, (int)numQty.Value, numPrice.Value));
+            }
+
+            if (numPrice.Value == 0 && MessageBox.Show(this, $"Đơn giá nhập của \"{line.Name}\" đang là 0 đ. Vẫn ghi vào phiếu?",
+                    "Đơn giá nhập", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                numPrice.Focus();
+                return;
             }
 
             int index = editingRow ?? lines.Count;

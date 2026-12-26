@@ -139,7 +139,7 @@ public sealed class CustomerAuthService(
     public const string StrongPasswordErrorMessage = "Mật khẩu phải từ 8 ký tự trở lên, gồm chữ HOA, chữ thường, chữ số và ký tự đặc biệt.";
 
 
-    internal static bool IsEmailValid(string? email) => email is not null && EmailRegex.IsMatch(email);
+    internal static bool IsEmailValid(string? email) => CustomerProfileRules.IsEmailValid(email);
 
     public static bool IsStrongPassword(string? password) =>
         !string.IsNullOrEmpty(password) && StrongPasswordRegex.IsMatch(password);
@@ -159,8 +159,8 @@ public sealed class CustomerAuthService(
         CancellationToken ct = default)
     {
         string normalizedEmail = (email ?? string.Empty).Trim().ToLowerInvariant();
-        if (!EmailRegex.IsMatch(normalizedEmail))
-            return new(false, "Địa chỉ email không đúng định dạng.");
+        if (!IsEmailValid(normalizedEmail))
+            return new(false, CustomerProfileRules.EmailMessage);
 
         string cleanedPhone = CleanPhone(phone);
         if (!string.IsNullOrEmpty(cleanedPhone) && !CustomerPhoneRules.IsValid(cleanedPhone))
@@ -189,12 +189,12 @@ public sealed class CustomerAuthService(
         string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
         string password = req.Password ?? string.Empty;
 
-        if (name.Length < 2) return "Họ và tên cần ít nhất 2 ký tự.";
+        if (!CustomerProfileRules.IsNameValid(name)) return CustomerProfileRules.NameMessage;
         if (!CustomerPhoneRules.IsValid(phone)) return "Số điện thoại không hợp lệ (cần 10 số, đầu 03/05/07/08/09).";
-        if (!EmailRegex.IsMatch(email)) return "Địa chỉ email không đúng định dạng.";
+        if (!IsEmailValid(email)) return CustomerProfileRules.EmailMessage;
         if (!IsStrongPassword(password)) return StrongPasswordErrorMessage;
         if (!req.TermsAccepted) return "Vui lòng đồng ý điều khoản thành viên.";
-        if (!IsBirthDateValid(req.BirthDate)) return "Ngày sinh không hợp lệ.";
+        if (!CustomerProfileRules.IsBirthDateValid(req.BirthDate)) return CustomerProfileRules.BirthDateMessage;
         return null;
     }
 
@@ -417,6 +417,8 @@ public sealed class CustomerAuthService(
 
         string email = ExternalEmail(identity);
         string name = (identity.Name ?? string.Empty).Trim();
+        if (name.Length > CustomerProfileRules.NameMaxLength)
+            name = name[..CustomerProfileRules.NameMaxLength].Trim();
         return await CreateCustomerAsync(name.Length < 2 ? $"Thành Viên {identity.Provider}" : name, cleanedPhone, email, email,
             Guid.NewGuid().ToString("N"), null, $"Điểm chào mừng hội viên đăng nhập qua {identity.Provider}", ct);
     }
@@ -673,17 +675,17 @@ public sealed class CustomerAuthService(
         string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
         string newPass = req.NewPassword ?? string.Empty;
 
-        if (name.Length < 2)
-            return new(false, "Họ và tên cần ít nhất 2 ký tự.");
+        if (!CustomerProfileRules.IsNameValid(name))
+            return new(false, CustomerProfileRules.NameMessage);
         if (!CustomerPhoneRules.IsValid(phone))
             return new(false, "Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).");
-        if (!EmailRegex.IsMatch(email))
-            return new(false, "Email không đúng định dạng.");
+        if (!IsEmailValid(email))
+            return new(false, CustomerProfileRules.EmailMessage);
         if (!string.IsNullOrEmpty(newPass) && !IsStrongPassword(newPass))
             return new(false, StrongPasswordErrorMessage);
 
-        if (!IsBirthDateValid(req.BirthDate))
-            return new(false, "Ngày sinh không hợp lệ.");
+        if (!CustomerProfileRules.IsBirthDateValid(req.BirthDate))
+            return new(false, CustomerProfileRules.BirthDateMessage);
 
         var account = await db.UserAccounts
             .Include(u => u.Member)
@@ -700,9 +702,6 @@ public sealed class CustomerAuthService(
             (m.Phone == phone || (m.Email != null && m.Email == email)), ct);
         if (conflictAccount || conflictMember)
             return new(false, "Số điện thoại hoặc Email này đã thuộc về tài khoản hội viên khác.");
-
-        if (req.BirthDate is { } birth && account.Member.BirthDate is { } previousBirth && birth != previousBirth)
-            return new(false, "Ngày sinh đã được lưu. Liên hệ rạp nếu cần điều chỉnh.");
 
         bool emailChanged = !string.Equals(account.Email, email, StringComparison.OrdinalIgnoreCase);
         bool passwordChanged = !string.IsNullOrEmpty(newPass);
@@ -731,7 +730,7 @@ public sealed class CustomerAuthService(
             account.EmailVerifiedAtUtc = DateTime.UtcNow;
         if (emailChanged || account.Phone != phone || passwordChanged)
             account.CredentialVersion++;
-        account.Member.BirthDate ??= req.BirthDate;
+        account.Member.BirthDate = req.BirthDate;
 
         account.DisplayName = name;
         account.Email = email;
@@ -842,12 +841,6 @@ public sealed class CustomerAuthService(
     private static bool CanLink(IReadOnlyList<Member> matches, string email, string phone) =>
         matches.Count == 1 && matches[0].IsActive && matches[0].UserAccountId is null &&
         matches[0].Phone == phone && string.Equals(matches[0].Email, email, StringComparison.OrdinalIgnoreCase);
-
-    internal static bool IsBirthDateValid(DateOnly? date)
-    {
-        var today = DateOnly.FromDateTime(ToLocal(DateTime.UtcNow).DateTime);
-        return date is null || (date <= today && date >= today.AddYears(-120));
-    }
 
     private static string CleanPhone(string? raw) =>
         Regex.Replace(raw ?? string.Empty, @"[\s.\-]", string.Empty);

@@ -59,6 +59,7 @@ internal sealed class AuditLogView : AdminView
         ("LegacyPaymentRejected", "Đơn Web cũ: xác nhận chưa thu"),
         ("MemberUpdated", "Sửa hồ sơ thành viên"),
         ("MemberBirthDateUpdated", "Sửa ngày sinh thành viên"),
+        ("MemberGenderUpdated", "Sửa giới tính thành viên"),
         ("MemberReactivated", "Mở lại hồ sơ thành viên"),
         ("DataCleanup", "Dọn dữ liệu rác"),
         ("DatabaseBackedUp", "Sao lưu CSDL"),

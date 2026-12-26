@@ -81,6 +81,13 @@ namespace Cinema.WinForms.Features.Pricing
                 return;
             }
 
+            if (numExtra.Value > 0 && string.IsNullOrWhiteSpace(txtSurchargeName.Text))
+            {
+                MessageBox.Show(this, "Nhập tên phụ thu khi có tiền phụ thu.", "Biểu giá", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtSurchargeName.Focus();
+                return;
+            }
+
             if (numStd.Value == 0 || numVip.Value == 0 || numCouple.Value == 0)
             {
                 if (MessageBox.Show(this, "Có loại ghế đang giá 0 đ. Vẫn lưu?", "Biểu giá", MessageBoxButtons.YesNo,

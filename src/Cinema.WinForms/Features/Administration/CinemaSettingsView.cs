@@ -12,11 +12,12 @@ internal sealed class CinemaSettingsView : AdminView
 {
     private readonly InternalAdminApiClient api;
     private readonly TextBox cinemaName = AdminUi.Text("Tên rạp", 120);
-    private readonly TextBox hotline = AdminUi.Text("Hotline in trên vé", 24);
+    private readonly TextBox hotline = AdminUi.Text("Hotline in trên vé", HotlineRules.MaxLength);
     private readonly TextBox address = AdminUi.Text("Địa chỉ", 250);
     private readonly DateTimePicker opens = AdminUi.TimePicker();
     private readonly DateTimePicker closes = AdminUi.TimePicker();
     private readonly Label errName = AdminUi.ErrorLabel();
+    private readonly Label errHotline = AdminUi.ErrorLabel();
     private readonly Label errAddress = AdminUi.ErrorLabel();
     private readonly Label errHours = AdminUi.ErrorLabel();
     private readonly Label preview = new()
@@ -37,6 +38,7 @@ internal sealed class CinemaSettingsView : AdminView
         BackColor = UiTheme.MainBg
     };
     private readonly Label logoFile = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0), Text = "Chưa có logo" };
+    private string? savedHotline;
     private byte[]? pendingLogo;
     private string pendingLogoName = "";
 
@@ -51,7 +53,7 @@ internal sealed class CinemaSettingsView : AdminView
         var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 285);
         var infoFields = AdminUi.FieldGrid();
         AdminUi.AddRow(infoFields, "Tên rạp *", WrapWithError(cinemaName, errName));
-        AdminUi.AddRow(infoFields, "Hotline in trên vé", hotline);
+        AdminUi.AddRow(infoFields, "Hotline in trên vé", WrapWithError(hotline, errHotline));
         AdminUi.AddRow(infoFields, "Địa chỉ *", WrapWithError(address, errAddress));
         var chooseLogo = AdminUi.Sized(UiTheme.SecondaryButton("Chọn logo…"), 120);
         var logoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 4), BackColor = Color.Transparent };
@@ -81,7 +83,8 @@ internal sealed class CinemaSettingsView : AdminView
         Body.Controls.Add(right);
 
         cinemaName.TextChanged += (_, _) => { AdminUi.SetError(errName, null); UpdatePreview(); };
-        hotline.TextChanged += (_, _) => UpdatePreview();
+        hotline.TextChanged += (_, _) => { AdminUi.SetError(errHotline, null); UpdatePreview(); };
+        errHotline.MaximumSize = new Size(360, 0);
         address.TextChanged += (_, _) => { AdminUi.SetError(errAddress, null); UpdatePreview(); };
         opens.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
         closes.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
@@ -105,6 +108,7 @@ internal sealed class CinemaSettingsView : AdminView
     private void Fill(AdminCinemaSettings settings)
     {
         cinemaName.Text = settings.CinemaName;
+        savedHotline = settings.Hotline;
         hotline.Text = settings.Hotline ?? "";
         address.Text = settings.Address;
         opens.Value = DateTime.Today.Add(settings.OpensAtLocal.ToTimeSpan());
@@ -183,6 +187,7 @@ internal sealed class CinemaSettingsView : AdminView
     private async Task SaveAsync()
     {
         AdminUi.SetError(errName, null);
+        AdminUi.SetError(errHotline, null);
         AdminUi.SetError(errAddress, null);
         AdminUi.SetError(errHours, null);
         bool valid = true;
@@ -190,6 +195,11 @@ internal sealed class CinemaSettingsView : AdminView
         if (string.IsNullOrWhiteSpace(cinemaName.Text))
         {
             AdminUi.SetError(errName, "Vui lòng nhập tên rạp.");
+            valid = false;
+        }
+        if (!HotlineRules.IsValid(hotline.Text, savedHotline))
+        {
+            AdminUi.SetError(errHotline, HotlineRules.ErrorMessage);
             valid = false;
         }
         if (string.IsNullOrWhiteSpace(address.Text))

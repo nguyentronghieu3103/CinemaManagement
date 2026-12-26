@@ -35,6 +35,8 @@ internal sealed class AccountManagementView : AdminView
     private readonly TextBox initialPassword = new() { PlaceholderText = "≥ 12 ký tự, có hoa, thường, số" };
     private readonly Panel initialPasswordHost;
     private readonly Label initialPasswordLabel = new() { Text = "Mật khẩu ban đầu", AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small };
+    private readonly Label employeeCodeLabel;
+    private readonly Label roleLabel;
     private readonly Label errLogin;
     private readonly Label errDisplayName;
     private readonly Label errEmail;
@@ -42,7 +44,7 @@ internal sealed class AccountManagementView : AdminView
     private readonly Label errInitialPassword = AdminUi.ErrorLabel();
     private readonly Label customerNote = new()
     {
-        Text = "Tài khoản khách hàng: sửa được họ tên, số điện thoại, email. Tên đăng nhập tự đổi theo số điện thoại hoặc email mới.",
+        Text = "Tài khoản khách hàng: sửa được họ tên, số điện thoại, email. Tên đăng nhập là số điện thoại thì tự đổi theo số mới.",
         AutoSize = true,
         MaximumSize = new Size(310, 0),
         ForeColor = UiTheme.Amber,
@@ -93,8 +95,8 @@ internal sealed class AccountManagementView : AdminView
         errEmail = AdminUi.AddFieldWithError(fields, "Email *", email);
         errPhone = AdminUi.AddFieldWithError(fields, "Số điện thoại", phone);
         errPhone.MaximumSize = new Size(300, 0);
-        AdminUi.AddField(fields, "Mã nhân viên", employeeCode);
-        AdminUi.AddField(fields, "Vai trò *", role);
+        employeeCodeLabel = AdminUi.AddField(fields, "Mã nhân viên", employeeCode);
+        roleLabel = AdminUi.AddField(fields, "Vai trò *", role);
         fields.Controls.Add(customerNote);
         initialPasswordLabel.Margin = new Padding(0, 8, 0, 2);
         fields.Controls.Add(initialPasswordLabel);
@@ -212,7 +214,7 @@ internal sealed class AccountManagementView : AdminView
         phone.Text = row.Phone ?? "";
         employeeCode.Text = row.EmployeeCode ?? "";
 
-        role.Enabled = internalRole;
+        ShowStaffFields(internalRole);
         if (internalRole)
             role.SelectedItem = AdminUi.RoleLabel(row.Role);
         else
@@ -236,7 +238,7 @@ internal sealed class AccountManagementView : AdminView
         foreach (var box in new[] { login, displayName, email, phone, employeeCode, initialPassword })
             box.Clear();
         SetLoginReadOnly(false);
-        role.Enabled = true;
+        ShowStaffFields(true);
         role.SelectedIndex = 0;
         customerNote.Visible = false;
         initialPasswordHost.Visible = initialPasswordLabel.Visible = true;
@@ -244,6 +246,13 @@ internal sealed class AccountManagementView : AdminView
         save.Enabled = true;
         save.Text = "TẠO TÀI KHOẢN (F2)";
         login.Focus();
+    }
+
+    /// <summary>Khách hàng không có mã nhân viên và không đổi được vai trò, nên ẩn hai ô này.</summary>
+    private void ShowStaffFields(bool visible)
+    {
+        employeeCodeLabel.Visible = employeeCode.Visible = visible;
+        roleLabel.Visible = role.Visible = visible;
     }
 
     private void SetLoginReadOnly(bool readOnly)
@@ -277,15 +286,20 @@ internal sealed class AccountManagementView : AdminView
         bool customer = !creating && selected?.Role == "Customer";
         string? roleCode = customer ? selected!.Role : AdminUi.RoleCode(role.Text);
         bool valid = ValidateLogin(required: true);
-        if (string.IsNullOrWhiteSpace(displayName.Text))
+        if (displayName.Text.Trim().Length is < 2 or > 120)
         {
-            AdminUi.SetError(errDisplayName, "Vui lòng nhập họ tên đầy đủ.");
+            AdminUi.SetError(errDisplayName, "Nhập họ tên từ 2 đến 120 ký tự.");
             valid = false;
         }
         string trimmedEmail = email.Text.Trim();
         if (!customer && trimmedEmail.Length == 0)
         {
             AdminUi.SetError(errEmail, "Vui lòng nhập email.");
+            valid = false;
+        }
+        else if (customer && trimmedEmail.Length == 0 && selected!.Email is not null)
+        {
+            AdminUi.SetError(errEmail, "Không được để trống email của khách.");
             valid = false;
         }
         else if (trimmedEmail.Length > 0 && !AdminUi.IsValidEmail(trimmedEmail))
@@ -299,15 +313,14 @@ internal sealed class AccountManagementView : AdminView
         if (creating)
         {
             string pwd = initialPassword.Text;
-            bool strong = pwd.Length is >= 12 and <= 128 && pwd.Any(char.IsUpper) && pwd.Any(char.IsLower) && pwd.Any(char.IsDigit);
             if (string.IsNullOrEmpty(pwd))
             {
                 AdminUi.SetError(errInitialPassword, "Vui lòng nhập mật khẩu ban đầu.");
                 valid = false;
             }
-            else if (!strong)
+            else if (!InternalPasswordRules.IsValid(pwd))
             {
-                AdminUi.SetError(errInitialPassword, "Mật khẩu phải từ 12–128 ký tự, có chữ hoa, chữ thường và chữ số.");
+                AdminUi.SetError(errInitialPassword, InternalPasswordRules.ErrorMessage);
                 valid = false;
             }
         }

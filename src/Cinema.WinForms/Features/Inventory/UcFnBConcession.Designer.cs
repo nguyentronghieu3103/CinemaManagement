@@ -224,7 +224,7 @@ namespace Cinema.WinForms.Features.Inventory
             this.gridHist.RowTemplate.Height = 36;
             this.gridHist.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.gridHist.TabIndex = 0;
-            this.colHCode.HeaderText = "M\u00E3 Phi\u1EBFu"; this.colHCode.Name = "colHCode"; this.colHCode.ReadOnly = true;
+            this.colHCode.HeaderText = "M\u00E3 Phi\u1EBFu"; this.colHCode.Name = "colHCode"; this.colHCode.ReadOnly = true; this.colHCode.FillWeight = 140;
             this.colHTime.HeaderText = "Th\u1EDDi Gian"; this.colHTime.Name = "colHTime"; this.colHTime.ReadOnly = true;
             this.colHSupplier.HeaderText = "Nh\u00E0 Cung C\u1EA5p"; this.colHSupplier.Name = "colHSupplier"; this.colHSupplier.ReadOnly = true;
             this.colHItem.HeaderText = "M\u1EB7t H\u00E0ng"; this.colHItem.Name = "colHItem"; this.colHItem.ReadOnly = true;

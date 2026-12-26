@@ -16,75 +16,11 @@
         <div>
             <span class="badge bg-galaxy mb-2">STORYLINE PROMOTIONS</span>
             <h1 class="h3 fw-extrabold text-primary-theme mb-1">Ưu Đãi, Voucher &amp; Đặc Quyền Hội Viên</h1>
-            <p class="small text-secondary-theme mb-0">Sao chép mã giảm giá thật áp dụng trực tiếp tại Bước 3 Thanh toán khi đặt vé online.</p>
+            <p class="small text-secondary-theme mb-0">Đổi điểm lấy vé 2D, combo hoặc voucher, rồi nhập mã tại Bước 3 Thanh toán khi đặt vé online.</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a href="/Home/Pricing" class="btn-outline-theme py-2 px-3 text-decoration-none">Xem Bảng Giá Vé</a>
-            <a href="/Showtimes" class="btn-brand py-2 px-3 text-decoration-none"><i class="bi bi-ticket-perforated-fill me-1"></i>Đặt Vé Áp Mã Ngay</a>
-        </div>
-    </div>
-
-    <!-- KHO MÃ VOUCHER THẬT (COPY 1 CHẠM) -->
-    <div class="surface-box p-4 mb-4">
-        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <div>
-                <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-ticket-detailed-fill me-2 text-brand"></i>Mã Giảm Giá Đang Mở Áp Dụng</h5>
-                <div class="small text-secondary-theme">Bấm sao chép mã và dán vào ô Voucher tại Bước 3 Thanh toán</div>
-            </div>
-            <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 small"><i class="bi bi-check-circle-fill me-1"></i>Xác thực trực tiếp trên máy chủ</span>
-        </div>
-
-        <div class="row g-3">
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100 d-flex flex-column justify-content-between" style="border-left: 4px solid #7c3aed !important;">
-                    <div>
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="badge bg-galaxy">THÀNH VIÊN MỚI</span>
-                            <strong class="text-brand tabular-nums">-30.000đ</strong>
-                        </div>
-                        <div class="fw-bold text-primary-theme mb-1">Ưu Đãi Đặt Vé Online</div>
-                        <p class="small text-secondary-theme mb-3">Giảm 30.000đ cho đơn đặt vé đầu tiên của hội viên.</p>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top" style="border-color: var(--border-color) !important;">
-                        <code class="fw-extrabold fs-6 text-brand">NEWMEM50</code>
-                        <button type="button" class="btn btn-sm btn-brand py-1 px-3" onclick="copyPromoCode('NEWMEM50')"><i class="bi bi-copy me-1"></i>Sao chép</button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100 d-flex flex-column justify-content-between" style="border-left: 4px solid #ec4899 !important;">
-                    <div>
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="badge bg-galaxy">COUPLE &amp; COMBO</span>
-                            <strong class="text-brand tabular-nums">-25.000đ</strong>
-                        </div>
-                        <div class="fw-bold text-primary-theme mb-1">Đi Đôi Thêm Vui</div>
-                        <p class="small text-secondary-theme mb-3">Giảm 25.000đ khi đặt từ 2 ghế trở lên hoặc có mua kèm Combo bắp nước.</p>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top" style="border-color: var(--border-color) !important;">
-                        <code class="fw-extrabold fs-6 text-brand">COUPLE110</code>
-                        <button type="button" class="btn btn-sm btn-brand py-1 px-3" onclick="copyPromoCode('COUPLE110')"><i class="bi bi-copy me-1"></i>Sao chép</button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="subtle-box p-3 h-100 d-flex flex-column justify-content-between" style="border-left: 4px solid #06b6d4 !important;">
-                    <div>
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="badge bg-galaxy">HỌC SINH – SINH VIÊN</span>
-                            <strong class="text-brand tabular-nums">-20.000đ</strong>
-                        </div>
-                        <div class="fw-bold text-primary-theme mb-1">Ưu Đãi U22 Galaxy</div>
-                        <p class="small text-secondary-theme mb-3">Giảm 20.000đ cho suất 2D khi hồ sơ hội viên có ngày sinh và khách dưới 22 tuổi.</p>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top" style="border-color: var(--border-color) !important;">
-                        <code class="fw-extrabold fs-6 text-brand">U22GALAXY</code>
-                        <button type="button" class="btn btn-sm btn-brand py-1 px-3" onclick="copyPromoCode('U22GALAXY')"><i class="bi bi-copy me-1"></i>Sao chép</button>
-                    </div>
-                </div>
-            </div>
+            <a href="/Showtimes" class="btn-brand py-2 px-3 text-decoration-none"><i class="bi bi-ticket-perforated-fill me-1"></i>Đặt Vé Ngay</a>
         </div>
     </div>
 
@@ -135,11 +71,6 @@
 
 @section Scripts {
 <script>
-    function copyPromoCode(code) {
-        navigator.clipboard?.writeText(code);
-        window.StorylineToast.show(`Đã sao chép mã ${code}! Dán tại Bước 3 Thanh toán để giảm giá.`, "success");
-    }
-
     document.addEventListener("DOMContentLoaded", function () {
         function syncPromoMemberCta() {
             const cta = document.getElementById("promoMemberCta");

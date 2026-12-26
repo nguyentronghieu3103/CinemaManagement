@@ -35,9 +35,12 @@ public sealed class PosShiftService(CinemaDbContext db)
         string terminal = input.TerminalCode?.Trim().ToUpperInvariant() ?? "";
         string label = input.ShiftLabel?.Trim() ?? "";
         string? note = CleanNote(input.Note, 400);
-        if (terminal.Length is < 1 or > 24 || !terminal.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
-            label.Length is < 1 or > 50 || !ValidOpeningCash(input.OpeningCash))
-            throw new PosPaymentException("invalid_shift", "Nhập mã quầy, tên ca và quỹ đầu ca hợp lệ.");
+        if (!PosShiftRules.IsValidTerminalCode(terminal))
+            throw new PosPaymentException("invalid_shift", PosShiftRules.TerminalCodeError);
+        if (label.Length is < 1 or > 50)
+            throw new PosPaymentException("invalid_shift", "Tên ca không được trống và tối đa 50 ký tự.");
+        if (!PosShiftRules.IsValidOpeningCash(input.OpeningCash))
+            throw new PosPaymentException("invalid_shift", PosShiftRules.OpeningCashError);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.ShiftOptions", ct);
         var (scheduledStart, scheduledEnd) = await new ShiftOptionsService(db).ValidateOpeningAsync(terminal, label, ct);
@@ -77,8 +80,8 @@ public sealed class PosShiftService(CinemaDbContext db)
     /// <summary>Sửa quỹ đầu ca nhập nhầm. Đã thu hoặc chi tiền mặt thì chỉ còn ghi chú chênh lệch lúc bàn giao.</summary>
     public async Task<PosShiftDetail> UpdateOpeningCashAsync(int id, int employeeId, PosOpeningCash input, CancellationToken ct)
     {
-        if (!ValidOpeningCash(input.OpeningCash))
-            throw new PosPaymentException("invalid_shift", "Nhập quỹ đầu ca là số nguyên không âm.");
+        if (!PosShiftRules.IsValidOpeningCash(input.OpeningCash))
+            throw new PosPaymentException("invalid_shift", PosShiftRules.OpeningCashError);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await LockEmployeeAsync(db, employeeId, ct);
         var shift = await db.Shifts.SingleOrDefaultAsync(item => item.ShiftId == id &&
@@ -108,9 +111,6 @@ public sealed class PosShiftService(CinemaDbContext db)
         await transaction.CommitAsync(ct);
         return await DetailAsync(id, employeeId, ct);
     }
-
-    private static bool ValidOpeningCash(decimal value) =>
-        value is >= 0 and <= 9_999_999_999_999_999_999m && value == decimal.Truncate(value);
 
     public async Task<PosShiftDetail> DetailAsync(int id, int? employeeId, CancellationToken ct)
     {

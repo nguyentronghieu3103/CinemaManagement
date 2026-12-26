@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
@@ -10,6 +9,7 @@ namespace Cinema.WinForms.Features.Members
 {
     public partial class RegisterCustomerModal : Form
     {
+        private const string EmptyBirthDateFormat = "'dd/mm/yyyy'";
         private readonly InternalPosApiClient? posApi;
         private readonly ErrorProvider errors = new() { BlinkStyle = ErrorBlinkStyle.NeverBlink };
 
@@ -27,17 +27,22 @@ namespace Cinema.WinForms.Features.Members
         private void SetupRuntime()
         {
             errors.ContainerControl = this;
-            cboTier.Items.Clear();
-            cboTier.Items.AddRange(["Bạc", "Vàng", "Kim cương"]);
-            cboTier.SelectedIndex = 0;
-            cboTier.Enabled = false; // Hạng khởi tạo luôn là Bạc theo chính sách hệ thống
-            numPoints.Value = PosMemberPolicy.WelcomePoints;
-            numPoints.Enabled = false;
+            cmbGender.SelectedIndex = 0;
 
-            txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
+            txtName.MaxLength = CustomerProfileRules.NameMaxLength;
+            txtPhone.MaxLength = 10;
+            txtEmail.MaxLength = CustomerProfileRules.EmailMaxLength;
+            dtpBirthDate.MaxDate = CustomerProfileRules.LatestBirthDate.ToDateTime(TimeOnly.MinValue);
+            dtpBirthDate.MinDate = CustomerProfileRules.EarliestBirthDate.ToDateTime(TimeOnly.MinValue);
+            dtpBirthDate.Value = dtpBirthDate.MaxDate;
+            dtpBirthDate.Checked = false;
+            txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar);
             txtName.TextChanged += (_, _) => errors.SetError(txtName, string.Empty);
             txtPhone.TextChanged += (_, _) => errors.SetError(txtPhone, string.Empty);
             txtEmail.TextChanged += (_, _) => errors.SetError(txtEmail, string.Empty);
+            dtpBirthDate.ValueChanged += (_, _) =>
+                dtpBirthDate.CustomFormat = dtpBirthDate.Checked ? "dd/MM/yyyy" : EmptyBirthDateFormat;
+            chkConsent.CheckedChanged += (_, _) => errors.SetError(chkConsent, string.Empty);
 
             btnSave.Click += async (_, _) => await SaveAsync();
         }
@@ -50,19 +55,24 @@ namespace Cinema.WinForms.Features.Members
             string email = txtEmail.Text.Trim();
 
             bool valid = true;
-            if (name.Length < 2 || name.Length > 120)
+            if (!CustomerProfileRules.IsNameValid(name))
             {
-                errors.SetError(txtName, "Nhập họ tên từ 2 đến 120 ký tự.");
+                errors.SetError(txtName, CustomerProfileRules.NameMessage);
                 valid = false;
             }
-            if (!Regex.IsMatch(phone, @"^0\d{9}$"))
+            if (!CustomerPhoneRules.IsValid(phone))
             {
-                errors.SetError(txtPhone, "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+                errors.SetError(txtPhone, CustomerPhoneRules.InvalidNumberMessage);
                 valid = false;
             }
-            if (email.Length > 0 && !Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            if (email.Length > 0 && !CustomerProfileRules.IsEmailValid(email))
             {
-                errors.SetError(txtEmail, "Email không đúng định dạng (ví dụ: ten@domain.vn).");
+                errors.SetError(txtEmail, CustomerProfileRules.EmailMessage);
+                valid = false;
+            }
+            if (!chkConsent.Checked)
+            {
+                errors.SetError(chkConsent, "Vui lòng xác nhận khách hàng đồng ý điều khoản thành viên.");
                 valid = false;
             }
             if (!valid)
@@ -77,7 +87,10 @@ namespace Cinema.WinForms.Features.Members
             btnSave.Enabled = false;
             try
             {
-                var input = new PosMemberRegistration(name, phone, email.Length > 0 ? email : null, null, null, true);
+                var input = new PosMemberRegistration(name, phone, email.Length > 0 ? email : null,
+                    dtpBirthDate.Checked ? DateOnly.FromDateTime(dtpBirthDate.Value) : null,
+                    cmbGender.SelectedIndex switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => null },
+                    chkConsent.Checked);
                 bool ok = await ManagerUi.RunAsync(this, () => posApi.RegisterMemberAsync(input, CancellationToken.None),
                     "Không thể lưu hồ sơ thành viên.");
                 if (!ok)

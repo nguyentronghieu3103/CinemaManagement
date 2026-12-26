@@ -80,7 +80,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
 
     /// <summary>
     /// Admin sửa họ tên, số điện thoại, email của khách có tài khoản web; hồ sơ hội viên đổi theo.
-    /// Khách đăng nhập bằng số hoặc email cũ thì tên đăng nhập đổi sang thông tin mới.
+    /// Khách đăng nhập bằng số cũ thì tên đăng nhập đổi sang số mới. Tên đăng nhập là email thuộc tài khoản
+    /// Google/Facebook, phải giữ nguyên để lần sau vẫn vào đúng hồ sơ; khách vẫn đăng nhập được bằng email mới.
     /// </summary>
     private async Task<AdminAccountRow> UpdateCustomerAsync(int actor, UserAccount account, AdminAccountInput input, CancellationToken ct)
     {
@@ -107,10 +108,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
                 ((email != null && m.Email == email) || (phone != null && m.Phone == phone)), ct))
             throw BusinessRuleException.Invalid("member_contact_duplicate", "Email hoặc số điện thoại đã thuộc hồ sơ hội viên khác.");
 
-        string loginName = account.LoginName == account.Phone ? phone!
-            : string.Equals(account.LoginName, account.Email, StringComparison.OrdinalIgnoreCase) ? email!
-            : account.LoginName;
-        if (!string.Equals(account.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+        string loginName = account.LoginName == account.Phone ? phone! : account.LoginName;
+        if (account.LoginName != loginName || (emailChanged && account.LoginName.Contains('@')))
             account.CredentialVersion++;
         if (emailChanged)
             account.EmailVerifiedAtUtc = null;
@@ -241,6 +240,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         var settings = await db.CinemaSettings.OrderBy(x => x.CinemaSettingsId).FirstOrDefaultAsync(ct);
         if (settings is null)
             db.CinemaSettings.Add(settings = CinemaSetting.CreateDefault());
+        if (!HotlineRules.IsValid(input.Hotline, settings.Hotline))
+            throw BusinessRuleException.Invalid("invalid_hotline", HotlineRules.ErrorMessage);
         var before = Snapshot(settings);
         settings.CinemaName = input.CinemaName.Trim();
         settings.Address = input.Address.Trim();
@@ -345,8 +346,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
             throw BusinessRuleException.Invalid("invalid_account", "Thiếu thông tin tài khoản bắt buộc.");
         if (!allowCustomer && !InternalLoginNameRules.IsValid(i.LoginName))
             throw BusinessRuleException.Invalid("invalid_login", InternalLoginNameRules.ErrorMessage);
-        if (i.DisplayName.Trim().Length > 120)
-            throw BusinessRuleException.Invalid("invalid_display_name", "Họ tên tối đa 120 ký tự.");
+        if (i.DisplayName.Trim().Length is < 2 or > 120)
+            throw BusinessRuleException.Invalid("invalid_display_name", "Họ tên phải từ 2 đến 120 ký tự.");
         if (i.Email?.Trim().Length > 254)
             throw BusinessRuleException.Invalid("invalid_email", "Email tối đa 254 ký tự.");
         if (password)
@@ -355,5 +356,19 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
             Role(i.Role);
     }
 
-    private static void ValidatePassword(string? password){if(string.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||!password.Any(char.IsUpper)||!password.Any(char.IsLower)||!password.Any(char.IsDigit))throw BusinessRuleException.Invalid("weak_password","Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");} private static string? Blank(string? s)=>string.IsNullOrWhiteSpace(s)?null:s.Trim(); private static AdminAccountRow Row(UserAccount x)=>new(x.UserAccountId,x.LoginName,x is {RoleCode:"Customer",Member:{} member}?member.FullName:x.DisplayName,x.Email,x.Phone,x.EmployeeCode,x.RoleCode,x.IsActive,x.MustChangePassword,new DateTimeOffset(x.CreatedAtUtc,TimeSpan.Zero)); private static AdminCinemaSettings Settings(CinemaSetting x)=>new(x.CinemaName,x.Address,x.Hotline,x.OpensAtLocal,x.ClosesAtLocal,x.SeatHoldMinutes,x.SalesCutoffMinutes,x.RefundCutoffMinutes,x.FixedRefundFee,x.GateOpensBeforeMinutes,x.GateClosesAfterStartMinutes,x.CloseGateEarly);
+    private static void ValidatePassword(string? password)
+    {
+        if (!InternalPasswordRules.IsValid(password))
+            throw BusinessRuleException.Invalid("weak_password", InternalPasswordRules.ErrorMessage);
+    }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static AdminAccountRow Row(UserAccount x) =>
+        new(x.UserAccountId, x.LoginName, x is { RoleCode: "Customer", Member: { } member } ? member.FullName : x.DisplayName,
+            x.Email, x.Phone, x.EmployeeCode, x.RoleCode, x.IsActive, x.MustChangePassword, new DateTimeOffset(x.CreatedAtUtc, TimeSpan.Zero));
+
+    private static AdminCinemaSettings Settings(CinemaSetting x) =>
+        new(x.CinemaName, x.Address, x.Hotline, x.OpensAtLocal, x.ClosesAtLocal, x.SeatHoldMinutes, x.SalesCutoffMinutes,
+            x.RefundCutoffMinutes, x.FixedRefundFee, x.GateOpensBeforeMinutes, x.GateClosesAfterStartMinutes, x.CloseGateEarly);
 }

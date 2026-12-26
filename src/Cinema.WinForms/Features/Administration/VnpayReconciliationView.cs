@@ -11,8 +11,9 @@ internal sealed class VnpayReconciliationView : AdminView
     private readonly DataGridView grid = AdminUi.Grid(("channel", "Kênh", 45), ("order", "Đơn hàng", 125),
         ("customer", "Khách", 110), ("phone", "Điện thoại", 80), ("showtime", "Suất chiếu", 190),
         ("amount", "Số tiền", 70), ("state", "Trạng thái", 90), ("bank", "Mã VNPAY", 85));
-    private readonly TextBox reference = new() { Width = 175, MaxLength = 100, PlaceholderText = "Mã giao dịch đối soát" };
-    private readonly TextBox note = new() { Width = 220, MaxLength = 400, PlaceholderText = "Ghi chú đối soát" };
+    private readonly TextBox reference = new() { Width = 175, MaxLength = PaymentReviewRules.MaxReferenceLength, PlaceholderText = "Mã giao dịch đối soát" };
+    private readonly TextBox note = new() { Width = 220, MaxLength = PaymentReviewRules.MaxNoteLength, PlaceholderText = "Ghi chú đối soát" };
+    private object? editing;
 
     internal VnpayReconciliationView(InternalAdminApiClient api, bool legacy = false)
         : base(legacy ? "Đối soát đơn Web cũ" : "Đối soát VNPAY")
@@ -37,6 +38,19 @@ internal sealed class VnpayReconciliationView : AdminView
         reload.Click += async (_, _) => await LoadDataAsync();
         positive.Click += async (_, _) => await ResolveAsync(true);
         unpaid.Click += async (_, _) => await ResolveAsync(false);
+        void UpdateSelection()
+        {
+            object? selected = grid.SelectedRows.Count == 1 ? grid.SelectedRows[0].Tag : null;
+            reference.Enabled = note.Enabled = positive.Enabled = unpaid.Enabled = selected is not null;
+            if (selected is null || selected.Equals(editing))
+                return;
+            // Mã và ghi chú đã gõ là của đơn trước, không được mang sang đơn khác.
+            editing = selected;
+            reference.Clear();
+            note.Clear();
+        }
+        grid.SelectionChanged += (_, _) => UpdateSelection();
+        UpdateSelection();
     }
 
     protected override async Task LoadDataAsync()
@@ -78,6 +92,14 @@ internal sealed class VnpayReconciliationView : AdminView
         if (grid.SelectedRows.Count != 1)
             return;
         var selected = grid.SelectedRows[0].Tag;
+        string code = reference.Text.Trim();
+        string? codeError = legacy ? PaymentReviewRules.LegacyReferenceError(code) : PaymentReviewRules.ReferenceError(positive, code);
+        if ((codeError ?? PaymentReviewRules.NoteError(note.Text.Trim())) is { } error)
+        {
+            MessageBox.Show(this, error, "Đối soát", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            (codeError is null ? note : reference).Focus();
+            return;
+        }
         bool resolved = false;
         if (selected is LegacyWebPaymentReview old)
         {
@@ -107,6 +129,7 @@ internal sealed class VnpayReconciliationView : AdminView
     }
 
     private bool Confirm(string order, string action) =>
-        MessageBox.Show(this, $"Ghi nhận đơn {order} {action}?", "Xác nhận đối soát",
+        MessageBox.Show(this, $"Ghi nhận đơn {order} {action}?" +
+            (reference.Text.Trim() is { Length: > 0 } code ? $"\n\nMã giao dịch: {code}" : string.Empty), "Xác nhận đối soát",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 }

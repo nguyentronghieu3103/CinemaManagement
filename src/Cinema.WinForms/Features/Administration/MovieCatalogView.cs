@@ -133,7 +133,11 @@ internal sealed class MovieCatalogView : AdminView
         genre.TextChanged += (_, _) => AdminUi.SetError(errGenre, null);
         posterUrl.TextChanged += (_, _) => ValidateMediaLinks();
         trailerUrl.TextChanged += (_, _) => ValidateMediaLinks();
-        releaseDate.ValueChanged += (_, _) => AdminUi.SetError(errReleaseDate, null);
+        releaseDate.ValueChanged += (_, _) =>
+        {
+            AdminUi.SetError(errReleaseDate, null);
+            AdminUi.SetError(errLicenseDates, null);
+        };
         licenseStart.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
         licenseEnd.ValueChanged += (_, _) => AdminUi.SetError(errLicenseDates, null);
 
@@ -313,12 +317,12 @@ internal sealed class MovieCatalogView : AdminView
     {
         var info = ReadInfo();
         var license = ReadLicense(AdminUi.DateValue(releaseDate));
-        if (info is null || license is null)
+        if (info is null || license is null || !ConfirmNewDistributor(license.DistributorName))
             return;
         AdminMovieDetail? saved = null;
         if (!await RunAsync(async () => saved = await api.CreateMovieAsync(new AdminMovieSaveInput(info, license), CancellationToken.None)) || saved is null)
             return;
-        AdminUi.Info(FindForm(), $"Đã thêm phim \"{saved.Title}\" ({LicenseLabel(saved.LicenseStatus)}).");
+        AdminUi.Info(FindForm(), $"Đã thêm phim \"{saved.Title}\" ({LicenseLabel(saved.LicenseStatus)})." + MissingReleaseWarning(saved));
         Fill(saved);
         await LoadDistributorsAsync();
         await ReloadAsync(saved.Id);
@@ -331,7 +335,7 @@ internal sealed class MovieCatalogView : AdminView
             return;
         var info = ReadInfo();
         var license = ReadLicense(AdminUi.DateValue(releaseDate));
-        if (info is null || license is null)
+        if (info is null || license is null || !ConfirmNewDistributor(license.DistributorName))
             return;
         if (license.LicenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn && license.LicenseStatus != movie.LicenseStatus &&
             !AdminUi.Confirm(FindForm(), $"Chuyển phim \"{movie.Title}\" sang {LicenseLabel(license.LicenseStatus)}? Quản lý sẽ không xếp được suất mới cho phim này."))
@@ -340,11 +344,32 @@ internal sealed class MovieCatalogView : AdminView
         if (!await RunAsync(async () => saved = await api.UpdateMovieAsync(movie.Id, new AdminMovieSaveInput(info, license), CancellationToken.None)) || saved is null)
             return;
         AdminUi.Info(FindForm(), $"Đã lưu phim \"{saved.Title}\" ({LicenseLabel(saved.LicenseStatus)})." +
-            (saved.StoppedByManager ? "\n\nQuản lý đang ngừng chiếu phim này. Nhờ Quản lý bấm \"Chiếu lại\" nếu muốn chiếu tiếp." : ""));
+            (saved.StoppedByManager ? "\n\nQuản lý đang ngừng chiếu phim này. Nhờ Quản lý bấm \"Chiếu lại\" nếu muốn chiếu tiếp." : "") +
+            MissingReleaseWarning(saved));
         Fill(saved);
         await LoadDistributorsAsync();
         await ReloadAsync(saved.Id);
     }
+
+    private bool IsNewDistributor(string? name) =>
+        name is not null && !string.Equals(name, current?.DistributorName, StringComparison.CurrentCultureIgnoreCase) &&
+        !distributor.Items.Cast<string>().Any(item => string.Equals(item, name, StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>Lưu phim sẽ tự thêm nhà phát hành chưa có, nên hỏi lại phòng khi gõ sai tên.</summary>
+    private bool ConfirmNewDistributor(string? name)
+    {
+        if (!IsNewDistributor(name) || AdminUi.Confirm(FindForm(),
+                $"Nhà phát hành \"{name}\" chưa có trong danh sách. Lưu phim sẽ thêm nhà phát hành mới này.\n\nBấm Không nếu gõ nhầm, rồi chọn lại trong danh sách."))
+            return true;
+        distributor.Focus();
+        return false;
+    }
+
+    /// <summary>Phim chưa chốt ngày khởi chiếu vẫn lưu được, chỉ nhắc Admin là Quản lý chưa xếp suất được.</summary>
+    private static string MissingReleaseWarning(AdminMovieDetail saved) =>
+        saved.LicenseStatus == AdminLicenseStatus.Approved && saved.ReleaseDate is null
+            ? "\n\nLưu ý: phim chưa có ngày khởi chiếu nên Quản lý chưa xếp được suất chiếu. Hãy nhập ngày khởi chiếu khi đã chốt lịch."
+            : "";
 
     /// <summary>Đọc phần bản quyền; báo lỗi dưới ô ngày và trả null nếu chưa hợp lệ.</summary>
     private AdminMovieLicenseInput? ReadLicense(DateOnly? release)
@@ -362,6 +387,10 @@ internal sealed class MovieCatalogView : AdminView
             : status == AdminLicenseStatus.Approved && to < Today ? "Ngày hết hạn bản quyền đã qua, không thể cho phép chiếu."
             : release > to ? "Ngày khởi chiếu không được sau ngày hết hạn bản quyền."
             : null;
+        // Chỉ so khi một trong hai ngày vừa đổi; phim đã khởi chiếu từ trước thì vẫn ký lại bản quyền kỳ mới được.
+        bool datesChanged = current is null || release != current.ReleaseDate || from != current.LicenseStart;
+        if (problem is null && datesChanged && release >= Today && release < from)
+            problem = "Ngày khởi chiếu không được trước ngày bắt đầu bản quyền.";
         AdminUi.SetError(errLicenseDates, problem);
         return problem is null ? input : null;
     }

@@ -171,7 +171,7 @@ public sealed class CustomerAiAssistantService(
         return all;
     }
 
-    private const string StudentOffer = "Khách dưới 22 tuổi nhập mã U22GALAXY khi đặt vé trên web để giảm 20.000đ cho suất 2D. Hồ sơ hội viên cần có ngày sinh.";
+    private const string StudentOffer = "Rạp hiện không có mã giảm giá riêng cho học sinh, sinh viên hay khách dưới 22 tuổi.";
 
     private static readonly string LoyaltyPolicy = string.Create(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"),
         $"Hội viên được 1 điểm cho mỗi {PosMemberPolicy.AmountPerPoint:N0}đ tiền vé, hạng Gold (từ {PosMemberPolicy.GoldThreshold:N0} điểm hạng) nhân {PosMemberPolicy.GoldMultiplier:0.#}, hạng Diamond (từ {PosMemberPolicy.DiamondThreshold:N0} điểm hạng) nhân {PosMemberPolicy.DiamondMultiplier:0.#}. Khi đặt vé, {PosMemberPolicy.PointsPerDiscount} điểm giảm được {PosMemberPolicy.GetDiscount(PosMemberPolicy.PointsPerDiscount):N0}đ tiền vé.");

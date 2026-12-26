@@ -317,9 +317,10 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             string? reason = null;
             if (status == ManagerShowtimeStatus.Cancelled)
             {
-                reason = Microsoft.VisualBasic.Interaction.InputBox("Nhập lý do hủy suất chiếu.", "Hủy suất chiếu").Trim();
-                if (reason.Length == 0)
+                using var dialog = new CancelShowtimeDialog(target);
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
                     return;
+                reason = dialog.Reason;
             }
             if (await ManagerUi.RunAsync(this, () => api.UpdateShowtimeStatusAsync(row.Id, status, lifetime.Token, reason)))
                 await LoadAsync(row.Id);

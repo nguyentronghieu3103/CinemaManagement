@@ -11,10 +11,11 @@ namespace Cinema.WinForms.Features.Members
         private System.Windows.Forms.TextBox txtPhone;
         private System.Windows.Forms.Label lblEmail;
         private System.Windows.Forms.TextBox txtEmail;
-        private System.Windows.Forms.Label lblTier;
-        private System.Windows.Forms.ComboBox cboTier;
-        private System.Windows.Forms.Label lblPoints;
-        private System.Windows.Forms.NumericUpDown numPoints;
+        private System.Windows.Forms.Label lblBirthDate;
+        private System.Windows.Forms.DateTimePicker dtpBirthDate;
+        private System.Windows.Forms.Label lblGender;
+        private System.Windows.Forms.ComboBox cmbGender;
+        private System.Windows.Forms.CheckBox chkConsent;
         private System.Windows.Forms.Button btnSave;
 
         protected override void Dispose(bool disposing)
@@ -31,12 +32,12 @@ namespace Cinema.WinForms.Features.Members
             this.txtPhone = new System.Windows.Forms.TextBox();
             this.lblEmail = new System.Windows.Forms.Label();
             this.txtEmail = new System.Windows.Forms.TextBox();
-            this.lblTier = new System.Windows.Forms.Label();
-            this.cboTier = new System.Windows.Forms.ComboBox();
-            this.lblPoints = new System.Windows.Forms.Label();
-            this.numPoints = new System.Windows.Forms.NumericUpDown();
+            this.lblBirthDate = new System.Windows.Forms.Label();
+            this.dtpBirthDate = new System.Windows.Forms.DateTimePicker();
+            this.lblGender = new System.Windows.Forms.Label();
+            this.cmbGender = new System.Windows.Forms.ComboBox();
+            this.chkConsent = new System.Windows.Forms.CheckBox();
             this.btnSave = new System.Windows.Forms.Button();
-            ((System.ComponentModel.ISupportInitialize)(this.numPoints)).BeginInit();
             this.SuspendLayout();
             // 
             // RegisterCustomerModal
@@ -46,10 +47,11 @@ namespace Cinema.WinForms.Features.Members
             this.BackColor = UiTheme.CardBg;
             this.ClientSize = new System.Drawing.Size(434, 441);
             this.Controls.Add(this.btnSave);
-            this.Controls.Add(this.numPoints);
-            this.Controls.Add(this.lblPoints);
-            this.Controls.Add(this.cboTier);
-            this.Controls.Add(this.lblTier);
+            this.Controls.Add(this.chkConsent);
+            this.Controls.Add(this.cmbGender);
+            this.Controls.Add(this.lblGender);
+            this.Controls.Add(this.dtpBirthDate);
+            this.Controls.Add(this.lblBirthDate);
             this.Controls.Add(this.txtEmail);
             this.Controls.Add(this.lblEmail);
             this.Controls.Add(this.txtPhone);
@@ -112,43 +114,55 @@ namespace Cinema.WinForms.Features.Members
             this.txtEmail.Size = new System.Drawing.Size(380, 25);
             this.txtEmail.TabIndex = 2;
             // 
-            // lblTier
+            // lblBirthDate
             // 
-            this.lblTier.AutoSize = true;
-            this.lblTier.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblTier.ForeColor = UiTheme.TextMain;
-            this.lblTier.Location = new System.Drawing.Point(24, 200);
-            this.lblTier.Name = "lblTier";
-            this.lblTier.Text = "H\u1EA1ng th\u1EBB ban \u0111\u1EA7u";
+            this.lblBirthDate.AutoSize = true;
+            this.lblBirthDate.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
+            this.lblBirthDate.ForeColor = UiTheme.TextMain;
+            this.lblBirthDate.Location = new System.Drawing.Point(24, 200);
+            this.lblBirthDate.Name = "lblBirthDate";
+            this.lblBirthDate.Text = "Ng\u00E0y sinh (t\u00F9y ch\u1ECDn)";
             // 
-            // cboTier
+            // dtpBirthDate
             // 
-            this.cboTier.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.cboTier.FormattingEnabled = true;
-            this.cboTier.Items.AddRange(new object[] { "Chu\u1EA9n", "B\u1EA1c", "V\u00E0ng" });
-            this.cboTier.Location = new System.Drawing.Point(24, 222);
-            this.cboTier.Name = "cboTier";
-            this.cboTier.Size = new System.Drawing.Size(380, 25);
-            this.cboTier.TabIndex = 3;
+            this.dtpBirthDate.AccessibleName = "Ng\u00E0y sinh, t\u00F9y ch\u1ECDn";
+            this.dtpBirthDate.CustomFormat = "'dd/mm/yyyy'";
+            this.dtpBirthDate.Format = System.Windows.Forms.DateTimePickerFormat.Custom;
+            this.dtpBirthDate.Location = new System.Drawing.Point(24, 222);
+            this.dtpBirthDate.Name = "dtpBirthDate";
+            this.dtpBirthDate.ShowCheckBox = true;
+            this.dtpBirthDate.Checked = false;
+            this.dtpBirthDate.Size = new System.Drawing.Size(380, 25);
+            this.dtpBirthDate.TabIndex = 3;
             // 
-            // lblPoints
+            // lblGender
             // 
-            this.lblPoints.AutoSize = true;
-            this.lblPoints.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblPoints.ForeColor = UiTheme.TextMain;
-            this.lblPoints.Location = new System.Drawing.Point(24, 260);
-            this.lblPoints.Name = "lblPoints";
-            this.lblPoints.Text = "\u0110i\u1EC3m th\u01B0\u1EDFng ch\u00E0o m\u1EEBng";
+            this.lblGender.AutoSize = true;
+            this.lblGender.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
+            this.lblGender.ForeColor = UiTheme.TextMain;
+            this.lblGender.Location = new System.Drawing.Point(24, 260);
+            this.lblGender.Name = "lblGender";
+            this.lblGender.Text = "Gi\u1EDBi t\u00EDnh (t\u00F9y ch\u1ECDn)";
             // 
-            // numPoints
+            // cmbGender
             // 
-            this.numPoints.Location = new System.Drawing.Point(24, 282);
-            this.numPoints.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
-            this.numPoints.Name = "numPoints";
-            this.numPoints.Size = new System.Drawing.Size(380, 25);
-            this.numPoints.TabIndex = 4;
-            this.numPoints.ThousandsSeparator = true;
-            this.numPoints.Value = new decimal(new int[] { 50, 0, 0, 0 });
+            this.cmbGender.AccessibleName = "Gi\u1EDBi t\u00EDnh, t\u00F9y ch\u1ECDn";
+            this.cmbGender.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbGender.FormattingEnabled = true;
+            this.cmbGender.Items.AddRange(new object[] { "Ch\u01B0a ch\u1ECDn", "Nam", "N\u1EEF", "Kh\u00E1c" });
+            this.cmbGender.Location = new System.Drawing.Point(24, 282);
+            this.cmbGender.Name = "cmbGender";
+            this.cmbGender.Size = new System.Drawing.Size(380, 25);
+            this.cmbGender.TabIndex = 4;
+            // 
+            // chkConsent
+            // 
+            this.chkConsent.AutoSize = true;
+            this.chkConsent.Location = new System.Drawing.Point(24, 320);
+            this.chkConsent.Name = "chkConsent";
+            this.chkConsent.TabIndex = 5;
+            this.chkConsent.Text = "Kh\u00E1ch h\u00E0ng \u0111\u1ED3ng \u00FD v\u1EDBi \u0111i\u1EC1u kho\u1EA3n th\u00E0nh vi\u00EAn";
+            this.chkConsent.UseVisualStyleBackColor = true;
             // 
             // btnSave
             // 
@@ -160,11 +174,10 @@ namespace Cinema.WinForms.Features.Members
             this.btnSave.Location = new System.Drawing.Point(274, 350);
             this.btnSave.Name = "btnSave";
             this.btnSave.Size = new System.Drawing.Size(130, 36);
-            this.btnSave.TabIndex = 5;
+            this.btnSave.TabIndex = 6;
             this.btnSave.Text = "L\u01B0u h\u1ED3 s\u01A1";
             this.btnSave.UseVisualStyleBackColor = false;
             // 
-            ((System.ComponentModel.ISupportInitialize)(this.numPoints)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();
         }

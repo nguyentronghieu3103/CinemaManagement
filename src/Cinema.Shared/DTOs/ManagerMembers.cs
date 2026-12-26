@@ -6,10 +6,15 @@ namespace Cinema.Shared.DTOs;
 /// </summary>
 public sealed record ManagerMemberRow(int Id, string Code, string Name, string Phone, string Tier,
     decimal TotalSpent, long EarnedPoints, long RedeemedPoints, long SpendablePoints, long TierPoints,
-    int AvailableRewards, bool IsActive, string? Email, DateOnly? BirthDate, bool HasWebAccount);
+    int AvailableRewards, bool IsActive, string? Email, DateOnly? BirthDate, bool HasWebAccount,
+    string? Gender);
 
-/// <summary>Phone và Email chỉ đổi được khi khách chưa có tài khoản web, và phải kèm Reason.</summary>
-public sealed record ManagerMemberEdit(string? FullName, DateOnly? BirthDate, string? Phone, string? Email, string? Reason);
+/// <summary>
+/// Phone và Email chỉ đổi được khi khách chưa có tài khoản web, và phải kèm Reason.
+/// BirthDate null = giữ nguyên, muốn xóa thì gửi ClearBirthDate. Gender null = giữ nguyên, chuỗi rỗng = xóa.
+/// </summary>
+public sealed record ManagerMemberEdit(string? FullName, DateOnly? BirthDate, string? Phone, string? Email, string? Reason,
+    bool ClearBirthDate = false, string? Gender = null);
 
 public sealed record ManagerMemberPage(IReadOnlyList<ManagerMemberRow> Items, int Total, int Page, int Size);
 

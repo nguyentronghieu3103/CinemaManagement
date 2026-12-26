@@ -14,6 +14,18 @@ public static class ManagerProductCategory
     };
 }
 
+/// <summary>So tên món dùng chung cho form và server: bỏ qua hoa thường và khoảng trắng thừa, vẫn phân biệt dấu.</summary>
+public static class ManagerProductName
+{
+    public const int MaxLength = 160;
+
+    public static bool Same(string? left, string? right) =>
+        string.Equals(Key(left), Key(right), StringComparison.OrdinalIgnoreCase);
+
+    private static string Key(string? name) => string.Join(' ',
+        (name ?? string.Empty).Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}
+
 /// <summary>Stock là tồn thực tế = tổng mọi biến động kho (nhập, bán, trả, điều chỉnh).</summary>
 public sealed record ManagerProductRow(int Id, string Code, string Name, string Category, string? Description,
     decimal ListPrice, decimal? SalePrice, long Stock, bool IsActive, bool IsAvailableAtPos, bool IsAvailableOnline,
@@ -43,8 +55,8 @@ public sealed record ManagerImportLine(int? ProductId, string? NewProductName, s
 public sealed record ManagerImportInput(string SupplierName, string? Note, IReadOnlyList<ManagerImportLine> Lines)
 {
     public const int MaxLines = 50;
-    // StockMovements.Note stores the 15-character receipt code and the " - " separator before the note.
-    public const int MaxNoteLength = 382;
+    // StockMovements.Note stores the 20-character receipt code and the " - " separator before the note.
+    public const int MaxNoteLength = 377;
 }
 
 /// <summary>Một phiếu nhập, hoặc một lần điều chỉnh tồn (UnitCost = null, Supplier là lý do).</summary>

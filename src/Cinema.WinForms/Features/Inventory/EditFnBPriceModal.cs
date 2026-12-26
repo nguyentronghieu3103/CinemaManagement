@@ -14,6 +14,8 @@ namespace Cinema.WinForms.Features.Inventory
             public override string ToString() => ManagerProductCategory.Display(Code);
         }
 
+        private const string FreePriceError = "Giá sau giảm phải lớn hơn 0 đ khi món đang mở bán.";
+
         private readonly InternalManagerApiClient? api;
         private readonly ManagerProductRow? product;
         private readonly CancellationTokenSource lifetime = new();
@@ -44,9 +46,11 @@ namespace Cinema.WinForms.Features.Inventory
             if (sale is not null)
                 Shown += (_, _) =>
                 {
-                    numBasePrice.Select();
-                    numBasePrice.Select(0, numBasePrice.Text.Length);
-                    errors.SetError(numBasePrice, "Món chưa có giá. Nhập giá rồi bấm Lưu để mở bán.");
+                    var number = product.ListPrice == 0 ? numBasePrice : numDiscount;
+                    number.Select();
+                    number.Select(0, number.Text.Length);
+                    errors.SetError(number, product.ListPrice == 0
+                        ? "Món chưa có giá. Nhập giá rồi bấm Lưu để mở bán." : FreePriceError);
                 };
         }
 
@@ -92,6 +96,12 @@ namespace Cinema.WinForms.Features.Inventory
             {
                 errors.SetError(numBasePrice, "Nhập giá lớn hơn 0 đ trước khi mở bán.");
                 numBasePrice.Select();
+                return;
+            }
+            if ((chkPos.Checked || chkOnline.Checked) && numDiscount.Value == numBasePrice.Value)
+            {
+                errors.SetError(numDiscount, FreePriceError);
+                numDiscount.Select();
                 return;
             }
             decimal listPrice = numBasePrice.Value;
