@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 
@@ -217,9 +218,9 @@ namespace Cinema.WinForms.Forms
             btnOk.Click += (_, _) =>
             {
                 string pwd = txtNew.Text;
-                if (pwd.Length < 12 || pwd.Length > 128 || !pwd.Any(char.IsUpper) || !pwd.Any(char.IsLower) || !pwd.Any(char.IsDigit))
+                if (!InternalPasswordRules.IsValid(pwd))
                 {
-                    lblMsg.Text = "Mật khẩu phải 12–128 ký tự, có chữ hoa, chữ thường và số.";
+                    lblMsg.Text = InternalPasswordRules.ErrorMessage;
                     return;
                 }
                 if (pwd != txtConfirm.Text)

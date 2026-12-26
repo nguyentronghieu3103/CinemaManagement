@@ -431,12 +431,6 @@ body {
 }
 
 /* Real Cinema Footer Extras */
-.footer-newsletter-bar {
-  background: linear-gradient(135deg, #160c36 0%, #3b1775 55%, #831843 100%);
-  border-radius: 20px;
-  padding: 24px 28px;
-  border: 1px solid rgba(196, 181, 253, 0.25);
-}
 .footer-social-btn {
   width: 36px; height: 36px;
   border-radius: 10px;
@@ -1247,7 +1241,7 @@ select.form-select.form-control-theme {
   box-shadow: 0 4px 20px rgba(139, 92, 246, 0.45);
 }
 
-.seat-grid { display: flex; flex-direction: column; align-items: center; gap: 7px; overflow-x: auto; padding: 10px 0; }
+.seat-grid { display: flex; flex-direction: column; align-items: safe center; gap: 7px; overflow-x: auto; padding: 10px 0; }
 .seat-row { display: flex; align-items: center; gap: 6px; }
 .seat-row-lbl { width: 22px; font-size: 0.76rem; font-weight: 700; color: var(--text-muted); text-align: center; }
 

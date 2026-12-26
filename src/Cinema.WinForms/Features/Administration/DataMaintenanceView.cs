@@ -29,8 +29,14 @@ internal sealed class DataMaintenanceView : AdminView
         var toolbar = AdminUi.Toolbar();
         var check = AdminUi.Sized(UiTheme.PrimaryButton("Chạy kiểm tra toàn vẹn"), 190);
         toolbar.Controls.AddRange([check, checkedAt]);
+        var hint = new Label
+        {
+            Text = "Nhấp đúp vào dòng có cảnh báo để xem đơn, vé và suất.", Dock = DockStyle.Bottom, Height = 26,
+            ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, TextAlign = ContentAlignment.BottomLeft
+        };
         left.Controls.Add(grid);
         left.Controls.Add(toolbar);
+        left.Controls.Add(hint);
 
         var right = AdminUi.Card("Dọn dẹp dữ liệu rác", DockStyle.Right, 340);
         var fields = AdminUi.FieldStack();
@@ -45,6 +51,11 @@ internal sealed class DataMaintenanceView : AdminView
         Body.Controls.Add(right);
 
         check.Click += async (_, _) => await CheckAsync();
+        grid.CellDoubleClick += async (_, e) =>
+        {
+            if (e.RowIndex >= 0 && grid.Rows[e.RowIndex].Tag is AdminIntegrityCheck { Count: > 0, Severity: not "Ok" } item)
+                await ShowDetailsAsync(item);
+        };
         cleanup.Click += async (_, _) => await CleanupAsync();
     }
 
@@ -70,6 +81,7 @@ internal sealed class DataMaintenanceView : AdminView
                 "Warning" => "⚠ Cảnh báo",
                 _ => "✖ Lỗi"
             }, item.Description);
+            grid.Rows[index].Tag = item;
             grid.Rows[index].Cells["result"].Style.ForeColor = item.Severity switch
             {
                 "Ok" => UiTheme.Success,
@@ -78,6 +90,17 @@ internal sealed class DataMaintenanceView : AdminView
             };
         }
         grid.ClearSelection();
+    }
+
+    private async Task ShowDetailsAsync(AdminIntegrityCheck item)
+    {
+        AdminIntegrityDetails? details = null;
+        if (!await RunAsync(async () => details = await api.GetIntegrityDetailsAsync(item.Key, CancellationToken.None)) || details is null)
+            return;
+        using (var modal = new IntegrityDetailModal(api, item, details))
+            if (modal.ShowDialog(FindForm()) != DialogResult.OK)
+                return;
+        await CheckAsync();
     }
 
     private async Task CleanupAsync()

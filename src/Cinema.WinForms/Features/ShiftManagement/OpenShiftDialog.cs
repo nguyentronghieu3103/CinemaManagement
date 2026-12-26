@@ -1,3 +1,4 @@
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.Features.ShiftManagement;
@@ -82,6 +83,18 @@ internal sealed class OpenShiftDialog : Form
                 MessageBox.Show(this, "Chọn quầy và ca làm.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            if (!pickTerminal && !PosShiftRules.IsValidTerminalCode(TerminalCode))
+            {
+                MessageBox.Show(this, PosShiftRules.TerminalCodeError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                terminalText.Focus();
+                return;
+            }
+            if (!PosShiftRules.IsValidOpeningCash(openingCash.Value))
+            {
+                MessageBox.Show(this, PosShiftRules.OpeningCashError, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                openingCash.Focus();
+                return;
+            }
 
             DialogResult = DialogResult.OK;
         };
@@ -96,7 +109,7 @@ internal sealed class OpenShiftDialog : Form
 
     private string TerminalCode => pickTerminal
         ? (terminalPick.SelectedItem as TerminalItem)?.Terminal.Code ?? ""
-        : terminalText.Text;
+        : terminalText.Text.Trim().ToUpperInvariant();
 
     private string ShiftLabel => pickShift
         ? (shiftPick.SelectedItem as ShiftItem)?.Template.Label ?? ""

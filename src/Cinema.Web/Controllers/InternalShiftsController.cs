@@ -43,6 +43,11 @@ public sealed class InternalShiftsController(PosShiftService shifts, ShiftOption
     public Task<IActionResult> SubmitHandover(int id, PosShiftHandover input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.HandoverAsync(id, actor, input, ct));
 
+    [HttpPost("{id:int}/opening-cash")]
+    [Authorize(Roles = "Employee")]
+    public Task<IActionResult> UpdateOpeningCash(int id, PosOpeningCash input, CancellationToken ct) =>
+        RunAsync(async actor => await shifts.UpdateOpeningCashAsync(id, actor, input, ct));
+
     [HttpGet("reviews")]
     [Authorize(Roles = "Manager,Admin")]
     public Task<IActionResult> ReviewQueue(CancellationToken ct) =>
@@ -57,6 +62,12 @@ public sealed class InternalShiftsController(PosShiftService shifts, ShiftOption
     [Authorize(Roles = "Manager,Admin")]
     public Task<IActionResult> Review(int id, PosShiftReview input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.ReviewAsync(id, actor, input, ct));
+
+    /// <summary>Quản lý đếm tiền và đóng ca thay nhân viên quên bàn giao.</summary>
+    [HttpPost("{id:int}/close-on-behalf")]
+    [Authorize(Roles = "Manager,Admin")]
+    public Task<IActionResult> CloseOnBehalf(int id, PosShiftCloseOnBehalf input, CancellationToken ct) =>
+        RunAsync(async actor => await shifts.CloseOnBehalfAsync(id, actor, input, ct));
 
     private async Task<IActionResult> RunAsync(Func<int, Task<object>> action)
     {

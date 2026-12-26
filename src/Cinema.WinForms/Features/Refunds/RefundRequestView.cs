@@ -9,6 +9,7 @@ public partial class RefundRequestView : UserControl
     private readonly Button refresh = UiTheme.SecondaryButton("Tải lại");
     private PosOrderDetail? detail;
     private bool canSubmit;
+    private bool creating;
 
     public RefundRequestView()
     {
@@ -23,6 +24,11 @@ public partial class RefundRequestView : UserControl
                 RefreshRequested?.Invoke(order.Order.Id);
         };
         btnSubmit.Click += (_, _) => Submit();
+        cmbReason.SelectedIndexChanged += (_, _) =>
+        {
+            if (creating && detail is { } order)
+                ShowQuote(order);
+        };
     }
 
     internal event Action<int>? BackRequested;
@@ -34,7 +40,8 @@ public partial class RefundRequestView : UserControl
     {
         detail = order;
         var refund = order.Refund;
-        bool creating = (refund?.Status is null or PosRefundStatus.Rejected) && order.Quote.Allowed;
+        creating = refund?.Status is null or PosRefundStatus.Rejected &&
+            (order.Quote.Allowed || order.MistakeQuote?.Allowed == true);
         bool bank = IsBankPayout(order);
         canSubmit = creating || order.CanSettle;
         bool approved = refund?.Status == PosRefundStatus.Approved;
@@ -50,7 +57,7 @@ public partial class RefundRequestView : UserControl
         lblEligibilityDetails.Text = refund?.Status switch
         {
             _ when refund?.NeedsPayoutReconciliation == true =>
-                "Suất đã hủy. Kiểm tra chứng từ của khoản đã duyệt trước khi chi. Nếu đã trả, chỉ ghi nhận chứng từ cũ.",
+                "Rạp đã hủy suất hoặc khóa ghế. Kiểm tra chứng từ của khoản đã duyệt trước khi chi. Nếu đã trả, chỉ ghi nhận chứng từ cũ.",
             PosRefundStatus.Pending => $"Đã gửi lúc {refund.RequestedAt:HH:mm dd/MM}. Chờ quản lý duyệt.",
             PosRefundStatus.Approved => order.SettlementBlock ?? $"Duyệt bởi {refund.Reviewer}. Ghi nhận sau khi đã hoàn tiền cho khách.",
             PosRefundStatus.Rejected => (refund.ReviewNote ?? "Quản lý đã từ chối.") +
@@ -92,8 +99,38 @@ public partial class RefundRequestView : UserControl
         txtNote.PlaceholderText = bank ? "Nhập mã giao dịch đã hoàn cho khách" : "Thông tin bổ sung";
         btnSubmit.Text = refund?.NeedsPayoutReconciliation == true ? "Ghi nhận đối soát" : approved ? "Xác nhận đã hoàn" : "Gửi yêu cầu hủy";
         btnSubmit.Visible = creating || approved;
+        if (creating)
+            ShowQuote(order);
         SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
+    }
+
+    /// <summary>Quầy bán nhầm không tính phí và không theo hạn hoàn vé, nên phí và điều kiện đổi theo lý do đang chọn.</summary>
+    private PosRefundQuote QuoteFor(PosOrderDetail order) =>
+        PosCounterMistake.IsReason(cmbReason.SelectedItem as string) && order.MistakeQuote is { Allowed: true } mistake
+            ? mistake : order.Quote;
+
+    private void ShowQuote(PosOrderDetail order)
+    {
+        var quote = QuoteFor(order);
+        bool picked = cmbReason.SelectedIndex >= 0;
+        string mistakeHint = order.MistakeQuote is { Allowed: true } mistake
+            ? $"Quầy bán nhầm: không tính phí nếu gửi trước {mistake.RequestUntil:HH:mm}." : string.Empty;
+        bool mistakeOnly = !picked && !quote.Allowed;
+        var shown = mistakeOnly ? order.MistakeQuote! : quote;
+        lblEligibilityTitle.Text = mistakeOnly ? "Chỉ còn hoàn được nếu quầy bán nhầm"
+            : quote.Allowed ? "Đủ điều kiện gửi yêu cầu" : "Chưa đủ điều kiện hoàn";
+        lblEligibilityDetails.Text = mistakeOnly ? mistakeHint
+            : quote == order.MistakeQuote ? mistakeHint
+            : picked || mistakeHint.Length == 0 ? quote.Detail : $"{quote.Detail} {mistakeHint}";
+        if (order.Refund is { Status: PosRefundStatus.Rejected } rejected && !picked)
+            lblEligibilityDetails.Text = $"Đã từ chối: {rejected.ReviewNote} {lblEligibilityDetails.Text}";
+        pnlEligibility.BackColor = quote.Allowed ? Color.FromArgb(187, 247, 208) : Color.FromArgb(253, 230, 138);
+        lblEligibleIcon.Text = quote.Allowed ? "✓" : "!";
+        lblRequestTitle.Text = $"Chi tiết hoàn · Phí {OrderDisplay.Money(shown.Fee)}";
+        lblExpectedRefund.Text = OrderDisplay.Money(shown.Amount);
+        lblRefundMethod.Text = shown.Amount == 0 ? "Không có khoản thực chi" :
+            OrderDisplay.Payment(order.Order.Payment) + (order.IsDemo ? " (thử)" : "");
     }
 
     internal void SetBusy(bool busy)
@@ -133,8 +170,14 @@ public partial class RefundRequestView : UserControl
             MessageBox.Show(this, "Chọn lý do hủy vé. Với lý do Khác, hãy ghi rõ trong phần ghi chú.", "Hủy vé");
             return;
         }
+        var quote = QuoteFor(order);
+        if (!quote.Allowed)
+        {
+            MessageBox.Show(this, quote.Detail, "Hủy vé");
+            return;
+        }
         if (Confirm("Gửi yêu cầu hoàn toàn bộ hóa đơn cho quản lý duyệt?"))
-            RequestSubmitted?.Invoke(order.Order.Id, new(reason, txtNote.Text));
+            RequestSubmitted?.Invoke(order.Order.Id, new(reason, txtNote.Text, quote.Fee));
     }
 
     private bool Confirm(string question) => MessageBox.Show(this, question, "Hủy vé và hoàn tiền",

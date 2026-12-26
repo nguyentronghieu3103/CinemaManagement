@@ -29,6 +29,8 @@ partial class MemberEditView
         lblEmailValue = new Label();
         lblBirthDateCaption = new Label();
         birthDatePicker = new DateTimePicker();
+        lblGenderCaption = new Label();
+        cmbGender = new ComboBox();
         lblTierCaption = new Label();
         lblTierValue = new Label();
         lblPointsCaption = new Label();
@@ -54,7 +56,7 @@ partial class MemberEditView
         // pnlViewport
         // 
         pnlViewport.AutoScroll = true;
-        pnlViewport.AutoScrollMinSize = new Size(925, 540);
+        pnlViewport.AutoScrollMinSize = new Size(925, 578);
         pnlViewport.Controls.Add(layoutPage);
         pnlViewport.Dock = DockStyle.Fill;
         pnlViewport.Location = new Point(0, 0);
@@ -73,12 +75,12 @@ partial class MemberEditView
         layoutPage.GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
         layoutPage.Location = new Point(0, 0);
         layoutPage.Margin = new Padding(0);
-        layoutPage.MinimumSize = new Size(925, 540);
+        layoutPage.MinimumSize = new Size(925, 578);
         layoutPage.Name = "layoutPage";
         layoutPage.Padding = new Padding(16, 22, 16, 16);
         layoutPage.RowCount = 3;
         layoutPage.RowStyles.Add(new RowStyle(SizeType.Absolute, 98F));
-        layoutPage.RowStyles.Add(new RowStyle(SizeType.Absolute, 382F));
+        layoutPage.RowStyles.Add(new RowStyle(SizeType.Absolute, 420F));
         layoutPage.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layoutPage.Size = new Size(1136, 730);
         layoutPage.TabIndex = 0;
@@ -138,7 +140,7 @@ partial class MemberEditView
         pnlEditCard.Margin = new Padding(0);
         pnlEditCard.Name = "pnlEditCard";
         pnlEditCard.Padding = new Padding(1);
-        pnlEditCard.Size = new Size(1104, 382);
+        pnlEditCard.Size = new Size(1104, 420);
         pnlEditCard.TabIndex = 1;
         // 
         // layoutEditCard
@@ -156,11 +158,11 @@ partial class MemberEditView
         layoutEditCard.Name = "layoutEditCard";
         layoutEditCard.Padding = new Padding(12, 15, 12, 12);
         layoutEditCard.RowCount = 4;
-        layoutEditCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 267F));
+        layoutEditCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 305F));
         layoutEditCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 17F));
         layoutEditCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 1F));
         layoutEditCard.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutEditCard.Size = new Size(1102, 380);
+        layoutEditCard.Size = new Size(1102, 418);
         layoutEditCard.TabIndex = 0;
         // 
         // layoutFields
@@ -179,7 +181,7 @@ partial class MemberEditView
         layoutFields.Name = "layoutFields";
         layoutFields.RowCount = 1;
         layoutFields.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutFields.Size = new Size(1078, 267);
+        layoutFields.Size = new Size(1078, 305);
         layoutFields.TabIndex = 0;
         // 
         // layoutName
@@ -200,7 +202,7 @@ partial class MemberEditView
         layoutName.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
         layoutName.RowStyles.Add(new RowStyle(SizeType.Absolute, 33F));
         layoutName.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutName.Size = new Size(560, 267);
+        layoutName.Size = new Size(560, 305);
         layoutName.TabIndex = 0;
         // 
         // lblFullName
@@ -284,7 +286,7 @@ partial class MemberEditView
         pnlProfileDivider.Location = new Point(560, 0);
         pnlProfileDivider.Margin = new Padding(0);
         pnlProfileDivider.Name = "pnlProfileDivider";
-        pnlProfileDivider.Size = new Size(1, 267);
+        pnlProfileDivider.Size = new Size(1, 305);
         pnlProfileDivider.TabIndex = 1;
         // 
         // layoutProfile
@@ -299,25 +301,28 @@ partial class MemberEditView
         layoutProfile.Controls.Add(lblEmailValue, 1, 2);
         layoutProfile.Controls.Add(lblBirthDateCaption, 0, 3);
         layoutProfile.Controls.Add(birthDatePicker, 1, 3);
-        layoutProfile.Controls.Add(lblTierCaption, 0, 4);
-        layoutProfile.Controls.Add(lblTierValue, 1, 4);
-        layoutProfile.Controls.Add(lblPointsCaption, 0, 5);
-        layoutProfile.Controls.Add(lblPointsValue, 1, 5);
+        layoutProfile.Controls.Add(lblGenderCaption, 0, 4);
+        layoutProfile.Controls.Add(cmbGender, 1, 4);
+        layoutProfile.Controls.Add(lblTierCaption, 0, 5);
+        layoutProfile.Controls.Add(lblTierValue, 1, 5);
+        layoutProfile.Controls.Add(lblPointsCaption, 0, 6);
+        layoutProfile.Controls.Add(lblPointsValue, 1, 6);
         layoutProfile.Dock = DockStyle.Fill;
         layoutProfile.GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
         layoutProfile.Location = new Point(561, 0);
         layoutProfile.Margin = new Padding(0);
         layoutProfile.Name = "layoutProfile";
         layoutProfile.Padding = new Padding(26, 5, 12, 5);
-        layoutProfile.RowCount = 7;
+        layoutProfile.RowCount = 8;
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+        layoutProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
         layoutProfile.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layoutProfile.Size = new Size(517, 267);
+        layoutProfile.Size = new Size(517, 305);
         layoutProfile.TabIndex = 2;
         // 
         // layoutProfileTitle
@@ -445,18 +450,43 @@ partial class MemberEditView
         birthDatePicker.CustomFormat = "dd/MM/yyyy";
         birthDatePicker.Format = DateTimePickerFormat.Custom;
         birthDatePicker.ShowCheckBox = true;
+        birthDatePicker.Name = "birthDatePicker";
         birthDatePicker.TabIndex = 6;
+        // 
+        // lblGenderCaption
+        // 
+        lblGenderCaption.AutoEllipsis = true;
+        lblGenderCaption.Dock = DockStyle.Fill;
+        lblGenderCaption.ForeColor = Color.FromArgb(100, 116, 139);
+        lblGenderCaption.Location = new Point(26, 162);
+        lblGenderCaption.Margin = new Padding(0);
+        lblGenderCaption.Name = "lblGenderCaption";
+        lblGenderCaption.Size = new Size(215, 38);
+        lblGenderCaption.TabIndex = 7;
+        lblGenderCaption.Text = "Giới tính";
+        lblGenderCaption.TextAlign = ContentAlignment.MiddleLeft;
+        lblGenderCaption.UseMnemonic = false;
+        // 
+        // cmbGender
+        // 
+        cmbGender.AccessibleName = "Giới tính thành viên";
+        cmbGender.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        cmbGender.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbGender.FormattingEnabled = true;
+        cmbGender.Items.AddRange(new object[] { "Chưa chọn", "Nam", "Nữ", "Khác" });
+        cmbGender.Name = "cmbGender";
+        cmbGender.TabIndex = 8;
         // 
         // lblTierCaption
         // 
         lblTierCaption.AutoEllipsis = true;
         lblTierCaption.Dock = DockStyle.Fill;
         lblTierCaption.ForeColor = Color.FromArgb(100, 116, 139);
-        lblTierCaption.Location = new Point(26, 162);
+        lblTierCaption.Location = new Point(26, 200);
         lblTierCaption.Margin = new Padding(0);
         lblTierCaption.Name = "lblTierCaption";
         lblTierCaption.Size = new Size(215, 38);
-        lblTierCaption.TabIndex = 7;
+        lblTierCaption.TabIndex = 9;
         lblTierCaption.Text = "Hạng thành viên";
         lblTierCaption.TextAlign = ContentAlignment.MiddleLeft;
         lblTierCaption.UseMnemonic = false;
@@ -466,12 +496,12 @@ partial class MemberEditView
         lblTierValue.AutoEllipsis = true;
         lblTierValue.Dock = DockStyle.Fill;
         lblTierValue.ForeColor = Color.FromArgb(146, 64, 14);
-        lblTierValue.Location = new Point(241, 162);
+        lblTierValue.Location = new Point(241, 200);
         lblTierValue.Margin = new Padding(0);
         lblTierValue.Name = "lblTierValue";
         lblTierValue.Padding = new Padding(5, 0, 0, 0);
         lblTierValue.Size = new Size(264, 38);
-        lblTierValue.TabIndex = 8;
+        lblTierValue.TabIndex = 10;
         lblTierValue.Text = "Gold";
         lblTierValue.TextAlign = ContentAlignment.MiddleLeft;
         lblTierValue.UseMnemonic = false;
@@ -481,11 +511,11 @@ partial class MemberEditView
         lblPointsCaption.AutoEllipsis = true;
         lblPointsCaption.Dock = DockStyle.Fill;
         lblPointsCaption.ForeColor = Color.FromArgb(100, 116, 139);
-        lblPointsCaption.Location = new Point(26, 200);
+        lblPointsCaption.Location = new Point(26, 238);
         lblPointsCaption.Margin = new Padding(0);
         lblPointsCaption.Name = "lblPointsCaption";
         lblPointsCaption.Size = new Size(215, 38);
-        lblPointsCaption.TabIndex = 9;
+        lblPointsCaption.TabIndex = 11;
         lblPointsCaption.Text = "Điểm tích lũy";
         lblPointsCaption.TextAlign = ContentAlignment.MiddleLeft;
         lblPointsCaption.UseMnemonic = false;
@@ -495,12 +525,12 @@ partial class MemberEditView
         lblPointsValue.AutoEllipsis = true;
         lblPointsValue.Dock = DockStyle.Fill;
         lblPointsValue.ForeColor = Color.FromArgb(15, 23, 42);
-        lblPointsValue.Location = new Point(241, 200);
+        lblPointsValue.Location = new Point(241, 238);
         lblPointsValue.Margin = new Padding(0);
         lblPointsValue.Name = "lblPointsValue";
         lblPointsValue.Padding = new Padding(5, 0, 0, 0);
         lblPointsValue.Size = new Size(264, 38);
-        lblPointsValue.TabIndex = 10;
+        lblPointsValue.TabIndex = 12;
         lblPointsValue.Text = "320 điểm";
         lblPointsValue.TextAlign = ContentAlignment.MiddleLeft;
         lblPointsValue.UseMnemonic = false;
@@ -509,7 +539,7 @@ partial class MemberEditView
         // 
         pnlFooterDivider.BackColor = Color.FromArgb(226, 232, 240);
         pnlFooterDivider.Dock = DockStyle.Fill;
-        pnlFooterDivider.Location = new Point(12, 299);
+        pnlFooterDivider.Location = new Point(12, 337);
         pnlFooterDivider.Margin = new Padding(0);
         pnlFooterDivider.Name = "pnlFooterDivider";
         pnlFooterDivider.Size = new Size(1078, 1);
@@ -525,7 +555,7 @@ partial class MemberEditView
         layoutFooter.Controls.Add(btnSave, 2, 0);
         layoutFooter.Dock = DockStyle.Fill;
         layoutFooter.GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
-        layoutFooter.Location = new Point(12, 300);
+        layoutFooter.Location = new Point(12, 338);
         layoutFooter.Margin = new Padding(0);
         layoutFooter.Name = "layoutFooter";
         layoutFooter.Padding = new Padding(0, 16, 0, 7);
@@ -621,6 +651,8 @@ partial class MemberEditView
     private Label lblEmailValue;
     private Label lblBirthDateCaption;
     private DateTimePicker birthDatePicker;
+    private Label lblGenderCaption;
+    private ComboBox cmbGender;
     private Label lblTierCaption;
     private Label lblTierValue;
     private Label lblPointsCaption;

@@ -4,6 +4,8 @@ using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Administration;
+using Cinema.WinForms.Features.Refunds;
+using Cinema.WinForms.Features.Shifts;
 
 namespace Cinema.WinForms.Forms
 {
@@ -17,6 +19,10 @@ namespace Cinema.WinForms.Forms
 
         private readonly InternalAdminApiClient? adminApi;
         private readonly InternalManagerApiClient? managerApi;
+        private readonly InternalPosApiClient? posApi;
+        private readonly PendingRefundMonitor? refunds;
+        private readonly int userId;
+        private readonly Button btnRefunds = MenuButton(RefundMenuText);
         private readonly List<Button> menuButtons = [];
         private readonly Button btnLogout = new()
         {
@@ -25,6 +31,7 @@ namespace Cinema.WinForms.Forms
             Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
         private Button? activeMenuBtn;
+        private const string RefundMenuText = "Duyệt hoàn tiền";
 
         /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
         public AdminForm()
@@ -58,6 +65,8 @@ namespace Cinema.WinForms.Forms
 
         internal AdminForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
         {
+            this.posApi = posApi;
+            userId = user.UserAccountId;
             adminApi = posApi.CreateAdminClient();
             managerApi = posApi.CreateManagerClient();
             lblUser.Text = $"{user.DisplayName} • ADMIN";
@@ -65,6 +74,11 @@ namespace Cinema.WinForms.Forms
             lnkLogout.LinkClicked += (_, _) => requestLogout(this);
             btnLogout.Click += (_, _) => requestLogout(this);
             Load += async (_, _) => await LoadBrandingAsync();
+            btnRefunds.Click += (_, _) => OpenApprovalQueue();
+            refunds = new PendingRefundMonitor(posApi, count =>
+                btnRefunds.Text = "  " + RefundMenuText + (count > 0 ? $" ({count})" : ""));
+            FormClosed += (_, _) => refunds.Dispose();
+            _ = refunds.RefreshAsync();
 
             var first = BuildMenu();
             lblClock.Text = DateTime.Now.ToString("HH:mm:ss");
@@ -103,6 +117,7 @@ namespace Cinema.WinForms.Forms
             [
                 new("Nhật ký lỗi", () => new ErrorLogView(adminApi!)),
                 new("Nhật ký hoạt động", () => new AuditLogView(adminApi!)),
+                new("Duyệt ca", () => new UcShiftApproval(posApi!)),
                 new("Đối soát VNPAY", () => new VnpayReconciliationView(adminApi!)),
                 new("Đối soát đơn Web cũ", () => new VnpayReconciliationView(adminApi!, legacy: true))
             ]),
@@ -133,9 +148,21 @@ namespace Cinema.WinForms.Forms
                     menuPanel.Controls.Add(button);
                     first ??= (button, item);
                 }
+                if (group == "GIÁM SÁT")
+                    menuPanel.Controls.Add(btnRefunds);
             }
             menuPanel.ResumeLayout();
             return first;
+        }
+
+        /// <summary>Admin là người duyệt thứ hai khi khoản hoàn do chính Quản lý tạo ra.</summary>
+        private void OpenApprovalQueue()
+        {
+            if (posApi is null)
+                return;
+            using (var queue = new FrmApprovalQueue(posApi, userId))
+                queue.ShowDialog(this);
+            _ = refunds?.RefreshAsync();
         }
 
         private static Button MenuButton(string text)

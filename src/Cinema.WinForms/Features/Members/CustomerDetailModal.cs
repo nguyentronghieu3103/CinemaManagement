@@ -6,7 +6,7 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Members
 {
-    /// <summary>Hồ sơ điểm của thành viên, lịch sử biến động điểm và nút đổi điểm lấy vé.</summary>
+    /// <summary>Hồ sơ điểm của thành viên, lịch sử biến động điểm, sửa thông tin, mở lại hồ sơ và đổi điểm lấy vé.</summary>
     public partial class CustomerDetailModal : Form
     {
         private readonly string customerName;
@@ -15,6 +15,8 @@ namespace Cinema.WinForms.Features.Members
         private readonly ManagerMemberRow? member;
         private readonly ManagerLoyaltyRules? rules;
         private readonly CancellationTokenSource lifetime = new();
+        private readonly Button btnEdit = UiTheme.SecondaryButton("Sửa thông tin");
+        private readonly Button btnReactivate = UiTheme.PrimaryButton("Mở lại hồ sơ");
         private ManagerMemberDetail? detail;
 
         public CustomerDetailModal() : this(string.Empty, string.Empty)
@@ -39,7 +41,7 @@ namespace Cinema.WinForms.Features.Members
             Load += async (_, _) => await LoadAsync();
         }
 
-        internal bool PointsChanged { get; private set; }
+        internal bool MemberChanged { get; private set; }
 
         private void SetupRuntime()
         {
@@ -53,6 +55,12 @@ namespace Cinema.WinForms.Features.Members
             lblInfo.Text = $"Hạng thẻ: {ManagerUi.Tier(tier)}";
             lblPoint1Value.Text = lblPoint2Value.Text = lblPoint3Value.Text = "—";
             btnRedeem.Enabled = false;
+            btnEdit.SetBounds(24, btnRedeem.Top, 140, btnRedeem.Height);
+            btnReactivate.SetBounds(172, btnRedeem.Top, 140, btnRedeem.Height);
+            btnEdit.Enabled = btnReactivate.Visible = false;
+            btnEdit.Click += async (_, _) => await EditAsync();
+            btnReactivate.Click += async (_, _) => await ReactivateAsync();
+            Controls.AddRange([btnEdit, btnReactivate]);
             btnRedeem.Click += async (_, __) => await RedeemAsync();
             gridHistory.CellFormatting += (_, e) =>
             {
@@ -78,7 +86,9 @@ namespace Cinema.WinForms.Features.Members
             if (detail is null)
                 return;
             var m = detail.Member;
-            Text = $"Chi tiết thành viên - {m.Name} ({m.Code})";
+            Text = $"Chi tiết thành viên - {m.Name} ({m.Code})" + (m.IsActive ? string.Empty : " - đang ngừng");
+            btnEdit.Enabled = true;
+            btnReactivate.Visible = !m.IsActive;
             lblInfo.Text = $"SĐT: {m.Phone}  |  Hạng thẻ: {ManagerUi.Tier(m.Tier)} ({ManagerUi.Number(m.TierPoints)} điểm hạng)  |  " +
                            $"Tổng chi tiêu: {ManagerUi.Money(m.TotalSpent)}  |  Quyền vé chưa dùng: {m.AvailableRewards}";
             lblPoint1Value.Text = ManagerUi.Number(m.EarnedPoints);
@@ -108,6 +118,31 @@ namespace Cinema.WinForms.Features.Members
             _ => type
         };
 
+        private async Task EditAsync()
+        {
+            if (api is null || detail is null)
+                return;
+            using var modal = new EditMemberModal(api, detail.Member);
+            if (modal.ShowDialog(this) == DialogResult.OK)
+            {
+                MemberChanged = true;
+                await LoadAsync();
+            }
+        }
+
+        private async Task ReactivateAsync()
+        {
+            if (api is null || detail is null || MessageBox.Show(this,
+                    $"Mở lại hồ sơ của {detail.Member.Name}? Hạng và {ManagerUi.Number(detail.Member.SpendablePoints)} điểm được giữ nguyên.",
+                    "Mở lại hồ sơ", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            if (await ManagerUi.RunAsync(this, () => api.ReactivateMemberAsync(detail.Member.Id, lifetime.Token)))
+            {
+                MemberChanged = true;
+                await LoadAsync();
+            }
+        }
+
         private async Task RedeemAsync()
         {
             if (api is null || detail is null || rules is null)
@@ -115,7 +150,7 @@ namespace Cinema.WinForms.Features.Members
             using var modal = new RedeemTicketModal(api, detail.Member, rules);
             if (modal.ShowDialog(this) == DialogResult.OK)
             {
-                PointsChanged = true;
+                MemberChanged = true;
                 await LoadAsync();
             }
         }

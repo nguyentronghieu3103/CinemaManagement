@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.Shared;
@@ -9,6 +8,8 @@ namespace Cinema.BLL.Services;
 
 public sealed class PosMemberService(CinemaDbContext db)
 {
+    internal const string InactiveMessage = "Hồ sơ thành viên đang ngừng. Nhờ Quản lý mở lại.";
+
     public async Task<PosMemberPage> ListAsync(string? search, string? tier, bool? active, int page, int size,
         CancellationToken ct)
     {
@@ -38,24 +39,22 @@ public sealed class PosMemberService(CinemaDbContext db)
         return member is null ? null : ToProfile(member);
     }
 
-    public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, CancellationToken ct)
+    public async Task<PosMemberProfile> RegisterAsync(PosMemberRegistration input, int actor, CancellationToken ct)
     {
         string name = ValidateName(input.FullName);
-        string phone = (input.Phone ?? string.Empty).Replace(" ", "", StringComparison.Ordinal).Trim();
-        string? email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
-        if (phone.Length != 10 || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
-            throw new PosMemberException("invalid_member", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
-        if (email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address) ||
-                !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase)))
-            throw new PosMemberException("invalid_member", "Email nhận vé không hợp lệ.");
-        if (input.BirthDate > DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).DateTime))
-            throw new PosMemberException("invalid_member", "Ngày sinh phải từ hôm nay trở về trước.");
+        var (phone, email) = ValidateContact(input.Phone, input.Email);
+        ValidateBirthDate(input.BirthDate);
         if (input.Gender is not null and not ("Male" or "Female" or "Other"))
             throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
         if (!input.AcceptedTerms)
             throw new PosMemberException("invalid_member", "Khách cần đồng ý điều khoản thành viên.");
-        if (await db.Members.AnyAsync(member => member.Phone == phone || (email != null && member.Email == email), ct))
-            throw new PosMemberException("duplicate_member", "Số điện thoại hoặc email đã có hồ sơ. Hãy tra cứu thành viên.");
+        var existing = await db.Members.AsNoTracking()
+            .Where(member => member.Phone == phone || (email != null && member.Email == email))
+            .Select(member => new { member.IsActive }).ToListAsync(ct);
+        if (existing.Count > 0)
+            throw new PosMemberException("duplicate_member", existing.Any(member => !member.IsActive)
+                ? "Số điện thoại hoặc email thuộc một hồ sơ đang ngừng. Nhờ Quản lý mở lại, không cần đăng ký mới."
+                : "Số điện thoại hoặc email đã có hồ sơ. Hãy tra cứu thành viên.");
 
         var now = DateTime.UtcNow;
         var member = new Member
@@ -64,31 +63,65 @@ public sealed class PosMemberService(CinemaDbContext db)
             FullName = name, Phone = phone, Email = email, BirthDate = input.BirthDate, GenderCode = input.Gender,
             TermsVersion = "1", TermsAcceptedAtUtc = now, JoinedAtUtc = now, TierCode = "Silver", IsActive = true
         };
+        MemberWelcomePoints.Add(member, actor, "Điểm chào mừng hội viên mới đăng ký tại quầy", now);
         db.Members.Add(member);
         await db.SaveChangesAsync(ct);
+        await db.Entry(member).ReloadAsync(ct);
         return ToProfile(member);
     }
 
     public async Task<PosMemberProfile?> EditAsync(int id, int actor, PosMemberEdit input, CancellationToken ct)
     {
-        string name = ValidateName(input.FullName);
-        if (!CustomerAuthService.IsBirthDateValid(input.BirthDate))
-            throw new PosMemberException("invalid_member", "Ngày sinh không hợp lệ.");
+        ValidateBirthDate(input.BirthDate);
+        ValidateGender(input.Gender);
         var member = await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct);
         if (member is null)
             return null;
-        member.FullName = name;
-        if (input.BirthDate is { } birth && birth != member.BirthDate)
-        {
-            member.BirthDate = birth;
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actor, ActionCode = "MemberBirthDateUpdated", EntityType = "Member",
-                EntityKey = id.ToString(), OccurredAtUtc = DateTime.UtcNow
-            });
-        }
+        member.FullName = ValidateName(input.FullName, member.FullName);
+        if (ApplyBirthDate(member, input.BirthDate, input.ClearBirthDate))
+            AuditEdit("MemberBirthDateUpdated");
+        if (ApplyGender(member, input.Gender))
+            AuditEdit("MemberGenderUpdated");
         await db.SaveChangesAsync(ct);
         return ToProfile(member);
+
+        void AuditEdit(string action) => db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, ActionCode = action, EntityType = "Member",
+            EntityKey = id.ToString(), OccurredAtUtc = DateTime.UtcNow
+        });
+    }
+
+    internal static void ValidateBirthDate(DateOnly? date)
+    {
+        if (!CustomerProfileRules.IsBirthDateValid(date))
+            throw new PosMemberException("invalid_member", CustomerProfileRules.BirthDateMessage);
+    }
+
+    internal static void ValidateGender(string? gender)
+    {
+        if (gender is not (null or "" or "Male" or "Female" or "Other"))
+            throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
+    }
+
+    /// <summary>Trả về true khi ngày sinh thực sự thay đổi. Không có ngày mới và không có cờ xóa thì giữ nguyên.</summary>
+    internal static bool ApplyBirthDate(Member member, DateOnly? birthDate, bool clear)
+    {
+        DateOnly? next = birthDate ?? (clear ? null : member.BirthDate);
+        if (next == member.BirthDate)
+            return false;
+        member.BirthDate = next;
+        return true;
+    }
+
+    /// <summary>Trả về true khi giới tính thực sự thay đổi. null = giữ nguyên, chuỗi rỗng = xóa.</summary>
+    internal static bool ApplyGender(Member member, string? gender)
+    {
+        string? next = gender is null ? member.GenderCode : gender.Length == 0 ? null : gender;
+        if (next == member.GenderCode)
+            return false;
+        member.GenderCode = next;
+        return true;
     }
 
     public async Task<PosMemberActivityPage> ActivityAsync(int id, bool purchases, int page, CancellationToken ct)
@@ -133,11 +166,24 @@ public sealed class PosMemberService(CinemaDbContext db)
         return (Math.Clamp(requested, 1, pages), pages);
     }
 
-    private static string ValidateName(string? value)
+    /// <summary>Số hoặc email giữ nguyên như đã lưu thì không kiểm tra lại, để hồ sơ cũ vẫn sửa được phần còn lại.</summary>
+    internal static (string Phone, string? Email) ValidateContact(string? rawPhone, string? rawEmail, Member? saved = null)
+    {
+        string phone = (rawPhone ?? string.Empty).Replace(" ", "", StringComparison.Ordinal).Trim();
+        string? email = string.IsNullOrWhiteSpace(rawEmail) ? null : rawEmail.Trim();
+        if (phone != saved?.Phone && !CustomerPhoneRules.IsValid(phone))
+            throw new PosMemberException("invalid_member", CustomerPhoneRules.InvalidNumberMessage);
+        if (email is not null && !string.Equals(email, saved?.Email, StringComparison.OrdinalIgnoreCase) &&
+            !CustomerProfileRules.IsEmailValid(email))
+            throw new PosMemberException("invalid_member", CustomerProfileRules.EmailMessage);
+        return (phone, email);
+    }
+
+    internal static string ValidateName(string? value, string? saved = null)
     {
         string name = value?.Trim() ?? string.Empty;
-        return name.Length is >= 1 and <= 120 ? name :
-            throw new PosMemberException("invalid_member", "Nhập họ tên từ 1 đến 120 ký tự.");
+        return name.Length > 0 && name == saved || CustomerProfileRules.IsNameValid(name) ? name :
+            throw new PosMemberException("invalid_member", CustomerProfileRules.NameMessage);
     }
 
     private static DateTimeOffset Local(DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset);

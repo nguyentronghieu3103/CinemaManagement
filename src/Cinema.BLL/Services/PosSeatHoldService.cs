@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService showtimes, PosConcessionService concessions,
+public sealed partial class PosSeatHoldService(CinemaDbContext db, PosShowtimeService showtimes, PosConcessionService concessions,
     CustomerSettingsService settingsService)
 {
     public async Task<PosHoldResult> HoldAsync(int employeeId, int showtimeId, Guid draftKey,
@@ -18,8 +18,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         if (draftKey == Guid.Empty || request.Seats is not { Count: > 0 } ||
             request.Seats.Any(seat => seat is null || seat.SeatId <= 0 || seat.ExpectedPrice < 0) ||
             request.Seats.Select(seat => seat.SeatId).Distinct().Count() != request.Seats.Count ||
-            products.Any(item => item is null || item.ProductId <= 0 || item.Quantity <= 0 || item.ExpectedPrice < 0) ||
-            products.Select(item => item.ProductId).Distinct().Count() != products.Count)
+            !AreValid(products))
         {
             return new(PosHoldFailure.InvalidSelection);
         }
@@ -60,11 +59,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
                     o.ShowtimeId == showtimeId && o.ShiftId == shiftId && o.SalesChannel == "POS" && o.Status == "Draft")
                 .Select(o => new { o.OrderId, o.CreatedByUserId, o.ShowtimeId, o.ShiftId, o.SalesChannel, o.Status, o.Subtotal })
                 .SingleOrDefaultAsync(ct);
-            if (order is null || (await PosCheckoutService.HasVnpaySchemaAsync(db, ct) &&
-                await db.PosVnpayPayments.AnyAsync(a => a.OrderId == order.OrderId && a.State != "Failed", ct)))
-                return new(PosHoldFailure.DraftUnavailable);
-            if (await PosCheckoutService.HasDemoSchemaAsync(db, ct) &&
-                await db.PosDemoPayments.AnyAsync(a => a.OrderId == order.OrderId && !a.Cancelled && a.ExpiresAtUtc > now, ct))
+            if (order is null || await HasActivePaymentAsync(order.OrderId, now, ct))
                 return new(PosHoldFailure.DraftUnavailable);
         }
 
@@ -140,40 +135,18 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         IReadOnlyList<PosConcessionLine> lines = [];
         if (order is not null)
         {
-            lines = await db.OrderProducts.Where(line => line.OrderId == order.OrderId)
-                .OrderBy(line => line.ProductId).Select(line => new PosConcessionLine(
-                    line.ProductId, line.ProductNameAtSale, line.Quantity, line.UnitPrice)).ToListAsync(ct);
-            if (!lines.Select(line => new PosConcessionChoice(line.ProductId, line.Quantity, line.UnitPrice))
-                .SequenceEqual(products.OrderBy(product => product.ProductId)))
-            {
+            lines = await ReadLinesAsync(order.OrderId, ct);
+            if (!SameCart(lines, products))
                 return new(PosHoldFailure.DraftUnavailable);
-            }
         }
         else if (products.Count > 0)
         {
-            var ids = products.Select(product => product.ProductId).ToArray();
-            var catalog = (await concessions.Catalog(now, ids).ToListAsync(ct)).ToDictionary(product => product.ProductId);
-            if (products.Any(choice => !catalog.TryGetValue(choice.ProductId, out var item) || choice.Quantity > item.AvailableQuantity))
-                return new(PosHoldFailure.ProductUnavailable);
-            if (products.Any(choice => catalog[choice.ProductId].Price != choice.ExpectedPrice))
-                return new(PosHoldFailure.ProductPriceChanged);
-
-            lines = products.OrderBy(choice => choice.ProductId).Select(choice => new PosConcessionLine(
-                choice.ProductId, catalog[choice.ProductId].Name, choice.Quantity, catalog[choice.ProductId].Price)).ToArray();
+            (var failure, lines) = await QuoteProductsAsync(products, now, ct);
+            if (failure != PosHoldFailure.None)
+                return new(failure);
         }
 
-        const decimal maxOrderAmount = 9999999999999999999m;
-        decimal subtotal = ticketSubtotal;
-        foreach (var line in lines)
-        {
-            decimal amount = line.UnitPrice * line.Quantity;
-            if (amount > maxOrderAmount - subtotal)
-                return new(PosHoldFailure.InvalidSelection);
-
-            subtotal += amount;
-        }
-
-        if (subtotal > maxOrderAmount)
+        if (AddUp(ticketSubtotal, lines) is not decimal subtotal)
             return new(PosHoldFailure.InvalidSelection);
 
         if (order is not null && order.Subtotal != subtotal)
@@ -196,12 +169,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
                 seat.HoldUntilUtc = expires;
             }
 
-            db.OrderProducts.AddRange(lines.Select(line => new OrderProduct
-            {
-                OrderId = orderId, ProductId = line.ProductId, ProductNameAtSale = line.Name,
-                Quantity = line.Quantity, UnitPrice = line.UnitPrice
-            }));
-
+            AddLines(orderId, lines);
             await db.SaveChangesAsync(ct);
         }
         else
@@ -229,9 +197,7 @@ public sealed class PosSeatHoldService(CinemaDbContext db, PosShowtimeService sh
         if (orderId is null)
             return !await ownedOrders.AnyAsync(existing => existing.Status == "Paid", ct);
 
-        if (await PosCheckoutService.HasVnpaySchemaAsync(db, ct) &&
-            await db.PosVnpayPayments.AnyAsync(payment => payment.OrderId == orderId &&
-                payment.State == "Waiting" && payment.ExpiresAtUtc > DateTime.UtcNow, ct))
+        if (await IsAwaitingVnpayAsync(orderId.Value, ct))
             throw new PosPaymentException("vnpay_pending", "Đơn đang chờ kết quả VNPAY. Chưa thể nhả ghế.");
 
         await db.ShowtimeSeats.Where(seat => seat.ShowtimeId == showtimeId && seat.HeldByOrderId == orderId)

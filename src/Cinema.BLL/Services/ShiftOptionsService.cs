@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,8 +8,6 @@ namespace Cinema.BLL.Services;
 /// <summary>Danh mục ca làm mẫu và quầy bán (bảng ShiftTemplates, PosTerminals) do Quản lý cấu hình.</summary>
 public sealed class ShiftOptionsService(CinemaDbContext db)
 {
-    private static readonly Regex TerminalPattern = new("^[A-Z0-9_-]{1,24}$", RegexOptions.Compiled);
-
     public async Task<PosShiftOptions> OptionsAsync(bool includeInactive, CancellationToken ct)
     {
         var templates = await db.Database.SqlQueryRaw<TemplateRow>(
@@ -45,8 +43,8 @@ public sealed class ShiftOptionsService(CinemaDbContext db)
             throw new PosPaymentException("invalid_shift", "Tên ca bị trùng.");
         foreach (var t in terminals)
         {
-            if (!TerminalPattern.IsMatch(t.Code))
-                throw new PosPaymentException("invalid_shift", "Mã quầy chỉ gồm chữ in hoa, số, '-' hoặc '_' (tối đa 24 ký tự).");
+            if (!PosShiftRules.IsValidTerminalCode(t.Code))
+                throw new PosPaymentException("invalid_shift", PosShiftRules.TerminalCodeError);
             if (t.Name.Length is 0 or > 80)
                 throw new PosPaymentException("invalid_shift", $"Quầy {t.Code}: tên quầy không được trống và tối đa 80 ký tự.");
         }
@@ -62,6 +60,10 @@ public sealed class ShiftOptionsService(CinemaDbContext db)
         await db.Database.ExecuteSqlRawAsync($"DELETE dbo.ShiftTemplates WHERE ShiftTemplateId NOT IN ({keepTemplates});", ct);
         await db.Database.ExecuteSqlRawAsync($"DELETE dbo.PosTerminals WHERE PosTerminalId NOT IN ({keepTerminals});", ct);
 #pragma warning restore EF1002
+        // Đổi sang tên tạm trước, để đổi chéo tên hai ca hoặc mã hai quầy không vướng ràng buộc trùng giữa chừng.
+        await db.Database.ExecuteSqlRawAsync("UPDATE dbo.ShiftTemplates SET Label = CONVERT(nvarchar(36), NEWID());", ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE dbo.PosTerminals SET TerminalCode = LEFT(REPLACE(CONVERT(varchar(36), NEWID()), '-', ''), 24);", ct);
         foreach (var t in templates)
         {
             TimeSpan start = t.StartLocal.ToTimeSpan(), end = t.EndLocal.ToTimeSpan();

@@ -264,7 +264,7 @@ partial class MainForm
         layoutHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         layoutHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
         layoutHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 1F));
-        layoutHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105F));
+        layoutHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 136F));
         layoutHeader.Controls.Add(lblOperator, 0, 0);
         layoutHeader.Controls.Add(lblClock, 1, 0);
         layoutHeader.Controls.Add(pnlHeaderDivider, 2, 0);
@@ -286,7 +286,7 @@ partial class MainForm
         lblOperator.Location = new Point(20, 0);
         lblOperator.Margin = new Padding(0);
         lblOperator.Name = "lblOperator";
-        lblOperator.Size = new Size(898, 52);
+        lblOperator.Size = new Size(867, 52);
         lblOperator.TabIndex = 0;
         lblOperator.TextAlign = ContentAlignment.MiddleLeft;
         lblOperator.Click += lblOperator_Click;
@@ -296,7 +296,7 @@ partial class MainForm
         lblClock.AccessibleName = "Giờ địa phương";
         lblClock.Dock = DockStyle.Fill;
         lblClock.ForeColor = Color.FromArgb(51, 65, 85);
-        lblClock.Location = new Point(918, 0);
+        lblClock.Location = new Point(887, 0);
         lblClock.Margin = new Padding(0);
         lblClock.Name = "lblClock";
         lblClock.Size = new Size(92, 52);
@@ -307,7 +307,7 @@ partial class MainForm
         //
         pnlHeaderDivider.BackColor = Color.FromArgb(226, 232, 240);
         pnlHeaderDivider.Dock = DockStyle.Fill;
-        pnlHeaderDivider.Location = new Point(1010, 15);
+        pnlHeaderDivider.Location = new Point(979, 15);
         pnlHeaderDivider.Margin = new Padding(0, 15, 0, 15);
         pnlHeaderDivider.Name = "pnlHeaderDivider";
         pnlHeaderDivider.Size = new Size(1, 22);
@@ -317,15 +317,19 @@ partial class MainForm
         // 
         btnLogout.Dock = DockStyle.Fill;
         btnLogout.BackColor = Color.White;
+        btnLogout.Cursor = Cursors.Hand;
         btnLogout.Enabled = false;
-        btnLogout.FlatAppearance.BorderSize = 0;
+        btnLogout.FlatAppearance.BorderColor = Color.FromArgb(220, 38, 38);
+        btnLogout.FlatAppearance.BorderSize = 1;
         btnLogout.FlatStyle = FlatStyle.Flat;
-        btnLogout.Location = new Point(1011, 9);
-        btnLogout.Margin = new Padding(0, 9, 0, 9);
+        btnLogout.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        btnLogout.ForeColor = Color.FromArgb(220, 38, 38);
+        btnLogout.Location = new Point(992, 9);
+        btnLogout.Margin = new Padding(12, 9, 0, 9);
         btnLogout.Name = "btnLogout";
-        btnLogout.Size = new Size(105, 34);
+        btnLogout.Size = new Size(124, 34);
         btnLogout.TabIndex = 3;
-        btnLogout.Text = "Đăng xuất";
+        btnLogout.Text = "⏻  Đăng xuất";
         btnLogout.TextAlign = ContentAlignment.MiddleCenter;
         btnLogout.UseVisualStyleBackColor = false;
         // 

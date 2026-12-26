@@ -14,7 +14,7 @@
         <div>
             <span class="badge bg-galaxy mb-2">NIÊM YẾT CÔNG KHAI</span>
             <h1 class="h3 fw-extrabold text-primary-theme mb-1" data-i18n="price_title">Bảng Giá Vé &amp; Bắp Nước</h1>
-            <p class="small text-secondary-theme mb-0">Áp dụng tại Storyline Cinema · 123 Điện Biên Phủ, Bình Thạnh, TP.HCM</p>
+            <p class="small text-secondary-theme mb-0">Áp dụng tại <span data-cinema-name>Storyline Cinema</span> · <span data-cinema-address>—</span></p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a href="/Home/Promotions" class="btn-outline-theme py-2 px-3 text-decoration-none">
@@ -26,63 +26,19 @@
         </div>
     </div>
 
-    <!-- BẢNG GIÁ VÉ DẠNG TAB GỌN GÀNG (2D / 3D / IMAX) -->
+    <!-- BẢNG GIÁ VÉ LẤY TỪ CÁC SUẤT ĐANG MỞ BÁN -->
     <div class="surface-box p-4 mb-4">
-        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-3">
-            <div>
-                <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-film me-2 text-brand"></i>Giá Vé Theo Định Dạng Phòng Chiếu</h5>
-                <div class="small text-secondary-theme">Chọn định dạng để xem bảng giá chi tiết theo từng loại ghế</div>
-            </div>
-            <div class="d-flex gap-2" id="pricingFormatTabs">
-                <button type="button" class="btn btn-sm btn-brand px-3" data-fmt="2d" onclick="switchPriceTab('2d')">2D Laser</button>
-                <button type="button" class="btn btn-sm btn-outline-theme px-3" data-fmt="3d" onclick="switchPriceTab('3d')">3D Atmos</button>
-                <button type="button" class="btn btn-sm btn-outline-theme px-3" data-fmt="imax" onclick="switchPriceTab('imax')">IMAX 4K</button>
-            </div>
+        <div class="mb-3">
+            <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-film me-2 text-brand"></i>Giá Vé Theo Định Dạng Phòng Chiếu</h5>
+            <div class="small text-secondary-theme">Giá của các suất đang mở bán. Giá từng ghế hiển thị ở bước Chọn Ghế.</div>
         </div>
-
-        <div id="pricePanel2d">
-            <div class="table-responsive">
-                <table class="table-theme tabular-nums mb-0">
-                    <thead>
-                        <tr><th>Loại ghế / Vị trí</th><th>Mô tả trải nghiệm</th><th class="text-end">Thứ 2 – Thứ 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-primary-theme">Ghế Thường (Standard)</td><td class="small text-secondary-theme">Hàng A – C, góc nhìn tiêu chuẩn</td><td class="text-end fw-semibold">70.000đ</td><td class="text-end fw-semibold">85.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">Ghế VIP Trung Tâm</td><td class="small text-secondary-theme">Hàng D, điểm ngọt âm thanh &amp; tầm nhìn</td><td class="text-end fw-bold text-brand">90.000đ</td><td class="text-end fw-bold text-brand">105.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">Ghế Đôi Sweetbox</td><td class="small text-secondary-theme">Hàng E riêng tư dành cho 2 người</td><td class="text-end fw-semibold">150.000đ</td><td class="text-end fw-semibold">170.000đ</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="pricePanel3d" class="d-none">
-            <div class="table-responsive">
-                <table class="table-theme tabular-nums mb-0">
-                    <thead>
-                        <tr><th>Loại ghế / Vị trí</th><th>Mô tả trải nghiệm</th><th class="text-end">Thứ 2 – Thứ 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-primary-theme">Ghế Thường 3D</td><td class="small text-secondary-theme">Đã bao gồm kính 3D phân cực cao cấp</td><td class="text-end fw-semibold">120.000đ</td><td class="text-end fw-semibold">135.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">Ghế VIP 3D Atmos</td><td class="small text-secondary-theme">Âm thanh vòm Dolby Atmos 7.1 trung tâm</td><td class="text-end fw-bold text-brand">145.000đ</td><td class="text-end fw-bold text-brand">160.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">Sweetbox Đôi 3D</td><td class="small text-secondary-theme">Ghế đôi hàng cuối, tặng kèm 2 kính 3D</td><td class="text-end fw-semibold">280.000đ</td><td class="text-end fw-semibold">300.000đ</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="pricePanelImax" class="d-none">
-            <div class="table-responsive">
-                <table class="table-theme tabular-nums mb-0">
-                    <thead>
-                        <tr><th>Loại ghế / Vị trí</th><th>Mô tả trải nghiệm</th><th class="text-end">Thứ 2 – Thứ 5</th><th class="text-end">Thứ 6 – CN / Lễ</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="fw-semibold text-primary-theme">IMAX Standard</td><td class="small text-secondary-theme">Màn hình cong khổ lớn Laser 4K</td><td class="text-end fw-semibold">180.000đ</td><td class="text-end fw-semibold">195.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">IMAX VIP Center</td><td class="small text-secondary-theme">Hàng ghế vàng chính diện màn hình IMAX</td><td class="text-end fw-bold text-brand">195.000đ</td><td class="text-end fw-bold text-brand">210.000đ</td></tr>
-                        <tr><td class="fw-semibold text-primary-theme">IMAX Sweetbox</td><td class="small text-secondary-theme">Không gian đôi riêng tư chuẩn IMAX</td><td class="text-end fw-semibold">300.000đ</td><td class="text-end fw-semibold">320.000đ</td></tr>
-                    </tbody>
-                </table>
-            </div>
+        <div class="table-responsive">
+            <table class="table-theme tabular-nums mb-0">
+                <thead>
+                    <tr><th>Định dạng</th><th>Loại ghế</th><th class="text-end">Thứ 2 – Thứ 6</th><th class="text-end">Thứ 7 – CN</th></tr>
+                </thead>
+                <tbody id="ticketPriceBody"><tr><td colspan="4" class="text-center text-muted-theme">Đang tải giá vé...</td></tr></tbody>
+            </table>
         </div>
     </div>
 
@@ -116,10 +72,10 @@
                 <div>
                     <h5 class="fw-bold text-primary-theme mb-3"><i class="bi bi-info-circle me-2 text-brand"></i>Lưu Ý Đặt Vé &amp; Hoàn Vé</h5>
                     <ul class="small text-secondary-theme d-flex flex-column gap-2 mb-3">
-                        <li>Giữ ghế trực tuyến tự động trong <strong>10 phút</strong> (tối đa 8 ghế/đơn).</li>
+                        <li>Giữ ghế trực tuyến tự động trong <strong><span data-cinema-hold-minutes>—</span> phút</strong> (tối đa 8 ghế/đơn).</li>
                         <li>Vé điện tử QR xuất ngay sau thanh toán — quét trực tiếp tại cổng soát vé WinForms POS trong 3 giây.</li>
-                        <li>Hỗ trợ gửi yêu cầu <strong>hoàn / hủy vé trước giờ chiếu tối thiểu 60 phút</strong> tại mục <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a> (phí xử lý 10.000đ/đơn).</li>
-                        <li>Cần xem mã giảm giá &amp; chương trình tích điểm hội viên? Ghé ngay trang Ưu Đãi!</li>
+                        <li>Hỗ trợ gửi yêu cầu <strong>hoàn / hủy vé trước giờ chiếu tối thiểu <span data-cinema-refund-cutoff>—</span> phút</strong> tại mục <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a> (phí xử lý <span data-cinema-refund-fee>—</span>/vé).</li>
+                        <li>Cần xem cách tích điểm &amp; đổi ưu đãi hội viên? Ghé ngay trang Ưu Đãi!</li>
                     </ul>
                 </div>
                 <div class="d-flex gap-2 flex-wrap">
@@ -133,28 +89,42 @@
 
 @section Scripts {
 <script>
-    function switchPriceTab(fmt) {
-        ["2d", "3d", "imax"].forEach(k => {
-            const panel = document.getElementById("pricePanel" + k.charAt(0).toUpperCase() + k.slice(1));
-            if (panel) panel.classList.toggle("d-none", k !== fmt);
-        });
-        document.querySelectorAll("#pricingFormatTabs button").forEach(btn => {
-            const active = btn.getAttribute("data-fmt") === fmt;
-            btn.className = active ? "btn btn-sm btn-brand px-3" : "btn btn-sm btn-outline-theme px-3";
-        });
+    async function loadTicketPrices() {
+        const body = document.getElementById("ticketPriceBody");
+        const message = text => { body.innerHTML = `<tr><td colspan="4" class="text-center text-muted-theme">${text}</td></tr>`; };
+        try {
+            const res = await fetch("/api/customer/ticket-prices", { cache: "no-store" });
+            if (!res.ok) throw new Error();
+            const prices = await res.json();
+            if (!prices.length) return message("Hiện chưa có suất nào mở bán.");
+
+            const seats = { Standard: "Ghế thường", VIP: "Ghế VIP", Sweetbox: "Ghế đôi Sweetbox (2 người)" };
+            const money = value => value.toLocaleString("vi-VN") + "đ";
+            const cell = row => `<td class="text-end fw-semibold">${!row ? "Chưa mở bán" : row.from === row.to ? money(row.from) : `${money(row.from)} – ${money(row.to)}`}</td>`;
+            body.innerHTML = [...new Set(prices.map(p => p.format))].flatMap(format => Object.keys(seats)
+                .map(type => prices.filter(p => p.format === format && p.seatType === type)).filter(rows => rows.length)
+                .map(rows => `<tr><td class="fw-semibold text-primary-theme">${format}</td><td>${seats[rows[0].seatType]}</td>
+                    ${cell(rows.find(r => !r.isWeekend))}${cell(rows.find(r => r.isWeekend))}</tr>`)).join("");
+        } catch {
+            message("Chưa tải được giá vé. Vui lòng xem giá ở bước Chọn Ghế.");
+        }
     }
 
+    document.addEventListener("DOMContentLoaded", loadTicketPrices);
     document.addEventListener("DOMContentLoaded", async function () {
         const esc = window.StorylineValidator.escapeHtml;
         const grid = document.getElementById("pricingCombosGrid");
         if (!grid) return;
 
-        let list = [];
+        let list = null;
         try {
             const res = await fetch("/api/customer/tickets/combos");
             if (res.ok) list = await res.json();
         } catch {}
-        if (!list.length && window.StorylineData?.combos) list = window.StorylineData.combos;
+        if (!list?.length) {
+            grid.innerHTML = `<div class="col-12"><div class="subtle-box p-4 text-center text-muted-theme">${list ? "Hiện chưa bán bắp nước" : "Chưa tải được menu bắp nước. Vui lòng thử lại."}</div></div>`;
+            return;
+        }
 
         grid.innerHTML = list.map(c => `
             <div class="col-lg-4 col-sm-6">

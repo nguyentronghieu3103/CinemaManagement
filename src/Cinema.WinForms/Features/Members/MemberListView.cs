@@ -93,7 +93,7 @@ public partial class MemberListView : UserControl
         entries = result.Entries;
         membersGrid.Rows.Clear();
         foreach (var item in entries)
-            membersGrid.Rows.Add(item.Code, item.FullName, item.Phone, item.BirthDate?.ToString("dd/MM/yyyy") ?? "—",
+            membersGrid.Rows.Add(item.Code, item.IsActive ? item.FullName : item.FullName + " (ngừng)", item.Phone, item.BirthDate?.ToString("dd/MM/yyyy") ?? "—",
                 item.Tier, item.SpendablePoints.ToString("N0"));
         membersGrid.ClearSelection();
         emptyMessage.Hide();

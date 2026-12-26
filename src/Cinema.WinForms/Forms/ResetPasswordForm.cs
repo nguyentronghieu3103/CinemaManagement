@@ -1,4 +1,5 @@
 using System.Net;
+using Cinema.Shared;
 using Cinema.WinForms.ApiClients;
 
 namespace Cinema.WinForms.Forms;
@@ -16,9 +17,9 @@ public partial class ResetPasswordForm : Form
         saveButton.Click += async (_, _) => await request.RunAsync(async ct =>
         {
             var password = passwordInput.Text;
-            if (password.Length < 12 || string.IsNullOrWhiteSpace(password))
+            if (!InternalPasswordRules.IsValid(password))
             {
-                request.ShowError("Vui lòng nhập mật khẩu có ít nhất 12 ký tự.");
+                request.ShowError(InternalPasswordRules.ErrorMessage);
                 return;
             }
 

@@ -133,16 +133,18 @@ internal static class AdminUi
         return table;
     }
 
-    internal static void AddField(TableLayoutPanel table, string label, Control input)
+    internal static Label AddField(TableLayoutPanel table, string label, Control input)
     {
-        table.Controls.Add(new Label
+        var caption = new Label
         {
             Text = label, AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small,
             Margin = new Padding(0, 8, 0, 2), UseMnemonic = false
-        });
+        };
+        table.Controls.Add(caption);
         input.Dock = DockStyle.Top;
         input.Margin = new Padding(0, 0, 0, 2);
         table.Controls.Add(input);
+        return caption;
     }
 
     /// <summary>

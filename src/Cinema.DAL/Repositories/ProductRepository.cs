@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cinema.DAL.Repositories;
 
-public sealed record ReceiptFact(int MovementId, string? Note, DateTime CreatedAtUtc, string Supplier,
-    string Product, int Quantity, decimal UnitCost, string CreatedBy);
+public sealed record ReceiptFact(int MovementId, string? Note, DateTime CreatedAtUtc, string? Supplier,
+    string Product, int Quantity, decimal? UnitCost, string CreatedBy);
+
+public sealed record ProductNameFact(int Id, string Code, string Name);
 
 public sealed class ProductRepository(CinemaDbContext db)
 {
@@ -22,6 +24,10 @@ public sealed class ProductRepository(CinemaDbContext db)
 
     public Task<bool> CodeExistsAsync(string code, int? exceptId, CancellationToken ct) =>
         db.Products.AsNoTracking().AnyAsync(product => product.ProductCode == code && product.ProductId != exceptId, ct);
+
+    public Task<List<ProductNameFact>> NamesAsync(CancellationToken ct) =>
+        db.Products.AsNoTracking()
+            .Select(product => new ProductNameFact(product.ProductId, product.ProductCode, product.ProductName)).ToListAsync(ct);
 
     public Task<List<string>> CodesWithPrefixAsync(string prefix, CancellationToken ct) =>
         db.Products.AsNoTracking().Where(product => product.ProductCode.StartsWith(prefix))
@@ -53,10 +59,10 @@ public sealed class ProductRepository(CinemaDbContext db)
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
     private IQueryable<ReceiptFact> Receipts(IQueryable<StockMovement> query) =>
-        query.Where(entry => entry.MovementType == "Receipt")
+        query.Where(entry => entry.MovementType == "Receipt" || entry.MovementType == "Adjust")
             .OrderByDescending(entry => entry.CreatedAtUtc).ThenByDescending(entry => entry.StockMovementId)
             .Select(entry => new ReceiptFact(entry.StockMovementId, entry.Note, entry.CreatedAtUtc,
-                entry.SupplierName, entry.Product.ProductName, entry.QuantityDelta, entry.UnitCost ?? 0,
+                entry.SupplierName, entry.Product.ProductName, entry.QuantityDelta, entry.UnitCost,
                 entry.CreatedByUser.DisplayName));
 
     private IQueryable<ManagerProductRow> Rows(IQueryable<Product> query) =>
@@ -67,8 +73,8 @@ public sealed class ProductRepository(CinemaDbContext db)
                 product.Description, product.ListPrice, product.SalePrice,
                 db.StockMovements.Where(entry => entry.ProductId == product.ProductId)
                     .Sum(entry => (long)entry.QuantityDelta),
-                product.IsActive, product.IsAvailableAtPos,
+                product.IsActive, product.IsAvailableAtPos, product.IsAvailableOnline,
                 db.StockMovements.Where(entry => entry.ProductId == product.ProductId && entry.MovementType == "Receipt")
                     .OrderByDescending(entry => entry.CreatedAtUtc).ThenByDescending(entry => entry.StockMovementId)
-                    .Select(entry => entry.SupplierName).FirstOrDefault()));
+                    .Select(entry => entry.SupplierName).FirstOrDefault(), product.ImageUrl));
 }

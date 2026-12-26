@@ -20,9 +20,12 @@ public sealed record ManagerDashboard(DateTimeOffset GeneratedAt, decimal Revenu
 /// <summary>Tỷ trọng vé bán theo thể loại phim. Share là tỷ lệ 0..1 theo số vé.</summary>
 public sealed record ManagerGenreShare(string Genre, int Tickets, decimal Revenue, double Share);
 
-/// <summary>Số liệu tổng hợp theo khoảng ngày (giờ Việt Nam) cho KPI, biểu đồ thể loại và Top phim.</summary>
+/// <summary>
+/// Số liệu tổng hợp theo khoảng ngày (giờ Việt Nam) cho KPI, biểu đồ thể loại và Top phim.
+/// Tickets đã trừ RefundedTickets, cùng cách tính với doanh thu.
+/// </summary>
 public sealed record ManagerReportSummary(DateOnly From, DateOnly To, DateTimeOffset GeneratedAt, int Orders,
-    int Tickets, decimal TicketRevenue, decimal ConcessionRevenue, int Seats, int SoldSeats,
+    int Tickets, int RefundedTickets, decimal TicketRevenue, decimal ConcessionRevenue, int Seats, int SoldSeats,
     IReadOnlyList<ManagerGenreShare> Genres, IReadOnlyList<ManagerMovieRevenue> TopMovies)
 {
     public decimal Total => TicketRevenue + ConcessionRevenue;

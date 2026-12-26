@@ -35,6 +35,15 @@ public sealed class CustomerOtpStore
 
     public (bool Ok, string? Error) VerifyAndConsume(string purpose, string email, string? otp)
     {
+        var check = Verify(purpose, email, otp);
+        if (check.Ok)
+            Revoke(purpose, email);
+        return check;
+    }
+
+    /// <summary>Kiểm tra mã mà chưa dùng mất, cho thao tác cần nhiều mã. Lưu xong thì gọi Revoke.</summary>
+    public (bool Ok, string? Error) Verify(string purpose, string email, string? otp)
+    {
         string key = BuildKey(purpose, email);
         string cleaned = (otp ?? string.Empty).Trim();
         if (cleaned.Length != 6 || !cleaned.All(char.IsDigit))
@@ -72,7 +81,6 @@ public sealed class CustomerOtpStore
             return (false, $"Mã OTP chưa chính xác (còn {5 - nextAttempts} lần thử).");
         }
 
-        _entries.TryRemove(key, out _);
         return (true, null);
     }
 

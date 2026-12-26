@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Administration;
@@ -86,15 +87,14 @@ internal sealed class AdminPasswordResetDialog : Form
             AdminUi.SetError(errCurrent, null);
 
         string value = newPassword.Text;
-        bool strong = value.Length is >= 12 and <= 128 && value.Any(char.IsUpper) && value.Any(char.IsLower) && value.Any(char.IsDigit);
         if (string.IsNullOrEmpty(value))
         {
             AdminUi.SetError(errNew, "Vui lòng nhập mật khẩu mới.");
             valid = false;
         }
-        else if (!strong)
+        else if (!InternalPasswordRules.IsValid(value))
         {
-            AdminUi.SetError(errNew, "Mật khẩu mới phải từ 12–128 ký tự, gồm chữ hoa, chữ thường và số.");
+            AdminUi.SetError(errNew, InternalPasswordRules.ErrorMessage);
             valid = false;
         }
         else

@@ -11,7 +11,7 @@ namespace Cinema.Web.ApiControllers;
 [Route("api/internal/pos/orders")]
 [Authorize(Policy = InternalAuth.Policy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class InternalOrdersController(PosOrderService orders) : ControllerBase
+public sealed class InternalOrdersController(PosOrderService orders, VnpayReconciliationService vnpay) : ControllerBase
 {
     [HttpGet]
     public Task<IActionResult> List([FromQuery] PosOrderQuery query, CancellationToken ct) =>
@@ -20,6 +20,11 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
     [HttpGet("{id:int}")]
     public Task<IActionResult> Get(int id, CancellationToken ct) =>
         RunAsync(async actor => await orders.GetAsync(id, actor, ct));
+
+    /// <summary>Tra trạng thái giao dịch VNPAY để trả lời khách. Chỉ xem.</summary>
+    [HttpGet("vnpay")]
+    public Task<IActionResult> LookupVnpay(string? search, CancellationToken ct) =>
+        RunAsync(async _ => await vnpay.LookupAsync(search, ct));
 
     [HttpPost("{id:int}/refunds")]
     public Task<IActionResult> RequestRefund(int id, PosRefundInput input, CancellationToken ct) =>
@@ -50,6 +55,12 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
     public Task<IActionResult> Queue(int page = 1, CancellationToken ct = default) =>
         RunAsync(async _ => await orders.QueueAsync(page, ct));
 
+    /// <summary>Số khoản hoàn đang chờ duyệt, cho chuông của Quản lý và Admin.</summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/pos/refunds/pending-count")]
+    public Task<IActionResult> PendingCount(CancellationToken ct) =>
+        RunAsync(async _ => await orders.PendingCountAsync(ct));
+
     [Authorize(Roles = "Manager,Admin")]
     [HttpPost("~/api/internal/pos/refunds/{refundId:int}/review")]
     public Task<IActionResult> Review(int refundId, PosRefundReview input, CancellationToken ct) =>
@@ -58,6 +69,26 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
             int orderId = await orders.ReviewAsync(refundId, actor, input, ct);
             return await orders.GetAsync(orderId, actor, ct);
         });
+
+    /// <summary>Mọi khoản do rạp gây ra mà người đang đăng nhập được chọn để duyệt cùng lúc.</summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/pos/refunds/batch")]
+    public Task<IActionResult> Batchable(CancellationToken ct) =>
+        RunAsync(async actor => await orders.BatchableAsync(actor, ct));
+
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpPost("~/api/internal/pos/refunds/batch")]
+    public Task<IActionResult> ApproveBatch(PosRefundBatch input, CancellationToken ct) =>
+        RunAsync(async actor => await orders.ApproveBatchAsync(actor, input, ct));
+
+    /// <summary>
+    /// Có người khác duyệt được khoản hoàn mà người đang đăng nhập sắp tạo không. Nằm ngoài nhóm pos/refunds
+    /// vì Quản lý không có quyền duyệt vẫn cần được cảnh báo khi khóa ghế hoặc hủy suất.
+    /// </summary>
+    [Authorize(Roles = "Manager,Admin")]
+    [HttpGet("~/api/internal/refund-reviewers/other")]
+    public Task<IActionResult> HasOtherReviewer(CancellationToken ct) =>
+        RunAsync(async actor => await orders.HasOtherReviewerAsync(actor, ct));
 
     private async Task<IActionResult> RunAsync(Func<int, Task<object>> action)
     {
@@ -72,7 +103,7 @@ public sealed class InternalOrdersController(PosOrderService orders) : Controlle
             int status = ex.Code switch
             {
                 "invoice_not_found" or "refund_not_found" => 404,
-                "reason_required" or "reference_required" or "value_too_long" => 400,
+                "reason_required" or "reference_required" or "value_too_long" or "invalid_batch" or "invalid_search" => 400,
                 _ => 409
             };
             return Problem(statusCode: status, detail: ex.Message, extensions: new Dictionary<string, object?>

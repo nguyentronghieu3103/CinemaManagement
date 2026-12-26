@@ -81,7 +81,9 @@ public sealed class MemberLoyaltyRepository(CinemaDbContext db)
         query.Select(member => new
             {
                 member.MemberId, member.MemberCode, member.FullName, member.Phone, member.TierCode,
-                member.SpendablePoints, member.TierPoints, member.IsActive,
+                member.SpendablePoints, member.TierPoints, member.IsActive, member.Email, member.BirthDate,
+                member.GenderCode,
+                HasWebAccount = member.UserAccountId != null,
                 Spent = db.Orders.Where(order => order.MemberId == member.MemberId && order.Status == "Paid")
                     .Sum(order => order.TotalAmount ?? 0),
                 Redeemed = db.PointTransactions.Where(entry => entry.MemberId == member.MemberId &&
@@ -93,5 +95,6 @@ public sealed class MemberLoyaltyRepository(CinemaDbContext db)
             })
             .Select(item => new ManagerMemberRow(item.MemberId, item.MemberCode, item.FullName, item.Phone,
                 item.TierCode, item.Spent, item.SpendablePoints - item.Redeemed, -item.Redeemed,
-                item.SpendablePoints, item.TierPoints, item.Rewards, item.IsActive));
+                item.SpendablePoints, item.TierPoints, item.Rewards, item.IsActive,
+                item.Email, item.BirthDate, item.HasWebAccount, item.GenderCode));
 }

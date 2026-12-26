@@ -24,9 +24,12 @@ internal sealed class InternalManagerApiClient(HttpClient http)
     internal Task<ManagerMoviePage> GetMoviesAsync(string? status, string? search, int page, int size, CancellationToken ct) =>
         GetAsync<ManagerMoviePage>($"{Root}/movies?status={Escape(status)}&search={Escape(search)}&page={page}&size={size}", ct);
 
-    internal Task<ManagerMovieRow> UpdateMovieStatusAsync(int id, string status, CancellationToken ct) =>
-        SendAsync<ManagerMovieRow, ManagerMovieStatusInput>(HttpMethod.Put, $"{Root}/movies/{id}/status",
-            new ManagerMovieStatusInput(status), ct);
+    internal Task<ManagerMovieRow> SetMovieStoppedAsync(int id, bool stopped, CancellationToken ct) =>
+        SendAsync<ManagerMovieRow, ManagerMovieStopInput>(HttpMethod.Put, $"{Root}/movies/{id}/stopped",
+            new ManagerMovieStopInput(stopped), ct);
+
+    internal Task<ManagerUpcomingShowtime[]> GetUpcomingShowtimesAsync(int movieId, CancellationToken ct) =>
+        GetAsync<ManagerUpcomingShowtime[]>($"{Root}/movies/{movieId}/showtimes", ct);
 
     internal Task<ManagerAuditoriumRow[]> GetAuditoriumsAsync(CancellationToken ct) =>
         GetAsync<ManagerAuditoriumRow[]>($"{Root}/auditoriums", ct);
@@ -36,6 +39,13 @@ internal sealed class InternalManagerApiClient(HttpClient http)
 
     internal Task<ManagerSeatMap> SaveSeatMapAsync(int auditoriumId, ManagerSeatMapInput input, CancellationToken ct) =>
         SendAsync<ManagerSeatMap, ManagerSeatMapInput>(HttpMethod.Put, $"{Root}/auditoriums/{auditoriumId}/seat-map", input, ct);
+
+    internal Task<ManagerSeatLockImpact[]> GetSeatLockImpactAsync(int auditoriumId, ManagerSeatMapInput input, CancellationToken ct) =>
+        SendAsync<ManagerSeatLockImpact[], ManagerSeatMapInput>(HttpMethod.Put, $"{Root}/auditoriums/{auditoriumId}/seat-map/impact", input, ct);
+
+    /// <summary>Có Quản lý hoặc Admin khác đang hoạt động để duyệt khoản hoàn sắp tạo không.</summary>
+    internal Task<bool> HasOtherRefundReviewerAsync(CancellationToken ct) =>
+        GetAsync<bool>("api/internal/refund-reviewers/other", ct);
 
     // ---- Lịch chiếu & giá ----
     internal Task<ManagerShowtimeRow[]> GetShowtimesAsync(DateOnly date, CancellationToken ct) =>
@@ -65,8 +75,11 @@ internal sealed class InternalManagerApiClient(HttpClient http)
     internal Task<ManagerProductRow> UpdateProductAsync(int id, ManagerProductInput input, CancellationToken ct) =>
         SendAsync<ManagerProductRow, ManagerProductInput>(HttpMethod.Put, $"{Root}/inventory/products/{id}", input, ct);
 
-    internal Task<ManagerProductRow> UpdateProductPriceAsync(int id, ManagerProductPriceInput input, CancellationToken ct) =>
-        SendAsync<ManagerProductRow, ManagerProductPriceInput>(HttpMethod.Put, $"{Root}/inventory/products/{id}/price", input, ct);
+    internal Task<ManagerProductRow> SetProductSaleAsync(int id, ManagerProductSaleInput input, CancellationToken ct) =>
+        SendAsync<ManagerProductRow, ManagerProductSaleInput>(HttpMethod.Put, $"{Root}/inventory/products/{id}/sale", input, ct);
+
+    internal Task<ManagerProductRow> AdjustStockAsync(int id, ManagerStockAdjustInput input, CancellationToken ct) =>
+        SendAsync<ManagerProductRow, ManagerStockAdjustInput>(HttpMethod.Put, $"{Root}/inventory/products/{id}/stock", input, ct);
 
     internal Task<ManagerProductRow> DeactivateProductAsync(int id, CancellationToken ct) =>
         SendAsync<ManagerProductRow, object?>(HttpMethod.Delete, $"{Root}/inventory/products/{id}", null, ct);
@@ -86,6 +99,12 @@ internal sealed class InternalManagerApiClient(HttpClient http)
 
     internal Task<ManagerMemberDetail> GetMemberAsync(int id, CancellationToken ct) =>
         GetAsync<ManagerMemberDetail>($"{Root}/members/{id}", ct);
+
+    internal Task<ManagerMemberRow> EditMemberAsync(int id, ManagerMemberEdit input, CancellationToken ct) =>
+        SendAsync<ManagerMemberRow, ManagerMemberEdit>(HttpMethod.Put, $"{Root}/members/{id}", input, ct);
+
+    internal Task<ManagerMemberRow> ReactivateMemberAsync(int id, CancellationToken ct) =>
+        SendAsync<ManagerMemberRow, object?>(HttpMethod.Put, $"{Root}/members/{id}/reactivate", null, ct);
 
     internal Task<ManagerLoyaltyRules> GetLoyaltyRulesAsync(CancellationToken ct) =>
         GetAsync<ManagerLoyaltyRules>($"{Root}/members/loyalty-rules", ct);

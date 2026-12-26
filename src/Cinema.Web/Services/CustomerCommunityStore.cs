@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cinema.BLL.Services;
 using Cinema.Shared;
 
 namespace Cinema.Web.Services;
@@ -12,7 +13,7 @@ public sealed record CustomerReviewItem(
     string Content,
     string CreatedAt);
 
-public sealed class CustomerCommunityStore
+public sealed class CustomerCommunityStore : IMovieReviewSource
 {
     private sealed class StoreData
     {
@@ -94,7 +95,7 @@ public sealed class CustomerCommunityStore
         {
             var data = await LoadUnlockedAsync(ct);
             string key = movieId.ToString();
-            return data.ReviewsByMovie.TryGetValue(key, out var list) ? list.ToArray() : [];
+            return data.ReviewsByMovie.TryGetValue(key, out var list) ? OnePerUser(list).ToArray() : [];
         }
         finally
         {
@@ -102,7 +103,27 @@ public sealed class CustomerCommunityStore
         }
     }
 
-    public async Task<CustomerReviewItem> AddReviewAsync(
+    public async Task<IReadOnlyList<MovieReviewScore>> GetScoresAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var data = await LoadUnlockedAsync(ct);
+            return data.ReviewsByMovie.Values.SelectMany(OnePerUser)
+                .Select(r => new MovieReviewScore(r.MovieId, r.UserAccountId, r.Rating)).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // Đánh giá mới nằm đầu danh sách. Trước đây một khách gửi được nhiều lần, chỉ lấy lần gần nhất.
+    private static IEnumerable<CustomerReviewItem> OnePerUser(IEnumerable<CustomerReviewItem> reviews) =>
+        reviews.DistinctBy(r => r.UserAccountId);
+
+    /// <summary>Lưu đánh giá, hoặc trả về null nếu khách đã đánh giá phim này.</summary>
+    public async Task<CustomerReviewItem?> AddReviewAsync(
         int movieId,
         int userAccountId,
         string author,
@@ -120,6 +141,7 @@ public sealed class CustomerCommunityStore
                 list = [];
                 data.ReviewsByMovie[key] = list;
             }
+            if (list.Any(r => r.UserAccountId == userAccountId)) return null;
 
             var localNow = new DateTimeOffset(DateTime.UtcNow, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset);
             var item = new CustomerReviewItem(
@@ -132,7 +154,6 @@ public sealed class CustomerCommunityStore
                 CreatedAt: localNow.ToString("dd/MM/yyyy HH:mm"));
 
             list.Insert(0, item);
-            if (list.Count > 200) list.RemoveRange(200, list.Count - 200);
             await SaveUnlockedAsync(data, ct);
             return item;
         }
@@ -151,8 +172,9 @@ public sealed class CustomerCommunityStore
             string key = movieId.ToString();
             if (!data.ReviewsByMovie.TryGetValue(key, out var list)) return false;
 
-            int removed = list.RemoveAll(r => r.Id == reviewId && r.UserAccountId == userAccountId);
-            if (removed == 0) return false;
+            if (!list.Any(r => r.Id == reviewId && r.UserAccountId == userAccountId)) return false;
+            // Xóa cả các lần gửi cũ của khách, để đánh giá cũ không hiện lại.
+            list.RemoveAll(r => r.UserAccountId == userAccountId);
 
             await SaveUnlockedAsync(data, ct);
             return true;

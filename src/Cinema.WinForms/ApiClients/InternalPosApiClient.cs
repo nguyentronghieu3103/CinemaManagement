@@ -9,6 +9,7 @@ namespace Cinema.WinForms.ApiClients;
 internal sealed class InternalPosApiClient(HttpClient http)
 {
     private const string ShowtimesPath = "api/internal/pos/showtimes";
+    private const string ConcessionsPath = "api/internal/pos/concessions";
     private const string CheckInPath = "api/internal/pos/check-in/sessions";
     private const string MembersPath = "api/internal/pos/members";
 
@@ -55,10 +56,23 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return await ReadCheckInResultAsync(response, ct);
     }
 
-    internal async Task<PosTicketScanResult> ConfirmTicketAsync(int showtimeId, long verificationId, CancellationToken ct)
+    internal async Task<PosTicketScanResult> ConfirmTicketAsync(int showtimeId, long verificationId,
+        IReadOnlyList<int>? ticketIds, CancellationToken ct)
     {
-        using var response = await http.PostAsync($"{CheckInPath}/{showtimeId}/confirm/{verificationId}", null, ct);
+        using var response = await http.PostAsJsonAsync(
+            $"{CheckInPath}/{showtimeId}/confirm/{verificationId}", new PosCheckInConfirmation(ticketIds), ct);
         return await ReadCheckInResultAsync(response, ct);
+    }
+
+    internal async Task<(PosCheckInSession? Session, PosSeatHoldProblem? Problem)> UndoCheckInAsync(int showtimeId,
+        IReadOnlyList<long> scanIds, string reason, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync(
+            $"{CheckInPath}/{showtimeId}/undo", new PosCheckInUndoRequest(scanIds, reason), ct);
+        if (!response.IsSuccessStatusCode)
+            return (null, await ReadProblemAsync(response, ct));
+        return (await response.Content.ReadFromJsonAsync<PosCheckInSession>(ct)
+            ?? throw new JsonException("Missing POS check-in session."), null);
     }
 
     internal async Task<PosScanHistoryPage> GetCheckInHistoryAsync(int showtimeId, int page,
@@ -94,8 +108,9 @@ internal sealed class InternalPosApiClient(HttpClient http)
         await http.GetFromJsonAsync<PosShowtimeSeatMap>($"{ShowtimesPath}/{showtimeId}/seats", ct)
         ?? throw new JsonException("Missing POS seat map.");
 
-    internal async Task<PosConcessionProduct[]> GetConcessionsAsync(CancellationToken ct) =>
-        await http.GetFromJsonAsync<PosConcessionProduct[]>("api/internal/pos/concessions", ct)
+    /// <summary>Đang sửa đơn nào thì gửi kèm đơn đó, để món đơn đang giữ không bị tính là hết hàng.</summary>
+    internal async Task<PosConcessionProduct[]> GetConcessionsAsync(int? draftOrderId, CancellationToken ct) =>
+        await http.GetFromJsonAsync<PosConcessionProduct[]>($"{ConcessionsPath}?orderId={draftOrderId}", ct)
         ?? throw new JsonException("Missing POS concession catalog.");
 
     internal async Task<PosSeatHoldProblem?> ValidateSeatsAsync(int showtimeId,
@@ -105,7 +120,7 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return response.IsSuccessStatusCode ? null : await ReadProblemAsync(response, ct);
     }
 
-    internal async Task<(PosSeatHold? Hold, PosSeatHoldProblem? Problem)> HoldSeatsAsync(int showtimeId,
+    internal async Task<(PosSeatHold? Hold, PosSeatHoldProblem? Problem)> HoldSeatsAsync(int? showtimeId,
         Guid draftKey, PosSeatHoldRequest request, CancellationToken ct)
     {
         using var response = await http.PutAsJsonAsync(HoldPath(showtimeId, draftKey), request, ct);
@@ -132,7 +147,7 @@ internal sealed class InternalPosApiClient(HttpClient http)
         throw new JsonException("Unexpected POS seat hold response.");
     }
 
-    internal async Task<bool> ReleaseSeatsAsync(int showtimeId, Guid draftKey, CancellationToken ct)
+    internal async Task<bool> ReleaseSeatsAsync(int? showtimeId, Guid draftKey, CancellationToken ct)
     {
         using var response = await http.DeleteAsync(HoldPath(showtimeId, draftKey), ct);
         if (response.StatusCode == HttpStatusCode.Conflict &&
@@ -159,6 +174,21 @@ internal sealed class InternalPosApiClient(HttpClient http)
     {
         using var response = await http.PostAsJsonAsync(OrderPath(orderId, "vnpay"), payment, ct);
         return await ReadPaymentAsync<PosVnpayQr>(response, ct);
+    }
+
+    internal async Task<PosPaymentStatus> CancelVnpayQrAsync(int orderId, Guid? attemptId, CancellationToken ct)
+    {
+        string path = OrderPath(orderId, "vnpay");
+        if (attemptId is Guid id)
+            path += $"?attemptId={id:D}";
+        using var response = await http.DeleteAsync(path, ct);
+        return await ReadPaymentAsync<PosPaymentStatus>(response, ct);
+    }
+
+    internal async Task<PosVnpayLookupItem[]> LookupVnpayAsync(string search, CancellationToken ct)
+    {
+        using var response = await http.GetAsync($"api/internal/pos/orders/vnpay?search={Uri.EscapeDataString(search)}", ct);
+        return await ReadPaymentAsync<PosVnpayLookupItem[]>(response, ct);
     }
 
     internal async Task<PosPaymentStatus> GetPaymentStatusAsync(int orderId, CancellationToken ct)
@@ -205,10 +235,29 @@ internal sealed class InternalPosApiClient(HttpClient http)
         return await ReadPaymentAsync<PosRefundQueue>(response, ct);
     }
 
+    internal async Task<int> GetPendingRefundCountAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("api/internal/pos/refunds/pending-count", ct);
+        return await ReadPaymentAsync<int>(response, ct);
+    }
+
     internal async Task ReviewRefundAsync(int id, PosRefundReview input, CancellationToken ct)
     {
         using var response = await http.PostAsJsonAsync($"api/internal/pos/refunds/{id}/review", input, ct);
         await ReadPaymentAsync<PosOrderDetail>(response, ct);
+    }
+
+    /// <summary>Mọi khoản do rạp gây ra mà người đang đăng nhập được duyệt cùng lúc, qua tất cả các trang.</summary>
+    internal async Task<PosRefundPick[]> GetBatchableRefundsAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("api/internal/pos/refunds/batch", ct);
+        return await ReadPaymentAsync<PosRefundPick[]>(response, ct);
+    }
+
+    internal async Task<PosRefundBatchResult> ApproveRefundsAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/refunds/batch", new PosRefundBatch(ids), ct);
+        return await ReadPaymentAsync<PosRefundBatchResult>(response, ct);
     }
 
     internal Task<PosShiftOverview> GetShiftOverviewAsync(CancellationToken ct) =>
@@ -216,6 +265,9 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     internal Task<PosShiftDetail> OpenShiftAsync(PosOpenShift input, CancellationToken ct) =>
         SaveShiftAsync<PosShiftDetail, PosOpenShift>("open", input, ct);
+
+    internal Task<PosShiftDetail> UpdateOpeningCashAsync(int id, decimal openingCash, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftDetail, PosOpeningCash>($"{id}/opening-cash", new(openingCash), ct);
 
     internal Task<PosShiftDetail> GetShiftHandoverAsync(int id, CancellationToken ct) =>
         GetShiftAsync<PosShiftDetail>($"{id}/handover", ct);
@@ -231,6 +283,9 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     internal Task<PosShiftReviewDetail> ReviewShiftAsync(int id, PosShiftReview input, CancellationToken ct) =>
         SaveShiftAsync<PosShiftReviewDetail, PosShiftReview>($"{id}/review", input, ct);
+
+    internal Task<PosShiftReviewDetail> CloseShiftOnBehalfAsync(int id, PosShiftCloseOnBehalf input, CancellationToken ct) =>
+        SaveShiftAsync<PosShiftReviewDetail, PosShiftCloseOnBehalf>($"{id}/close-on-behalf", input, ct);
 
     /// <summary>Ca làm mẫu và quầy bán do Quản lý tạo (Quản lý thấy cả mục đang tắt).</summary>
     internal Task<PosShiftOptions> GetShiftOptionsAsync(CancellationToken ct) =>
@@ -273,10 +328,16 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     private static string OrderPath(int orderId, string action) => $"api/internal/pos/orders/{orderId}/{action}";
 
-    private static string HoldPath(int showtimeId, Guid draftKey) => $"{ShowtimesPath}/{showtimeId}/holds/{draftKey:D}";
+    /// <summary>Không có suất chiếu là đơn chỉ bán bắp nước.</summary>
+    private static string HoldPath(int? showtimeId, Guid draftKey) =>
+        $"{(showtimeId is int id ? $"{ShowtimesPath}/{id}" : ConcessionsPath)}/holds/{draftKey:D}";
 }
 
-internal sealed class PosPaymentApiException(string code, string message) : Exception(message)
+internal sealed class PosPaymentApiException(string code, string message,
+    IReadOnlyList<ManagerUpcomingShowtime>? showtimes = null) : Exception(message)
 {
     internal string Code { get; } = code;
+
+    /// <summary>Các suất đang vướng, khi máy chủ chặn thao tác vì còn suất chiếu.</summary>
+    internal IReadOnlyList<ManagerUpcomingShowtime>? Showtimes { get; } = showtimes;
 }

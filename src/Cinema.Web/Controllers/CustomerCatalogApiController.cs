@@ -7,7 +7,8 @@ namespace Cinema.Web.Controllers;
 [Route("api/customer")]
 public sealed class CustomerCatalogApiController(
     CustomerMovieService movies,
-    CustomerSettingsService settings) : ControllerBase
+    CustomerSettingsService settings,
+    CustomerPricingService pricing) : ControllerBase
 {
     [HttpGet("settings")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -15,6 +16,12 @@ public sealed class CustomerCatalogApiController(
     {
         return Ok(await settings.GetEffectiveSettingsAsync(ct));
     }
+
+    [HttpGet("ticket-prices")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<CustomerTicketPriceDto[]>> GetTicketPrices(CancellationToken ct = default) =>
+        Ok(await pricing.TicketPricesAsync(ct));
+
     [HttpGet("movies/featured")]
     public async Task<ActionResult<IReadOnlyList<CustomerMovieCardDto>>> GetFeatured(
         [FromQuery] string tab = "now",

@@ -56,15 +56,17 @@ public partial class ConcessionSelectionView : UserControl
             quantities.Clear();
 
         catalogReady = false;
-        btnContinue.Enabled = false;
         catalogMessage = "Đang tải bắp nước và combo…";
         catalog = [];
         SelectCategory(newSelection ? null : selectedCategory);
         ShowtimeOption showtime = selection.Showtime.Showtime;
+        bool counterSale = selection.IsCounterSale;
+        btnBack.Text = counterSale ? "‹ Quay lại chọn suất" : "‹ Quay lại chọn ghế";
+        layoutTicketRow.Visible = !counterSale;
         lblMovie.Text = selection.Showtime.MovieTitle;
-        lblShowtime.Text = $"{showtime.StartsAt:dd/MM/yyyy  ·  HH:mm}";
-        lblRoom.Text = $"{SeatSelectionContext.RoomCaption(showtime.Room)}  ·  {showtime.Format}";
-        lblSeats.Text = $"Ghế: {string.Join(", ", selection.Seats.Select(seat => seat.Code))}";
+        lblShowtime.Text = counterSale ? "Hóa đơn không có vé" : $"{showtime.StartsAt:dd/MM/yyyy  ·  HH:mm}";
+        lblRoom.Text = counterSale ? string.Empty : $"{SeatSelectionContext.RoomCaption(showtime.Room)}  ·  {showtime.Format}";
+        lblSeats.Text = counterSale ? string.Empty : $"Ghế: {string.Join(", ", selection.Seats.Select(seat => seat.Code))}";
         lblTicketCount.Text = $"Vé ({selection.PlaceCount} chỗ)";
         lblTicketAmount.Text = AuditoriumSeat.FormatPrice(selection.TicketSubtotal);
         _ = images.LoadIntoAsync(picMovie, selection.Showtime.PosterUri);
@@ -73,12 +75,13 @@ public partial class ConcessionSelectionView : UserControl
         UpdateResponsiveLayout();
     }
 
-    internal void SetCatalog(IReadOnlyList<ConcessionProduct> products)
+    /// <summary>Thay danh sách món, giữ lại các món đã chọn. Trả về những món đã chọn vừa bị đổi so với lần tải trước.</summary>
+    internal IReadOnlyList<string> SetCatalog(IReadOnlyList<ConcessionProduct> products)
     {
+        var changes = SelectedChanges(products);
         catalog = products;
         catalogMessage = null;
         catalogReady = true;
-        btnContinue.Enabled = true;
         var stock = products.ToDictionary(product => product.Id, product => product.AvailableQuantity);
         foreach (int id in quantities.Keys.ToArray())
         {
@@ -91,13 +94,31 @@ public partial class ConcessionSelectionView : UserControl
         ShowHoldNotice(string.Empty);
         RebuildProducts(ProductColumnCount());
         UpdateOrderSummary();
+        return changes;
+    }
+
+    private string[] SelectedChanges(IReadOnlyList<ConcessionProduct> products)
+    {
+        var latest = products.ToDictionary(product => product.Id);
+        return catalog.Where(product => quantities.ContainsKey(product.Id)).Select(old =>
+        {
+            if (!latest.TryGetValue(old.Id, out var current))
+                return $"{old.Name} đã ngừng bán";
+            if (current.AvailableQuantity == 0)
+                return $"{old.Name} đã hết hàng";
+            string? price = current.Price == old.Price ? null
+                : $"{old.Name} đổi giá {AuditoriumSeat.FormatPrice(old.Price)} thành {AuditoriumSeat.FormatPrice(current.Price)}";
+            string? stock = current.AvailableQuantity >= quantities[old.Id] ? null
+                : $"{(price is null ? $"{old.Name} " : string.Empty)}chỉ còn {current.AvailableQuantity}";
+            return price is null ? stock : stock is null ? price : $"{price}, {stock}";
+        }).OfType<string>().ToArray();
     }
 
     internal void ShowCatalogError(string message)
     {
         catalogMessage = message;
         catalog = [];
-        catalogReady = btnContinue.Enabled = false;
+        catalogReady = false;
         RebuildProducts(ProductColumnCount());
         UpdateOrderSummary();
     }
@@ -126,7 +147,6 @@ public partial class ConcessionSelectionView : UserControl
         lblTicketCount.Text = "Vé";
         lblTicketAmount.Text = AuditoriumSeat.FormatPrice(0);
         ShowHoldNotice(string.Empty);
-        btnContinue.Enabled = false;
         UpdateOrderSummary();
     }
 
@@ -256,6 +276,7 @@ public partial class ConcessionSelectionView : UserControl
         }
 
         lblTotal.Text = AuditoriumSeat.FormatPrice(total);
+        btnContinue.Enabled = catalogReady && ticketSelection is { } selection && (!selection.IsCounterSale || quantities.Count > 0);
         UpdateOrderItemsHeight();
     }
 
@@ -278,7 +299,7 @@ public partial class ConcessionSelectionView : UserControl
         int buttonHeight = compact ? 36 : 42;
         layoutSummary.RowStyles[0].Height = LogicalToDeviceUnits(compact ? 27 : 34);
         layoutSummary.RowStyles[1].Height = LogicalToDeviceUnits(compact ? 88 : 100);
-        layoutSummary.RowStyles[2].Height = LogicalToDeviceUnits(compact ? 29 : 38);
+        layoutSummary.RowStyles[2].Height = ticketSelection?.IsCounterSale == true ? 0 : LogicalToDeviceUnits(compact ? 29 : 38);
         layoutSummary.RowStyles[4].Height = LogicalToDeviceUnits(compact ? 38 : 48);
         layoutSummary.RowStyles[7].Height = LogicalToDeviceUnits(buttonHeight);
         layoutSummary.RowStyles[8].Height = LogicalToDeviceUnits(compact ? 26 : 31);

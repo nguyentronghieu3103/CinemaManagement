@@ -38,8 +38,10 @@ namespace Cinema.WinForms.Features.Pricing
             numVip.Value = Clamp(numVip, row.BaseVip ?? (row.Vip - surcharge) ?? 0);
             numCouple.Value = Clamp(numCouple, row.BaseSweetbox ?? (row.Sweetbox - surcharge) ?? 0);
             numExtra.Value = Clamp(numExtra, surcharge);
+            txtSurchargeName.Text = row.SurchargeName ?? string.Empty;
             bool editable = row.SalesStatus != ManagerShowtimeStatus.Cancelled && row.StartsAt > DateTimeOffset.Now;
             btnSave.Enabled = editable;
+            txtSurchargeName.ReadOnly = !editable;
             if (!editable)
             {
                 // Nói rõ vì sao không lưu được thay vì chỉ làm mờ nút.
@@ -61,6 +63,7 @@ namespace Cinema.WinForms.Features.Pricing
         private void SetupRuntime()
         {
             Text = "Sửa Giá Suất - " + code;
+            txtSurchargeName.MaxLength = ManagerPricingInput.MaxSurchargeNameLength;
             foreach (var number in new[] { numStd, numVip, numCouple, numExtra })
             {
                 number.Increment = 5_000;
@@ -78,6 +81,13 @@ namespace Cinema.WinForms.Features.Pricing
                 return;
             }
 
+            if (numExtra.Value > 0 && string.IsNullOrWhiteSpace(txtSurchargeName.Text))
+            {
+                MessageBox.Show(this, "Nhập tên phụ thu khi có tiền phụ thu.", "Biểu giá", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtSurchargeName.Focus();
+                return;
+            }
+
             if (numStd.Value == 0 || numVip.Value == 0 || numCouple.Value == 0)
             {
                 if (MessageBox.Show(this, "Có loại ghế đang giá 0 đ. Vẫn lưu?", "Biểu giá", MessageBoxButtons.YesNo,
@@ -86,8 +96,10 @@ namespace Cinema.WinForms.Features.Pricing
             }
 
             btnSave.Enabled = false;
+            string? surchargeName = numExtra.Value > 0 && txtSurchargeName.Text != (row.SurchargeName ?? string.Empty)
+                ? txtSurchargeName.Text.Trim() : null;
             bool saved = await ManagerUi.RunAsync(this, () => api.UpdateShowtimePricingAsync(row.Id,
-                new ManagerPricingInput(numStd.Value, numVip.Value, numCouple.Value, numExtra.Value, null), lifetime.Token));
+                new ManagerPricingInput(numStd.Value, numVip.Value, numCouple.Value, numExtra.Value, surchargeName), lifetime.Token));
             if (saved)
             {
                 DialogResult = DialogResult.OK;

@@ -45,7 +45,13 @@ namespace Cinema.WinForms
                 _ => throw new InvalidOperationException("Vai trò nội bộ không hợp lệ.")
             };
 
+            SessionExpiredForm.Attach(auth, user, workspace, () =>
+            {
+                (workspace as MainForm)?.LeaveWithoutShiftQuestion();
+                RequestLogout(workspace);
+            });
             Application.Run(workspace);
+            auth.SetRelogin(null);
             auth.LogoutAsync().GetAwaiter().GetResult();
             return logoutRequested;
         }

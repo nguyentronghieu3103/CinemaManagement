@@ -1,5 +1,6 @@
 @{
     ViewData["Title"] = "Điều Khoản Sử Dụng";
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
 }
 
 <div class="container-xl py-4">
@@ -20,7 +21,7 @@
                 <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-1-circle-fill me-2 text-brand"></i>Quy Định Đặt Vé &amp; Giữ Ghế</h5>
                 <ul class="mb-0 d-flex flex-column gap-1">
                     <li>Khách hàng có thể chọn tối đa <strong>8 ghế</strong> cho mỗi giao dịch trực tuyến.</li>
-                    <li>Hệ thống giữ ghế tự động trong vòng <strong>10 phút</strong> để hoàn tất thanh toán. Hết thời gian trên, ghế sẽ tự động mở lại cho khách hàng khác.</li>
+                    <li>Hệ thống giữ ghế tự động trong vòng <strong><span data-cinema-hold-minutes>—</span> phút</strong> để hoàn tất thanh toán. Hết thời gian trên, ghế sẽ tự động mở lại cho khách hàng khác.</li>
                     <li>Vui lòng kiểm tra kỹ thông tin phim, suất chiếu, phòng chiếu và vị trí ghế trước khi xác nhận thanh toán.</li>
                 </ul>
             </section>
@@ -37,8 +38,8 @@
             <section class="subtle-box p-3 p-md-4">
                 <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-3-circle-fill me-2 text-brand"></i>Chính Sách Hoàn / Hủy Vé &amp; Bắp Nước</h5>
                 <ul class="mb-0 d-flex flex-column gap-1">
-                    <li>Hỗ trợ gửi yêu cầu hoàn/hủy vé trực tuyến trước giờ chiếu tối thiểu <strong>60 phút</strong> tại trang <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a>.</li>
-                    <li>Phí xử lý hoàn vé cố định là <strong>10.000đ/đơn</strong>; số tiền còn lại được hoàn về tài khoản thanh toán trong vòng 24 giờ làm việc sau khi quản lý duyệt.</li>
+                    <li>Hỗ trợ gửi yêu cầu hoàn/hủy vé trực tuyến trước giờ chiếu tối thiểu <strong><span data-cinema-refund-cutoff>—</span> phút</strong> tại trang <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a>.</li>
+                    <li>Phí xử lý hoàn vé cố định là <strong><span data-cinema-refund-fee>—</span>/vé</strong>; số tiền còn lại được hoàn về tài khoản thanh toán trong vòng 24 giờ làm việc sau khi quản lý duyệt.</li>
                     <li>Combo bắp nước mua kèm được nhận trực tiếp tại quầy Fast-Track bằng cùng mã QR vé xem phim.</li>
                 </ul>
             </section>
@@ -46,10 +47,11 @@
             <section class="subtle-box p-3 p-md-4">
                 <h5 class="fw-bold text-primary-theme mb-2"><i class="bi bi-4-circle-fill me-2 text-brand"></i>Quyền Lợi Hội Viên Storyline Galaxy</h5>
                 <ul class="mb-0 d-flex flex-column gap-1">
-                    <li><strong>Silver (0–299 điểm hạng):</strong> Tích 5% giá trị hóa đơn, tặng 50 điểm chào mừng khi đăng ký.</li>
-                    <li><strong>Gold (300–499 điểm hạng):</strong> Tích 10% giá trị hóa đơn, ưu tiên chọn ghế VIP.</li>
-                    <li><strong>Diamond (500+ điểm hạng):</strong> Tích 12% giá trị hóa đơn và quà tặng sinh nhật đặc biệt.</li>
-                    <li>Điểm khả dụng có thể quy đổi trực tiếp sang Vé 2D miễn phí, Combo Couple hoặc Voucher giảm giá tại mục <a href="/Account/Profile?tab=rewards" class="text-brand fw-semibold">Đổi Điểm Thưởng</a>.</li>
+                    <li>Mỗi @PosMemberPolicy.AmountPerPoint.ToString("N0", vi)đ tiền vé thực trả được 1 điểm. Tiền bắp nước không tính điểm. Tặng 50 điểm chào mừng khi đăng ký.</li>
+                    <li><strong>Silver (dưới @PosMemberPolicy.GoldThreshold.ToString("N0", vi) điểm hạng):</strong> mức tích điểm cơ bản.</li>
+                    <li><strong>Gold (từ @PosMemberPolicy.GoldThreshold.ToString("N0", vi) điểm hạng):</strong> điểm khả dụng nhân @PosMemberPolicy.GoldMultiplier.ToString("0.#", vi).</li>
+                    <li><strong>Diamond (từ @PosMemberPolicy.DiamondThreshold.ToString("N0", vi) điểm hạng):</strong> điểm khả dụng nhân @PosMemberPolicy.DiamondMultiplier.ToString("0.#", vi).</li>
+                    <li>Điểm khả dụng đổi được vé 2D, combo hoặc voucher tại mục <a href="/Account/Profile?tab=rewards" class="text-brand fw-semibold">Đổi Điểm Thưởng</a>. Mã đổi trên web chỉ dùng khi đặt vé trên web.</li>
                 </ul>
             </section>
         </div>

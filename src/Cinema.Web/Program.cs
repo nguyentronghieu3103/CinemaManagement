@@ -4,6 +4,7 @@ using Cinema.BLL.Services;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
+using Cinema.Shared.DTOs;
 using Cinema.Web.Authorization;
 using Cinema.Web.Controllers;
 using Cinema.Web.ApiControllers;
@@ -33,6 +34,7 @@ namespace Cinema.Web
             builder.Services.AddHttpClient();
             builder.Services.AddScoped<CustomerAuthService>();
             builder.Services.AddScoped<CustomerSettingsService>();
+            builder.Services.AddScoped<CustomerPricingService>();
             builder.Services.AddScoped<CustomerBookingService>();
             builder.Services.AddScoped<WebPaymentService>();
             builder.Services.AddScoped<VnpayReconciliationService>();
@@ -81,7 +83,13 @@ namespace Cinema.Web
             builder.Services.AddSingleton<PasswordResetEmailSender>();
             builder.Services.AddSingleton<CustomerOtpStore>();
             builder.Services.AddSingleton<CustomerEmailOtpSender>();
+            builder.Services.AddScoped<TicketMailService>();
+            builder.Services.AddSingleton<TicketMailQueue>();
+            builder.Services.AddSingleton<ITicketMailQueue>(services => services.GetRequiredService<TicketMailQueue>());
+            builder.Services.AddHostedService(services => services.GetRequiredService<TicketMailQueue>());
             builder.Services.AddSingleton<CustomerCommunityStore>();
+            builder.Services.AddSingleton<IMovieReviewSource>(services => services.GetRequiredService<CustomerCommunityStore>());
+            builder.Services.AddScoped<MovieReviewService>();
             builder.Services.AddSingleton<InternalPasswordResetQueue>();
             builder.Services.AddHostedService(services => services.GetRequiredService<InternalPasswordResetQueue>());
             builder.Services.AddRateLimiter(options =>
@@ -130,7 +138,24 @@ namespace Cinema.Web
                                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                                 options.Cookie.SameSite = SameSiteMode.Strict;
                                 options.ExpireTimeSpan = TimeSpan.FromHours(1);
-                                options.SlidingExpiration = false;
+                                options.SlidingExpiration = true;
+                                // Phiên hết hạn sau 1 giờ không thao tác. Yêu cầu tự làm mới không gia hạn phiên.
+                                options.Events.OnCheckSlidingExpiration = context =>
+                                {
+                                    context.ShouldRenew = context.ElapsedTime > TimeSpan.FromMinutes(5) &&
+                                        !context.Request.Headers.ContainsKey(InternalSession.BackgroundHeader);
+                                    return Task.CompletedTask;
+                                };
+                                options.Events.OnRedirectToLogin = context =>
+                                {
+                                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                                    return Task.CompletedTask;
+                                };
+                                options.Events.OnRedirectToAccessDenied = context =>
+                                {
+                                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                                    return Task.CompletedTask;
+                                };
 
                                 options.Events.OnValidatePrincipal = async context =>
                                 {

@@ -4,19 +4,28 @@ using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.ApiClients;
 
-internal sealed class InternalAuthApiClient(Uri baseAddress) : IDisposable
+internal sealed class InternalAuthApiClient : IDisposable
 {
     private const string ResetPath = "api/internal/auth/password-reset/";
 
-    private readonly HttpClient http = new(new HttpClientHandler
+    private readonly SessionHandler session;
+    private readonly HttpClient http;
+
+    internal InternalAuthApiClient(Uri baseAddress)
     {
-        CookieContainer = new CookieContainer(),
-        AllowAutoRedirect = false
-    })
-    {
-        BaseAddress = baseAddress,
-        Timeout = TimeSpan.FromSeconds(15)
-    };
+        session = new SessionHandler(new HttpClientHandler
+        {
+            CookieContainer = new CookieContainer(),
+            AllowAutoRedirect = false
+        });
+        // SessionHandler tự giới hạn 15 giây cho mỗi lần gửi (riêng sao lưu và phục hồi được chờ lâu hơn).
+        http = new HttpClient(session) { BaseAddress = baseAddress, Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    /// <summary>Tên đăng nhập của phiên hiện tại, dùng khi đăng nhập lại tại chỗ.</summary>
+    internal string LoginName { get; private set; } = string.Empty;
+
+    internal void SetRelogin(Func<Task<bool>>? prompt) => session.SetRelogin(prompt);
 
     internal InternalPosApiClient CreatePosClient() => new(http);
 
@@ -25,10 +34,20 @@ internal sealed class InternalAuthApiClient(Uri baseAddress) : IDisposable
     {
         using var response = await http.PostAsJsonAsync("api/internal/auth/login", request, ct);
         if (response.StatusCode != HttpStatusCode.OK)
-            return (null, false, "Tên đăng nhập hoặc mật khẩu không hợp lệ.");
+            return (null, false, response.StatusCode == HttpStatusCode.TooManyRequests
+                ? "Thử quá nhiều lần. Chờ một phút rồi đăng nhập lại."
+                : "Tên đăng nhập hoặc mật khẩu không hợp lệ.");
         var result = await response.Content.ReadFromJsonAsync<InternalLoginResponse>(ct);
+        LoginName = request.LoginName;
         return result is null ? (null, false, "Phản hồi đăng nhập không hợp lệ.") :
             (new InternalUser(result.UserAccountId, result.DisplayName, result.RoleCode), result.MustChangePassword, null);
+    }
+
+    /// <summary>Bỏ phiên vừa đăng nhập nhầm người, giữ tên đăng nhập của người đang làm việc.</summary>
+    internal async Task DiscardLoginAsync(string loginName)
+    {
+        LoginName = loginName;
+        await LogoutAsync();
     }
 
     public async Task<HttpStatusCode> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct)

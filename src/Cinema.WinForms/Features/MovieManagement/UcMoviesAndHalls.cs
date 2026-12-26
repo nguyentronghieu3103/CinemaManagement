@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Forms;
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Features.AuditoriumManagement;
@@ -14,10 +15,10 @@ namespace Cinema.WinForms.Features.MovieManagement
         private readonly CancellationTokenSource lifetime = new();
         private readonly ComboBox cboStatus = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
         private readonly TextBox txtSearch = new() { Width = 200, PlaceholderText = "Tìm tên phim, thể loại…" };
-        private readonly Button btnStatus = new() { Text = "Đổi trạng thái ▾", Size = new Size(140, 28) };
+        private readonly Button btnStop = new() { Text = "Ngừng chiếu sớm", Visible = false, Size = new Size(170, 28) };
+        private readonly DataGridViewTextBoxColumn colUpcoming = new() { HeaderText = "Suất Còn", Name = "colUpcoming", ReadOnly = true, FillWeight = 60F };
         private readonly Button btnPrev = new() { Text = "‹", Size = new Size(32, 28) };
         private readonly Button btnNext = new() { Text = "›", Size = new Size(32, 28) };
-        private readonly ContextMenuStrip statusMenu = new();
         private readonly ToolTip pageTip = new();
         private readonly System.Windows.Forms.Timer searchDelay = new() { Interval = 400 };
         private ManagerAuditoriumRow[] rooms = Array.Empty<ManagerAuditoriumRow>();
@@ -44,6 +45,7 @@ namespace Cinema.WinForms.Features.MovieManagement
         {
             UiTheme.StyleGrid(gridMovies);
             gridMovies.AllowUserToAddRows = false;
+            gridMovies.Columns.Add(colUpcoming);
             gridMovies.ReadOnly = true;
             gridMovies.MultiSelect = false;
             gridMovies.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -59,12 +61,12 @@ namespace Cinema.WinForms.Features.MovieManagement
             cboStatus.SelectedIndexChanged += async (_, _) => { page = 1; await LoadMoviesAsync(); };
 
             int headerRight = movieCard.Width - 12;
-            btnNext.Anchor = btnPrev.Anchor = btnStatus.Anchor = txtSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnNext.Anchor = btnPrev.Anchor = btnStop.Anchor = txtSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnNext.Location = new Point(headerRight - btnNext.Width, 8);
             btnPrev.Location = new Point(btnNext.Left - btnPrev.Width - 4, 8);
-            btnStatus.Location = new Point(btnPrev.Left - btnStatus.Width - 12, 8);
-            txtSearch.Location = new Point(btnStatus.Left - txtSearch.Width - 12, 10);
-            movieCard.Controls.AddRange(new Control[] { txtSearch, btnStatus, btnPrev, btnNext });
+            txtSearch.Location = new Point(btnPrev.Left - txtSearch.Width - 12, 10);
+            btnStop.Location = new Point(txtSearch.Left - btnStop.Width - 12, 8);
+            movieCard.Controls.AddRange(new Control[] { txtSearch, btnStop, btnPrev, btnNext });
             btnPrev.Click += async (_, _) => { if (page > 1) { page--; await LoadMoviesAsync(); } };
             btnNext.Click += async (_, _) => { if (page * PageSize < total) { page++; await LoadMoviesAsync(); } };
 
@@ -72,18 +74,14 @@ namespace Cinema.WinForms.Features.MovieManagement
             txtSearch.TextChanged += (_, _) => { searchDelay.Stop(); searchDelay.Start(); };
             searchDelay.Tick += async (_, _) => { searchDelay.Stop(); page = 1; await LoadMoviesAsync(); };
 
-            foreach (string status in ManagerMovieStatus.All)
+            btnStop.Click += async (_, _) =>
             {
-                string value = status;
-                statusMenu.Items.Add(ManagerMovieStatus.Display(value), null, async (_, _) => await ChangeStatusAsync(value));
-            }
-            btnStatus.Click += (_, _) => statusMenu.Show(btnStatus, new Point(0, btnStatus.Height));
-            gridMovies.ContextMenuStrip = statusMenu;
-            gridMovies.CellMouseDown += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Right && e.RowIndex >= 0)
-                    gridMovies.CurrentCell = gridMovies.Rows[e.RowIndex].Cells[e.ColumnIndex >= 0 ? e.ColumnIndex : 0];
+                if (gridMovies.CurrentRow?.Tag is ManagerMovieRow { UpcomingShowtimes: > 0 } movie)
+                    await OpenUpcomingAsync(movie);
+                else
+                    await ToggleStoppedAsync();
             };
+            gridMovies.CurrentCellChanged += (_, _) => UpdateStopButton();
 
             tlpHalls.SizeChanged += (_, _) =>
             {
@@ -94,7 +92,6 @@ namespace Cinema.WinForms.Features.MovieManagement
             Disposed += (_, _) =>
             {
                 searchDelay.Dispose();
-                statusMenu.Dispose();
                 pageTip.Dispose();
                 lifetime.Cancel();
                 lifetime.Dispose();
@@ -127,7 +124,7 @@ namespace Cinema.WinForms.Features.MovieManagement
                         : "Chưa có hợp đồng";
                     int index = gridMovies.Rows.Add($"M{movie.Id:D2}", movie.Title, $"{movie.DurationMinutes} phút",
                         movie.Genre, movie.AgeRating, license,
-                        ManagerMovieStatus.Display(movie.ReleaseStatus));
+                        ManagerMovieStatus.Display(movie.ReleaseStatus), movie.UpcomingShowtimes);
                     gridMovies.Rows[index].Tag = movie;
                     if (movie.Id == selected)
                         gridMovies.CurrentCell = gridMovies.Rows[index].Cells[0];
@@ -139,26 +136,49 @@ namespace Cinema.WinForms.Features.MovieManagement
                 pageTip.SetToolTip(btnNext, $"Trang {page}/{pages} · {total} phim");
                 btnPrev.Enabled = page > 1;
                 btnNext.Enabled = page < pages;
+                UpdateStopButton();
             }, "Chưa tải được danh mục phim.");
         }
 
-        private async Task ChangeStatusAsync(string status)
+        /// <summary>Sắp chiếu / Đang chiếu tự tính theo ngày; Quản lý chỉ ngừng sớm hoặc cho chiếu lại.</summary>
+        private void UpdateStopButton()
         {
-            if (api is null || gridMovies.CurrentRow?.Tag is not ManagerMovieRow movie)
+            var movie = gridMovies.CurrentRow?.Tag as ManagerMovieRow;
+            // Còn suất thì phải xử lý suất trước; hết suất mới ngừng sớm được. Chiếu lại chỉ hiện khi còn được phép chiếu.
+            if (movie is { UpcomingShowtimes: > 0 })
             {
-                MessageBox.Show(FindForm(), "Hãy chọn một phim trong danh sách.", "Đổi trạng thái", MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+                btnStop.Text = $"Xem suất còn lại ({movie.UpcomingShowtimes})";
+                btnStop.Visible = true;
                 return;
             }
+            bool stopped = movie?.ReleaseStatus == ManagerMovieStatus.Stopped;
+            btnStop.Text = stopped ? "Chiếu lại" : "Ngừng chiếu sớm";
+            btnStop.Visible = movie is not null && (!stopped ||
+                !(movie.LicenseEnd < CinemaLocalTime.DateOf(DateTime.UtcNow)) &&
+                movie.LicenseStatus is not (AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn));
+        }
 
-            if (movie.ReleaseStatus == status)
+        private async Task OpenUpcomingAsync(ManagerMovieRow movie)
+        {
+            if (api is null)
                 return;
+            using (var modal = new UpcomingShowtimesModal(api, movie))
+                modal.ShowDialog(FindForm());
+            await LoadMoviesAsync();
+        }
+
+        private async Task ToggleStoppedAsync()
+        {
+            if (api is null || gridMovies.CurrentRow?.Tag is not ManagerMovieRow movie)
+                return;
+
+            bool stop = movie.ReleaseStatus != ManagerMovieStatus.Stopped;
             if (MessageBox.Show(FindForm(),
-                    $"Chuyển \"{movie.Title}\" sang \"{ManagerMovieStatus.Display(status)}\"?", "Đổi trạng thái",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    stop ? $"Ngừng chiếu sớm phim \"{movie.Title}\"?" : $"Cho phim \"{movie.Title}\" chiếu lại?",
+                    stop ? "Ngừng chiếu sớm" : "Chiếu lại", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
-            if (await ManagerUi.RunAsync(this, () => api.UpdateMovieStatusAsync(movie.Id, status, lifetime.Token)))
+            if (await ManagerUi.RunAsync(this, () => api.SetMovieStoppedAsync(movie.Id, stop, lifetime.Token)))
                 await LoadMoviesAsync();
         }
 

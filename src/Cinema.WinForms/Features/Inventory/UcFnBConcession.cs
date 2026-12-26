@@ -9,9 +9,9 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Inventory
 {
     /// <summary>
-    /// Danh mục bắp nước, giá bán tại POS, tồn kho và lịch sử nhập hàng.
+    /// Danh mục bắp nước, giá bán, tồn kho và lịch sử nhập hàng, điều chỉnh tồn.
     /// Dữ liệu tự làm mới mỗi 60 giây để thấy tồn kho giảm khi nhân viên bán tại quầy;
-    /// bật/tắt bán tại POS nằm trong hộp thoại "Sửa giá".
+    /// Quầy và web có công tắc bán riêng nhưng dùng chung một tồn kho.
     /// </summary>
     public partial class UcFnBConcession : UserControl
     {
@@ -22,16 +22,18 @@ namespace Cinema.WinForms.Features.Inventory
         private readonly InternalManagerApiClient? api;
         private readonly CancellationTokenSource lifetime = new();
         private readonly System.Windows.Forms.Timer autoRefresh = new() { Interval = 60_000 };
-        private enum SaleFilter { All, OnSale, Stopped, LowStock }
+        private enum SaleFilter { All, AtPos, Online, Stopped, LowStock }
 
         private readonly ComboBox cboCategory = ManagerUi.FilterBox(130,
             new[] { "Tất cả nhóm" }.Concat(ManagerProductCategory.All.Select(ManagerProductCategory.Display)).ToArray());
         private readonly ComboBox cboSaleState = ManagerUi.FilterBox(150,
-            "Tất cả trạng thái", "Đang bán", "Ngừng bán", $"Sắp hết (≤ {LowStockThreshold})");
+            "Tất cả trạng thái", "Bán tại quầy", "Bán trên web", "Ngừng bán cả hai", $"Sắp hết (≤ {LowStockThreshold})");
         private readonly TextBox txtSearch = new() { Width = 200, PlaceholderText = "Tìm mã, tên món…" };
-        private readonly DataGridViewButtonColumn colMStatus = new()
+        private readonly DataGridViewButtonColumn colMAtPos = SaleColumn("colMAtPos", "Tại quầy");
+        private readonly DataGridViewButtonColumn colMOnline = SaleColumn("colMOnline", "Trên web");
+        private readonly DataGridViewButtonColumn colMAdjust = new()
         {
-            Name = "colMStatus", HeaderText = "Trạng thái", FlatStyle = FlatStyle.Flat, ToolTipText = "Bấm để mở bán / ngừng bán tại POS"
+            Name = "colMAdjust", HeaderText = "", Text = "Sửa tồn", UseColumnTextForButtonValue = true, FillWeight = 65
         };
         private ManagerProductRow[] products = Array.Empty<ManagerProductRow>();
         private ManagerReceiptRow[] receipts = Array.Empty<ManagerReceiptRow>();
@@ -50,7 +52,7 @@ namespace Cinema.WinForms.Features.Inventory
             this.api = api;
             btnAddImport.Enabled = true;
             Load += async (_, _) => await LoadAsync(silent: false);
-            autoRefresh.Tick += async (_, _) => await LoadAsync(silent: true);
+            autoRefresh.Tick += async (_, _) => await SessionHandler.InBackgroundAsync(() => LoadAsync(silent: true));
             autoRefresh.Start();
         }
 
@@ -67,9 +69,16 @@ namespace Cinema.WinForms.Features.Inventory
             gridMenu.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             colMSupplier.HeaderText = "NCC Gần Nhất";
             colMPromo.HeaderText = "Giảm KM";
-            colMEdit.Text = "Sửa giá";
+            colMPos.HeaderText = "Giá Bán";
+            colHSupplier.HeaderText = "Nhà Cung Cấp / Lý Do";
+            tabHist.Text = "Lịch Sử Kho";
+            colMEdit.Text = "Sửa món";
             colMEdit.UseColumnTextForButtonValue = true;
-            gridMenu.Columns.Insert(colMEdit.Index, colMStatus);
+            gridMenu.Columns.Insert(colMEdit.Index, colMAtPos);
+            gridMenu.Columns.Insert(colMEdit.Index, colMOnline);
+            gridMenu.Columns.Add(colMAdjust);
+            gridHist.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ghi chú", ReadOnly = true, FillWeight = 140 });
+            colMSupplier.FillWeight = 95;
             btnAddImport.Enabled = false;
 
             cboSupplier.Items.Add(AllSuppliers);
@@ -100,9 +109,13 @@ namespace Cinema.WinForms.Features.Inventory
                 if (e.RowIndex < 0 || gridMenu.Rows[e.RowIndex].Tag is not ManagerProductRow product)
                     return;
                 if (e.ColumnIndex == colMEdit.Index)
-                    await EditPriceAsync(product);
-                else if (e.ColumnIndex == colMStatus.Index)
-                    await ToggleSaleAsync(product);
+                    await EditAsync(product);
+                else if (e.ColumnIndex == colMAtPos.Index)
+                    await ToggleSaleAsync(product, new ManagerProductSaleInput(!product.SellsAtPos, product.SellsOnline), "tại quầy");
+                else if (e.ColumnIndex == colMOnline.Index)
+                    await ToggleSaleAsync(product, new ManagerProductSaleInput(product.SellsAtPos, !product.SellsOnline), "trên web");
+                else if (e.ColumnIndex == colMAdjust.Index)
+                    await AdjustAsync(product);
             };
             gridMenu.CellFormatting += FormatMenuCell;
 
@@ -211,7 +224,8 @@ namespace Cinema.WinForms.Features.Inventory
                     ManagerUi.Money(product.Discount), ManagerUi.Money(product.PosPrice), ManagerUi.Number(product.Stock));
                 var row = gridMenu.Rows[index];
                 row.Tag = product;
-                row.Cells[colMStatus.Index].Value = IsOnSale(product) ? "● Đang bán" : "○ Ngừng bán";
+                row.Cells[colMAtPos.Index].Value = SaleText(product.SellsAtPos);
+                row.Cells[colMOnline.Index].Value = SaleText(product.SellsOnline);
                 if (product.Id == selectedId)
                     gridMenu.CurrentCell = row.Cells[0];
             }
@@ -221,7 +235,7 @@ namespace Cinema.WinForms.Features.Inventory
             gridMenu.ResumeLayout();
 
             string shown = gridMenu.Rows.Count == products.Length ? $"{products.Length} món" : $"{gridMenu.Rows.Count}/{products.Length} món";
-            lblSubtitle.Text = $"{shown} · {products.Count(IsOnSale)} món đang bán tại POS · cập nhật lúc {DateTime.Now:HH:mm}";
+            lblSubtitle.Text = $"{shown} · {products.Count(product => product.SellsAtPos)} món bán tại quầy, {products.Count(product => product.SellsOnline)} món bán trên web · cập nhật lúc {DateTime.Now:HH:mm}";
             lblSubtitle.AutoSize = true;
         }
 
@@ -231,9 +245,14 @@ namespace Cinema.WinForms.Features.Inventory
             gridHist.SuspendLayout();
             gridHist.Rows.Clear();
             foreach (var receipt in receipts.Where(item => search.Length == 0 ||
-                         Contains(item.Code, search) || Contains(item.Product, search) || Contains(item.Supplier, search)))
-                gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yyyy HH:mm"), receipt.Supplier,
-                    receipt.Product, ManagerUi.Number(receipt.Quantity), ManagerUi.Money(receipt.Total), receipt.CreatedBy);
+                         Contains(item.Code, search) || Contains(item.Product, search) || Contains(item.Supplier, search) ||
+                         Contains(item.Note, search)))
+            {
+                int row = gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yyyy HH:mm"), receipt.Supplier,
+                    receipt.Product, (receipt.UnitCost is null && receipt.Quantity > 0 ? "+" : string.Empty) + ManagerUi.Number(receipt.Quantity),
+                    ManagerUi.Money(receipt.Total), receipt.CreatedBy, receipt.Note ?? string.Empty);
+                gridHist.Rows[row].Cells[^1].ToolTipText = receipt.Note ?? string.Empty;
+            }
             gridHist.ResumeLayout();
         }
 
@@ -245,8 +264,10 @@ namespace Cinema.WinForms.Features.Inventory
                 style.ForeColor = UiTheme.TextMuted;
             if (e.ColumnIndex == colMStock.Index && product.Stock <= LowStockThreshold)
                 style.ForeColor = UiTheme.Danger;
-            if (e.ColumnIndex == colMStatus.Index)
-                style.ForeColor = IsOnSale(product) ? UiTheme.Success : UiTheme.Danger;
+            if (e.ColumnIndex == colMAtPos.Index)
+                style.ForeColor = product.SellsAtPos ? UiTheme.Success : UiTheme.Danger;
+            if (e.ColumnIndex == colMOnline.Index)
+                style.ForeColor = product.SellsOnline ? UiTheme.Success : UiTheme.Danger;
         }
 
         private async Task ImportAsync()
@@ -260,29 +281,52 @@ namespace Cinema.WinForms.Features.Inventory
             await LoadAsync(silent: false);
         }
 
-        /// <summary>Mở bán / ngừng bán món tại POS ngay trên danh sách, giữ nguyên giá.</summary>
-        private async Task ToggleSaleAsync(ManagerProductRow product)
+        /// <summary>Mở bán hoặc ngừng bán món ở một nơi, giữ nguyên giá và nơi còn lại. Món chưa có giá thì mở ô nhập giá.</summary>
+        private async Task ToggleSaleAsync(ManagerProductRow product, ManagerProductSaleInput sale, string place)
         {
             if (api is null)
                 return;
-            bool sell = !IsOnSale(product);
-            string question = sell ? $"Mở bán \"{product.Name}\" tại POS với giá {ManagerUi.Money(product.PosPrice)}?"
-                : $"Ngừng bán \"{product.Name}\" tại POS? Món vẫn giữ trong kho và lịch sử.";
+            bool opening = (sale.AtPos && !product.SellsAtPos) || (sale.Online && !product.SellsOnline);
+            if (opening && product.PosPrice == 0)
+            {
+                await EditAsync(product, sale);
+                return;
+            }
+            string other = place == "tại quầy" ? "Trên web" : "Tại quầy";
+            bool otherSells = place == "tại quầy" ? product.SellsOnline : product.SellsAtPos;
+            string question = opening ? $"Mở bán \"{product.Name}\" {place} với giá {ManagerUi.Money(product.PosPrice)}?"
+                : $"Ngừng bán \"{product.Name}\" {place}? {other} {(otherSells ? "vẫn bán bình thường" : "cũng đang ngừng bán")}.";
             if (MessageBox.Show(FindForm(), question, "Trạng thái món", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
-            if (await ManagerUi.RunAsync(this, () => api.UpdateProductPriceAsync(product.Id,
-                    new ManagerProductPriceInput(product.ListPrice, product.SalePrice, sell), lifetime.Token)))
+            if (await ManagerUi.RunAsync(this, () => api.SetProductSaleAsync(product.Id, sale, lifetime.Token)))
                 await LoadAsync(silent: false);
         }
 
-        private async Task EditPriceAsync(ManagerProductRow product)
+        private async Task EditAsync(ManagerProductRow product, ManagerProductSaleInput? sale = null)
         {
             if (api is null)
                 return;
-            using var modal = new EditFnBPriceModal(api, product);
+            using var modal = new EditFnBPriceModal(api, product, sale);
             if (modal.ShowDialog(FindForm()) == DialogResult.OK)
                 await LoadAsync(silent: false);
         }
+
+        private async Task AdjustAsync(ManagerProductRow product)
+        {
+            if (api is null)
+                return;
+            using var modal = new AdjustStockModal(api, product);
+            if (modal.ShowDialog(FindForm()) == DialogResult.OK || modal.StockChanged)
+                await LoadAsync(silent: false);
+        }
+
+        private static DataGridViewButtonColumn SaleColumn(string name, string header) => new()
+        {
+            Name = name, HeaderText = header, FlatStyle = FlatStyle.Flat, FillWeight = 65,
+            ToolTipText = $"Bấm để mở bán hoặc ngừng bán {header.ToLowerInvariant()}"
+        };
+
+        private static string SaleText(bool sells) => sells ? "● Bán" : "○ Ngừng";
 
         private string SearchText => txtSearch.Text.Trim();
 
@@ -293,7 +337,8 @@ namespace Cinema.WinForms.Features.Inventory
             string search = SearchText;
             bool stateMatches = (SaleFilter)Math.Max(0, cboSaleState.SelectedIndex) switch
             {
-                SaleFilter.OnSale => IsOnSale(product),
+                SaleFilter.AtPos => product.SellsAtPos,
+                SaleFilter.Online => product.SellsOnline,
                 SaleFilter.Stopped => !IsOnSale(product),
                 SaleFilter.LowStock => product.Stock <= LowStockThreshold,
                 _ => true
@@ -307,6 +352,6 @@ namespace Cinema.WinForms.Features.Inventory
         private static bool Contains(string? value, string search) =>
             value?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true;
 
-        private static bool IsOnSale(ManagerProductRow product) => product.IsActive && product.IsAvailableAtPos;
+        private static bool IsOnSale(ManagerProductRow product) => product.SellsAtPos || product.SellsOnline;
     }
 }

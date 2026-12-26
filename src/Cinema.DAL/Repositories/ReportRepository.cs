@@ -17,15 +17,18 @@ public sealed class ReportRepository(CinemaDbContext db)
 
     public async Task<List<PaidOrderFact>> PaidOrdersAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
-        var sales = await db.Orders.AsNoTracking()
-            .Where(order => !order.PaymentNeedsReview && (order.Status == Paid || order.Status == "Refunded") &&
-                order.PaidAtUtc >= fromUtc && order.PaidAtUtc < toUtc)
-            .Select(order => new PaidOrderFact(
+        // Đơn chỉ bán bắp nước không có suất chiếu nhưng vẫn là doanh thu, nên phải nối ngoài.
+        var sales = await (from order in db.Orders.AsNoTracking()
+            join show in db.Showtimes on order.ShowtimeId equals (int?)show.ShowtimeId into shows
+            from showtime in shows.DefaultIfEmpty()
+            where !order.PaymentNeedsReview && (order.Status == Paid || order.Status == "Refunded") &&
+                order.PaidAtUtc >= fromUtc && order.PaidAtUtc < toUtc
+            select new PaidOrderFact(
                 order.PaidAtUtc!.Value,
                 order.TotalAmount ?? 0,
                 (order.TotalAmount ?? 0) - order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
-                order.TicketOrderNavigations.Count, false, order.ShowtimeId != null ? order.Showtime.MovieId : null,
-                order.Showtime.Movie.Title, order.Showtime.Movie.Genre))
+                order.TicketOrderNavigations.Count, false, showtime == null ? null : (int?)showtime.MovieId,
+                showtime == null ? null : showtime.Movie.Title, showtime == null ? null : showtime.Movie.Genre))
             .ToListAsync(ct);
         var refunds = await db.RefundRequests.AsNoTracking()
             .Where(refund => refund.Status == "Refunded" && !refund.Order.PaymentNeedsReview &&
@@ -38,11 +41,12 @@ public sealed class ReportRepository(CinemaDbContext db)
                     refund.Order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice),
                 MovieId = refund.Order.ShowtimeId != null ? (int?)refund.Order.Showtime.MovieId : null,
                 MovieTitle = refund.Order.Showtime.Movie.Title,
-                refund.Order.Showtime.Movie.Genre
+                refund.Order.Showtime.Movie.Genre,
+                Tickets = refund.Order.TicketOrderNavigations.Count
             }).ToListAsync(ct);
         // Allocate the cancellation fee to ticket revenue after reversing the concession portion.
         sales.AddRange(refunds.Select(refund => new PaidOrderFact(refund.At, -refund.Amount,
-            -Math.Clamp(refund.Concessions, 0, refund.Amount), 0, true, refund.MovieId, refund.MovieTitle, refund.Genre)));
+            -Math.Clamp(refund.Concessions, 0, refund.Amount), -refund.Tickets, true, refund.MovieId, refund.MovieTitle, refund.Genre)));
         return sales;
     }
 
@@ -63,10 +67,6 @@ public sealed class ReportRepository(CinemaDbContext db)
         return (seats, sold);
     }
 
-    public Task<int> PendingRefundsAsync(CancellationToken ct)
-    {
-        var now = DateTime.UtcNow;
-        return db.RefundRequests.AsNoTracking().CountAsync(request => request.Status == "Pending" &&
-            !request.Order.PaymentNeedsReview && (request.IsDisruption || request.Order.Showtime.StartsAtUtc > now), ct);
-    }
+    public Task<int> PendingRefundsAsync(CancellationToken ct) =>
+        db.RefundRequests.AsNoTracking().AwaitingReview(db).CountAsync(ct);
 }

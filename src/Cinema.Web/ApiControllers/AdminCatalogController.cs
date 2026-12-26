@@ -6,7 +6,8 @@ namespace Cinema.Web.ApiControllers;
 
 /// <summary>Danh mục phim &amp; cấp phép, nhà phát hành, phòng chiếu (cấp hệ thống, chỉ Admin).</summary>
 [Route(AdminApiControllerBase.Prefix)]
-public sealed class AdminCatalogController(AdminCatalogService catalog, AuditoriumService rooms) : AdminApiControllerBase
+public sealed class AdminCatalogController(AdminCatalogService catalog, AuditoriumService rooms,
+    ShowtimeService showtimes) : AdminApiControllerBase
 {
     // ---- Phim ----
     [HttpGet("movies")]
@@ -18,16 +19,12 @@ public sealed class AdminCatalogController(AdminCatalogService catalog, Auditori
     public Task<IActionResult> Movie(int id, CancellationToken ct) => RunAsync(_ => catalog.MovieAsync(id, ct));
 
     [HttpPost("movies")]
-    public Task<IActionResult> CreateMovie(AdminMovieInput input, CancellationToken ct) =>
+    public Task<IActionResult> CreateMovie(AdminMovieSaveInput input, CancellationToken ct) =>
         RunAsync(actor => catalog.CreateMovieAsync(actor, input, ct));
 
     [HttpPut("movies/{id:int}")]
-    public Task<IActionResult> UpdateMovie(int id, AdminMovieInput input, CancellationToken ct) =>
+    public Task<IActionResult> UpdateMovie(int id, AdminMovieSaveInput input, CancellationToken ct) =>
         RunAsync(actor => catalog.UpdateMovieAsync(actor, id, input, ct));
-
-    [HttpPut("movies/{id:int}/license")]
-    public Task<IActionResult> UpdateLicense(int id, AdminMovieLicenseInput input, CancellationToken ct) =>
-        RunAsync(actor => catalog.UpdateLicenseAsync(actor, id, input, ct));
 
     [HttpDelete("movies/{id:int}")]
     public Task<IActionResult> DeleteMovie(int id, CancellationToken ct) =>
@@ -64,6 +61,10 @@ public sealed class AdminCatalogController(AdminCatalogService catalog, Auditori
     [HttpPut("auditoriums/{id:int}")]
     public Task<IActionResult> UpdateAuditorium(int id, AdminAuditoriumUpdateInput input, CancellationToken ct) =>
         RunAsync(actor => catalog.UpdateAuditoriumAsync(actor, id, input, ct));
+
+    /// <summary>Suất sắp chiếu nằm ngoài giờ hoạt động đang lưu, để cảnh báo sau khi Admin đổi giờ.</summary>
+    [HttpGet("settings/showtimes-outside-hours")]
+    public Task<IActionResult> ShowtimesOutsideHours(CancellationToken ct) => RunAsync(_ => showtimes.OutsideHoursAsync(ct));
 
     [HttpDelete("auditoriums/{id:int}")]
     public Task<IActionResult> DeleteAuditorium(int id, CancellationToken ct) =>

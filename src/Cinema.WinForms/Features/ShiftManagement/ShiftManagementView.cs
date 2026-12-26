@@ -7,11 +7,22 @@ namespace Cinema.WinForms.Features.ShiftManagement;
 public partial class ShiftManagementView : UserControl
 {
     private readonly Label[][] historyLabels;
+    private readonly LinkLabel editOpeningCash = new()
+    {
+        Text = "Sửa quỹ đầu ca", Dock = DockStyle.Top, Height = 28, Margin = new Padding(0),
+        TextAlign = ContentAlignment.MiddleRight, LinkColor = UiTheme.Primary, Visible = false
+    };
     private PosShiftOverview? overview;
 
     public ShiftManagementView()
     {
         InitializeComponent();
+        layoutCurrentShift.Controls.Add(editOpeningCash, 0, 11);
+        editOpeningCash.LinkClicked += (_, _) =>
+        {
+            if (overview?.Current is { CanEditOpeningCash: true } current)
+                OpeningCashEditRequested?.Invoke(current);
+        };
         historyLabels =
         [
             [lblHistoryDate1, lblHistoryStation1, lblHistoryVariance1, lblHistoryStatus1],
@@ -32,7 +43,9 @@ public partial class ShiftManagementView : UserControl
 
     internal event Action<string?>? OpenShiftRequested;
     internal event Action<int>? HandoverRequested;
+    internal event Action<PosShiftDetail>? OpeningCashEditRequested;
     internal event Action? ReloadRequested;
+    internal int? CurrentShiftId => overview?.Current?.Shift.Id;
 
     internal void ShowOverview(PosShiftOverview? result, string employee, string? message = null, bool loading = false)
     {
@@ -44,6 +57,7 @@ public partial class ShiftManagementView : UserControl
         lblTerminalValue.Text = current?.Shift.Terminal ?? "—";
         lblOpenedAtValue.Text = current?.Shift.OpenedAt.ToOffset(CinemaLocalTime.Offset).ToString("HH:mm") ?? "—";
         lblStartingCashValue.Text = current is null ? "—" : AuditoriumSeat.FormatPrice(current.OpeningCash);
+        editOpeningCash.Visible = !loading && current?.CanEditOpeningCash == true;
         lblInvoicesValue.Text = current?.Orders.ToString() ?? "—";
         lblTicketsValue.Text = current is null ? "—" : $"{current.Tickets} / {current.CancelledTickets}";
         lblTurnoverValue.Text = current is null ? "—" : AuditoriumSeat.FormatPrice(current.GrossSales);
@@ -84,12 +98,13 @@ public partial class ShiftManagementView : UserControl
             labels[1].Text = $"{row.Label} · {row.Terminal}";
             labels[1].ForeColor = UiTheme.TextMain;
             labels[2].Text = row.Difference is decimal difference ? AuditoriumSeat.FormatPrice(difference) : "—";
-            labels[3].Text = StatusText(row);
+            labels[3].Text = row.ClosedOnBehalfBy is null ? StatusText(row) : "Đã đóng hộ";
             foreach (var label in labels)
             {
                 label.Visible = true;
-                label.Tag = row.NeedsRecount ? row.Id : null;
-                label.Cursor = row.NeedsRecount ? Cursors.Hand : Cursors.Default;
+                bool canOpen = row.NeedsRecount || row.ClosedOnBehalfBy is not null;
+                label.Tag = canOpen ? row.Id : null;
+                label.Cursor = canOpen ? Cursors.Hand : Cursors.Default;
             }
         }
     }

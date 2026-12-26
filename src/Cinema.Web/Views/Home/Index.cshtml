@@ -28,7 +28,7 @@
                     <span class="split-hero-sep"></span>
                     <span id="stDuration">95 phút</span>
                     <span class="split-hero-sep"></span>
-                    <span class="text-warning" id="stRating"><i class="bi bi-star-fill me-1"></i>9.2</span>
+                    <span class="text-warning" id="stRating"></span>
                 </div>
 
                 <p class="text-white-50 mb-4" style="font-size: 0.96rem; max-width: 500px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;" id="stSynopsis"></p>
@@ -38,7 +38,7 @@
                     <a href="/Showtimes" class="btn-brand px-4 py-2" id="stBookBtn">
                         <i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Ngay
                     </a>
-                    <button type="button" class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" onclick="openCurrentStageTrailer()">
+                    <button type="button" class="btn btn-outline-light fw-semibold px-3 py-2 rounded-3" id="stTrailerBtn" onclick="openCurrentStageTrailer()">
                         <i class="bi bi-play-circle-fill me-1"></i>Xem Trailer HD
                     </button>
                     <button type="button" class="btn btn-outline-light px-3 py-2 rounded-3" id="stFavBtn" onclick="toggleCurrentStageFav()" title="Lưu phim yêu thích">
@@ -82,13 +82,11 @@
 <div class="galaxy-ticker" aria-hidden="true">
     <div class="galaxy-ticker-track">
         <span class="ticker-chip" data-i18n="ticker_movies"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
-        <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
-        <span class="ticker-chip" data-i18n="ticker_u22"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
+        <span class="ticker-chip"><i class="bi bi-stars"></i>Phòng Chiếu 2D, 3D &amp; Dolby Atmos 7.1</span>
         <span class="ticker-chip" data-i18n="ticker_qr"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip" data-i18n="ticker_points"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
         <span class="ticker-chip" data-i18n="ticker_movies"><i class="bi bi-film"></i>Phim Bom Tấn Đang Chiếu</span>
-        <span class="ticker-chip"><i class="bi bi-stars"></i>IMAX Laser 4K &amp; Dolby Atmos 7.1</span>
-        <span class="ticker-chip" data-i18n="ticker_u22"><i class="bi bi-ticket-perforated-fill"></i>Đồng Giá U22 Chỉ 65.000đ</span>
+        <span class="ticker-chip"><i class="bi bi-stars"></i>Phòng Chiếu 2D, 3D &amp; Dolby Atmos 7.1</span>
         <span class="ticker-chip" data-i18n="ticker_qr"><i class="bi bi-qr-code-scan"></i>Thanh Toán VietQR &amp; Vé Điện Tử QR</span>
         <span class="ticker-chip" data-i18n="ticker_points"><i class="bi bi-gift-fill"></i>Đăng Ký Hội Viên Tặng Ngay 50 Điểm</span>
     </div>
@@ -113,7 +111,6 @@
                     <button type="button" class="filter-pill active" onclick="setHomeFmt('all', this)" data-i18n="flt_all">Tất cả</button>
                     <button type="button" class="filter-pill" onclick="setHomeFmt('2D', this)">2D</button>
                     <button type="button" class="filter-pill" onclick="setHomeFmt('3D', this)">3D</button>
-                    <button type="button" class="filter-pill" onclick="setHomeFmt('IMAX', this)">IMAX</button>
                 </div>
                 <a href="/Movies" class="btn-outline-theme py-1 px-3 small">
                     <span data-i18n="btn_more">Xem Thêm</span> <i class="bi bi-arrow-right"></i>
@@ -141,51 +138,21 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- 5. ƯU ĐÃI & MÃ VOUCHER BENTO (COPY MÃ ÁP DỤNG KHI THANH TOÁN) -->
+    <!-- 5. ƯU ĐÃI HỘI VIÊN -->
     <!-- ==================================================================== -->
     <section class="cinema-section reveal-up">
         <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_promo">ƯU ĐÃI &amp; MÃ VOUCHER ĐỘC QUYỀN</h2>
+            <h2 class="galaxy-heading h5 mb-0" data-i18n="sec_promo">ƯU ĐÃI HỘI VIÊN</h2>
             <a href="/Home/Pricing#uu-dai" class="small fw-bold text-brand text-decoration-none"><span data-i18n="link_pricing">Xem tất cả ưu đãi</span> <i class="bi bi-chevron-right"></i></a>
         </div>
         <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="voucher-card h-100" style="min-height: 280px; background-image: url('https://images.unsplash.com/photo-1585647347384-2593bc35786b?w=800&auto=format&fit=crop&q=80');">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="badge bg-white text-dark fw-bold">COMBO BEST SELLER</span>
-                        <span class="small text-white-50">Áp dụng đặt online</span>
-                    </div>
-                    <div class="my-3">
-                        <h3 class="fw-extrabold mb-2">Combo Couple Ngân Hà Chỉ 110K</h3>
-                        <p class="small text-white-50 mb-0" style="max-width: 420px;">1 Bắp lớn vị Phô mai/Caramel + 2 Nước ngọt mát lạnh. Nhận nhanh tại quầy bắp nước bằng mã QR.</p>
-                    </div>
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <button type="button" class="voucher-code-pill" onclick="copyVoucher('COUPLE110')">
-                            <i class="bi bi-copy"></i>MÃ: COUPLE110
-                        </button>
-                        <a href="/Showtimes" class="btn btn-light btn-sm fw-bold px-3 rounded-pill">Đặt Kèm Vé →</a>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6 d-flex flex-column gap-4">
-                <div class="voucher-card cool flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=700&auto=format&fit=crop&q=80');">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div>
-                            <span class="badge bg-galaxy mb-2">ƯU ĐÃI U22 / SINH VIÊN</span>
-                            <div class="fw-extrabold fs-5">Đồng Giá Học Sinh – Sinh Viên 65K</div>
-                            <div class="small text-white-50">Mọi suất chiếu 2D từ Thứ 2 đến Thứ 5 (xuất trình thẻ HSSV/CCCD).</div>
-                        </div>
-                        <button type="button" class="voucher-code-pill flex-shrink-0" onclick="copyVoucher('U22GALAXY')">
-                            <i class="bi bi-copy"></i>U22GALAXY
-                        </button>
-                    </div>
-                </div>
+            <div class="col-12">
                 <div class="voucher-card warm flex-fill" style="min-height: 130px; background-image: url('https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=700&auto=format&fit=crop&q=80');">
                     <div class="d-flex justify-content-between align-items-start gap-2">
                         <div>
                             <span class="badge bg-warning text-dark mb-2">STORYLINE MEMBER</span>
                             <div class="fw-extrabold fs-5">Tặng Ngay 50 Điểm Thành Viên Mới</div>
-                            <div class="small text-white-50">Tích lũy đến 12% giá trị hóa đơn · Quy đổi vé 2D &amp; combo miễn phí.</div>
+                            <div class="small text-white-50">@PosMemberPolicy.AmountPerPoint.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"))đ tiền vé được 1 điểm · Đổi vé 2D, combo &amp; voucher.</div>
                         </div>
                         <a href="/Account/Register" class="voucher-code-pill text-decoration-none flex-shrink-0">
                             <i class="bi bi-person-plus-fill"></i>ĐĂNG KÝ
@@ -208,13 +175,13 @@
         </div>
         <div class="row g-3">
             <div class="col-lg-3 col-sm-6">
-                <div class="tech-visual-card" style="background-image: url('/images/fpv/fpv-front.jpg');" onclick="openTech3D('imax')">
+                <div class="tech-visual-card" style="background-image: url('/images/fpv/fpv-front.jpg');" onclick="openTech3D('screen')">
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="tech-num">01 / VISUAL</span>
                         <i class="bi bi-display fs-5 text-info"></i>
                     </div>
                     <div>
-                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech1_title">Màn Hình IMAX 4K</div>
+                        <div class="fw-extrabold fs-6 mb-1" data-i18n="tech1_title">Màn Hình Cong Khổ Lớn</div>
                         <div class="small text-white-50" style="font-size: 0.78rem;">Máy chiếu Dual Laser 4K độ tương phản cao trên màn cong khổ lớn.</div>
                         <span class="tech-3d-cta"><i class="bi bi-badge-3d-fill"></i>Khám phá 3D 360° →</span>
                     </div>
@@ -279,7 +246,7 @@
             <div class="modal-body p-4">
                 <div class="hall-3d-viewport mb-3" style="height: 430px;">
                     <div class="fpv-modal-hud-top">
-                        <span class="fpv-modal-hud-pill" id="tech3dBadge">01 / IMAX 4K Laser</span>
+                        <span class="fpv-modal-hud-pill" id="tech3dBadge">01 / Màn Hình Laser</span>
                         <div class="d-flex flex-wrap gap-2">
                             <button type="button" class="fpv-modal-hud-pill" id="btnTech3dAudio" onclick="toggleTech3dAudio()" style="cursor:pointer;">
                                 <i class="bi bi-volume-mute-fill me-1 text-secondary"></i>Âm Thanh Atmos: Tắt
@@ -292,7 +259,7 @@
                     <div class="hall-3d-canvas-host" id="tech3dCanvasHost"></div>
                     <div class="hall-3d-bottom-bar">
                         <div class="d-flex flex-wrap gap-1" style="pointer-events:auto;">
-                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('imax')">01 · IMAX 4K</button>
+                            <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('screen')">01 · Màn Hình</button>
                             <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('atmos')">02 · Dolby Atmos</button>
                             <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('sweetbox')">03 · Sweetbox</button>
                             <button type="button" class="fpv-modal-hud-pill" style="cursor:pointer;" onclick="focusTechSpot('qr')">04 · Toàn Cảnh 360°</button>
@@ -344,7 +311,7 @@
             card.innerHTML = `
                 <img src="${m.poster}" alt="${m.title}" loading="eager" />
                 <span class="age-pill ${m.ageClass}">${m.age}</span>
-                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${m.rating}</span>
+                <span class="rating-pill tabular-nums">${window.StorylineRating.html(m.rating)}</span>
             `;
             card.onclick = () => {
                 if (i === stageIndex) window.location.href = `/Movies/Details/${m.id}`;
@@ -395,7 +362,8 @@
         document.getElementById("stAge").innerText = m.age;
         document.getElementById("stDuration").innerText = `${m.duration} phút · ${m.genre}`;
         document.getElementById("stFormat").innerText = m.format;
-        document.getElementById("stRating").innerHTML = `<i class="bi bi-star-fill me-1"></i>${m.rating}`;
+        document.getElementById("stRating").innerHTML = window.StorylineRating.html(m.rating);
+        document.getElementById("stTrailerBtn").classList.toggle("d-none", !m.trailerId);
         document.getElementById("stSynopsis").innerText = m.synopsis;
         document.getElementById("stageCounter").innerText = `${stageIndex + 1} / ${n}`;
 
@@ -403,7 +371,10 @@
         const hasRealShow = firstShow && Number(firstShow.showtimeId) > 0;
         document.getElementById("stBookBtn").href = hasRealShow
             ? `/Booking/SeatSelection?showtimeId=${firstShow.showtimeId}&movieId=${m.id}&time=${encodeURIComponent(firstShow.time || "")}&room=${encodeURIComponent(firstShow.room || "")}&date=${encodeURIComponent(firstShow.dateDisplay || "")}`
-            : `/Showtimes`;
+            : m.saleNotice ? `/Movies/Details/${m.id}` : `/Showtimes`;
+        document.getElementById("stBookBtn").innerHTML = m.saleNotice
+            ? `<i class="bi bi-clock"></i>${m.saleNotice}`
+            : `<i class="bi bi-ticket-perforated-fill"></i>Đặt Vé Ngay`;
         document.getElementById("stDetailBtn").href = Number(m.id) > 0 ? `/Movies/Details/${m.id}` : `/Movies`;
 
         const favBtn = document.getElementById("stFavBtn");
@@ -433,7 +404,7 @@
         const u = window.StorylineAuth.getUser();
         if (!u) {
             window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để lưu phim yêu thích!", "info");
-            setTimeout(() => { window.location.href = "/Account/Login"; }, 700);
+            window.StorylineAuth.goLogin();
             return;
         }
         window.StorylineAuth.toggleFavorite(String(m.id), m.title);
@@ -443,7 +414,8 @@
     function openTrailerById(id, titleOverride, trailerIdOverride) {
         const found = stageMovies.find(x => String(x.id) === String(id)) || homeGridMovies.find(x => String(x.id) === String(id));
         const title = titleOverride || (found ? found.title : "Storyline Cinema");
-        const trailerId = trailerIdOverride || (found ? found.trailerId : "Way9Dexny3w");
+        const trailerId = trailerIdOverride || found?.trailerId;
+        if (!trailerId) return;
         document.getElementById("homeTrailerTitle").innerText = `Trailer HD · ${title}`;
         document.getElementById("homeTrailerFrame").src = `https://www.youtube.com/embed/${trailerId}?autoplay=1&rel=0`;
         const el = document.getElementById("homeTrailerModal");
@@ -456,19 +428,14 @@
         if (m) openTrailerById(m.id, m.title, m.trailerId);
     }
 
-    function copyVoucher(code) {
-        if (navigator.clipboard) navigator.clipboard.writeText(code);
-        window.StorylineToast.show(`Đã sao chép mã ưu đãi ${code}! Dùng tại bước Thanh Toán.`, "success");
-    }
-
     /* ==================== 2. 3D 360° TECH SHOWCASE MODAL ==================== */
     let techHall3d = null;
-    let pendingTechKey = "imax";
+    let pendingTechKey = "screen";
     const TECH_SPOTS = {
-        imax: {
-            title: "01 · Màn Hình IMAX 4K Dual Laser",
+        screen: {
+            title: "01 · Màn Hình Cong Dual Laser 4K",
             badge: "Vị trí ghế A07 · Sát màn hình cong",
-            desc: "Cảm nhận độ choáng ngợp của màn hình cong khổ lớn chuẩn IMAX 4K Dual Laser từ hàng ghế đầu.",
+            desc: "Cảm nhận độ choáng ngợp của màn hình cong khổ lớn Dual Laser 4K từ hàng ghế đầu.",
             seat: "A07"
         },
         atmos: {
@@ -615,8 +582,8 @@
     }
 
     function openTech3D(key) {
-        pendingTechKey = key || "imax";
-        const info = TECH_SPOTS[pendingTechKey] || TECH_SPOTS.imax;
+        pendingTechKey = key || "screen";
+        const info = TECH_SPOTS[pendingTechKey] || TECH_SPOTS.screen;
         document.getElementById("tech3dTitle").innerText = info.title;
         document.getElementById("tech3dBadge").innerText = info.badge;
         document.getElementById("tech3dDesc").innerText = info.desc;
@@ -631,7 +598,7 @@
 
     function focusTechSpot(key) {
         pendingTechKey = key;
-        const info = TECH_SPOTS[key] || TECH_SPOTS.imax;
+        const info = TECH_SPOTS[key] || TECH_SPOTS.screen;
         document.getElementById("tech3dTitle").innerText = info.title;
         document.getElementById("tech3dBadge").innerText = info.badge;
         document.getElementById("tech3dDesc").innerText = info.desc;
@@ -704,14 +671,14 @@
                                 <img src="${esc(m.poster)}" alt="${esc(m.title)}" loading="lazy" />
                                 ${homeCat === 'now' ? `<span class="rank-num-bg">0${idx + 1}</span>` : ''}
                                 <span class="age-pill ${esc(m.ageClass)}" style="top:10px;left:10px;bottom:auto;">${esc(m.age)}</span>
-                                <span class="rating-pill tabular-nums"><i class="bi bi-star-fill me-1"></i>${esc(m.rating)}</span>
+                                <span class="rating-pill tabular-nums">${window.StorylineRating.html(m.rating)}</span>
                                 <div class="poster-actions-overlay">
                                     <a href="${bookUrl}" class="btn-brand btn-sm w-100" onclick="event.stopPropagation()">
-                                        <i class="bi bi-ticket-perforated-fill"></i>${homeCat === 'now' ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
+                                        <i class="bi bi-ticket-perforated-fill"></i>${homeCat === 'now' && hasRealShow ? 'Mua Vé Ngay' : 'Xem Chi Tiết'}
                                     </a>
-                                    <button type="button" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation(); openTrailerById(${m.id})">
+                                    ${m.trailerId ? `<button type="button" class="btn btn-light btn-sm fw-semibold w-100" onclick="event.stopPropagation(); openTrailerById(${m.id})">
                                         <i class="bi bi-play-fill"></i>Trailer HD
-                                    </button>
+                                    </button>` : ''}
                                 </div>
                             </div>
                             <a href="/Movies/Details/${m.id}" class="movie-card-title">${esc(m.title)}</a>
@@ -719,6 +686,7 @@
                                 <span class="text-truncate">${esc(m.genre)} · ${m.duration}p</span>
                                 <span class="badge bg-galaxy-soft text-brand ms-1">${esc(m.tags[0] || "2D")}</span>
                             </div>
+                            ${m.saleNotice ? `<div class="small fw-semibold text-brand mt-1">${esc(m.saleNotice)}</div>` : ''}
                         </div>
                     </div>
                 `;

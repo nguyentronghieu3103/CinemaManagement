@@ -63,7 +63,7 @@ public partial class OrderDetailsView : UserControl
         var order = detail.Order;
         bool refunded = order.Status == PosRefundStatus.Refunded;
         bool pendingRefund = !refunded && order.RefundStatus == PosRefundStatus.Pending;
-        lblTitle.Text = $"Hóa đơn {order.Code}";
+        lblTitle.Text = order.AddOnToCode is { } original ? $"Hóa đơn {order.Code} · mua thêm cho {original}" : $"Hóa đơn {order.Code}";
         lblStatus.Text = OrderDisplay.Status(order.Status, order.RefundStatus);
         lblStatus.BackColor = refunded ? Color.FromArgb(254, 226, 226)
             : pendingRefund ? Color.FromArgb(254, 243, 199)

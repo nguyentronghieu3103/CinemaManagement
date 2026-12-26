@@ -1,3 +1,4 @@
+using Cinema.Shared;
 using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.Features.Members;
@@ -10,7 +11,11 @@ public partial class MemberRegistrationView : UserControl
     public MemberRegistrationView()
     {
         InitializeComponent();
-        txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
+        lblInitialPoints.Text = $"Bạc · {PosMemberPolicy.WelcomePoints} điểm";
+        txtFullName.MaxLength = CustomerProfileRules.NameMaxLength;
+        txtPhone.MaxLength = 10;
+        txtEmail.MaxLength = CustomerProfileRules.EmailMaxLength;
+        txtPhone.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar);
         txtFullName.TextChanged += (_, _) => errors.SetError(FieldAnchor(txtFullName), string.Empty);
         txtPhone.TextChanged += (_, _) => errors.SetError(FieldAnchor(txtPhone), string.Empty);
         txtEmail.TextChanged += (_, _) => errors.SetError(FieldAnchor(txtEmail), string.Empty);
@@ -28,25 +33,25 @@ public partial class MemberRegistrationView : UserControl
         string phone = txtPhone.Text.Trim();
         string email = txtEmail.Text.Trim();
 
-        if (fullName.Length < 2)
+        if (!CustomerProfileRules.IsNameValid(fullName))
         {
             var anchor = FieldAnchor(txtFullName);
             errors.SetIconPadding(anchor, 4);
-            errors.SetError(anchor, "Vui lòng nhập họ tên đầy đủ (tối thiểu 2 ký tự).");
+            errors.SetError(anchor, CustomerProfileRules.NameMessage);
             valid = false;
         }
-        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^0[0-9]{9}$"))
+        if (!CustomerPhoneRules.IsValid(phone))
         {
             var anchor = FieldAnchor(txtPhone);
             errors.SetIconPadding(anchor, 4);
-            errors.SetError(anchor, "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.");
+            errors.SetError(anchor, CustomerPhoneRules.InvalidNumberMessage);
             valid = false;
         }
-        if (email.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+        if (email.Length > 0 && !CustomerProfileRules.IsEmailValid(email))
         {
             var anchor = FieldAnchor(txtEmail);
             errors.SetIconPadding(anchor, 4);
-            errors.SetError(anchor, "Email không đúng định dạng (vd: ten@domain.com).");
+            errors.SetError(anchor, CustomerProfileRules.EmailMessage);
             valid = false;
         }
         if (!chkConsent.Checked)
@@ -79,7 +84,9 @@ public partial class MemberRegistrationView : UserControl
         txtFullName.Clear();
         txtPhone.Clear();
         txtEmail.Clear();
-        dtpBirthDate.Value = DateTime.Today;
+        dtpBirthDate.MaxDate = CustomerProfileRules.LatestBirthDate.ToDateTime(TimeOnly.MinValue);
+        dtpBirthDate.MinDate = CustomerProfileRules.EarliestBirthDate.ToDateTime(TimeOnly.MinValue);
+        dtpBirthDate.Value = dtpBirthDate.MaxDate;
         dtpBirthDate.Checked = false;
         dtpBirthDate.CustomFormat = EmptyBirthDateFormat;
         cmbGender.SelectedIndex = 0;

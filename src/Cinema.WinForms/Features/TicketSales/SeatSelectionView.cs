@@ -196,6 +196,14 @@ internal sealed record SeatSelectionContext(
     Guid SelectionId,
     PosSeatHold? Hold = null)
 {
+    /// <summary>Đơn chỉ bán bắp nước: không có suất chiếu và ghế.</summary>
+    internal static SeatSelectionContext CounterSale { get; } = new(new ShowtimeSelectedEventArgs(0, "Chỉ bán bắp nước",
+        new ShowtimeOption(0, default, string.Empty, string.Empty, 0, 0)), [], Guid.Empty);
+
+    internal bool IsCounterSale => Seats.Count == 0;
+
+    internal int? ShowtimeId => IsCounterSale ? null : Showtime.Showtime.Id;
+
     internal decimal TicketSubtotal => Hold?.TicketSubtotal ?? Seats.Sum(seat => seat.Price);
 
     internal int PlaceCount => Seats.Sum(seat => seat.Places);

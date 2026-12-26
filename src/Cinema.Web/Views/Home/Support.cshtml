@@ -1,6 +1,6 @@
 @{
     ViewData["Title"] = "Hỗ Trợ, FAQ & Bản Đồ Rạp";
-    ViewData["MetaDescription"] = "Câu hỏi thường gặp (FAQ), bản đồ chỉ đường đến Storyline Cinema 123 Điện Biên Phủ, Bình Thạnh, TP.HCM và form liên hệ hỗ trợ khách hàng.";
+    ViewData["MetaDescription"] = "Câu hỏi thường gặp (FAQ), bản đồ chỉ đường đến Storyline Cinema 123 Điện Biên Phủ, Bình Thạnh, TP.HCM và hotline hỗ trợ khách hàng.";
 }
 
 <div class="container-xl py-4">
@@ -38,7 +38,7 @@
                         </div>
                         <div class="d-flex gap-2">
                             <i class="bi bi-telephone-fill text-brand fs-6"></i>
-                            <div><strong class="text-primary-theme d-block">Hotline CSKH</strong>1900 8888 · Email: cskh&#64;storylinecinema.vn</div>
+                            <div><strong class="text-primary-theme d-block">Hotline CSKH</strong><span data-cinema-hotline>1900 8888</span> · Email: cskh&#64;storylinecinema.vn</div>
                         </div>
                     </div>
                 </div>
@@ -60,7 +60,7 @@
         </div>
     </div>
 
-    <!-- FAQ + FORM LIÊN HỆ / THUÊ RẠP NHÓM -->
+    <!-- FAQ + HOTLINE -->
     <div class="row g-4" id="faq" style="scroll-margin-top: 96px;">
         <div class="col-lg-7">
             <div class="surface-box p-4 h-100">
@@ -98,12 +98,12 @@
                     <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
                         <h2 class="accordion-header">
                             <button class="accordion-button collapsed bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
-                                3. Quy định độ tuổi C13, C16, C18 và vé Học sinh – Sinh viên U22?
+                                3. Quy định độ tuổi C13, C16, C18?
                             </button>
                         </h2>
                         <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#cinemaFaqAcc">
                             <div class="accordion-body px-0 pt-0 small text-secondary-theme">
-                                Phim phân loại <strong>C16 / C18</strong> yêu cầu xuất trình CCCD hoặc VNeID tại cổng soát vé. Với vé ưu đãi <strong>U22 (65.000đ)</strong>, vui lòng mang theo thẻ học sinh/sinh viên hoặc CCCD dưới 22 tuổi.
+                                Phim phân loại <strong>C16 / C18</strong> yêu cầu xuất trình CCCD hoặc VNeID tại cổng soát vé.
                             </div>
                         </div>
                     </div>
@@ -139,57 +139,17 @@
 
         <div class="col-lg-5">
             <div class="surface-box p-4 h-100">
-                <h5 class="fw-bold text-primary-theme mb-1"><i class="bi bi-envelope-paper-fill me-2 text-brand"></i>Gửi Yêu Cầu Hỗ Trợ / Đặt Vé Nhóm</h5>
-                <p class="small text-secondary-theme mb-3">Cần hỗ trợ sự cố vé hoặc thuê phòng chiếu riêng (từ 20 khách)? Gửi lời nhắn, CSKH sẽ phản hồi trong 15 phút.</p>
-                <form onsubmit="submitSupportForm(event)" class="d-flex flex-column gap-3">
-                    <div>
-                        <label class="form-label small fw-semibold text-secondary-theme mb-1" for="supName">Họ và tên</label>
-                        <input type="text" id="supName" class="form-control form-control-theme" placeholder="Nguyễn Văn An" required />
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold text-secondary-theme mb-1" for="supPhone">Số điện thoại</label>
-                            <input type="tel" id="supPhone" class="form-control form-control-theme" placeholder="0912345678" required />
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small fw-semibold text-secondary-theme mb-1" for="supTopic">Chủ đề</label>
-                            <select id="supTopic" class="form-select form-control-theme">
-                                <option>Hỗ trợ vé / QR</option>
-                                <option>Đặt vé nhóm / Thuê phòng</option>
-                                <option>Hóa đơn VAT</option>
-                                <option>Góp ý chất lượng rạp</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label small fw-semibold text-secondary-theme mb-1" for="supMsg">Nội dung chi tiết</label>
-                        <textarea id="supMsg" rows="3" class="form-control form-control-theme" placeholder="Nhập mã vé hoặc nhu cầu của bạn..." required></textarea>
-                    </div>
-                    <button type="submit" class="btn-brand w-100 py-2">
-                        <i class="bi bi-send-fill"></i>Gửi Yêu Cầu Hỗ Trợ
-                    </button>
-                </form>
+                <h5 class="fw-bold text-primary-theme mb-1"><i class="bi bi-telephone-fill me-2 text-brand"></i>Hỗ Trợ / Đặt Vé Nhóm</h5>
+                <p class="small text-secondary-theme mb-3">Cần hỗ trợ sự cố vé, hóa đơn hoặc thuê phòng chiếu riêng, bạn hãy gọi cho rạp trong giờ mở cửa <span data-cinema-hours>—</span>.</p>
+                <div class="subtle-box p-4 text-center mb-3">
+                    <div class="small text-muted-theme mb-1">Hotline CSKH</div>
+                    <div class="h3 fw-extrabold text-brand tabular-nums mb-0" data-cinema-hotline>1900 8888</div>
+                </div>
+                <a href="tel:19008888" data-cinema-hotline-link class="btn-brand w-100 py-2 text-decoration-none">
+                    <i class="bi bi-telephone-outbound-fill"></i>Gọi Hotline
+                </a>
+                <p class="small text-muted-theme mt-3 mb-0">Khi gọi, bạn chuẩn bị sẵn mã vé hoặc mã đơn để nhân viên tra cứu nhanh.</p>
             </div>
         </div>
     </div>
 </div>
-
-@section Scripts {
-<script>
-    function submitSupportForm(e) {
-        e.preventDefault();
-        const V = window.StorylineValidator;
-        const name = document.getElementById("supName").value.trim();
-        const phone = V.cleanPhone(document.getElementById("supPhone").value);
-        const msg = document.getElementById("supMsg").value.trim();
-        const topic = document.getElementById("supTopic").value;
-
-        if (!V.isValidName(name)) { window.StorylineToast.show("Vui lòng nhập họ tên hợp lệ (≥ 2 ký tự).", "error"); return; }
-        if (!V.isValidPhone(phone)) { window.StorylineToast.show("Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).", "error"); return; }
-        if (msg.length < 10) { window.StorylineToast.show("Vui lòng mô tả nội dung hỗ trợ tối thiểu 10 ký tự.", "error"); return; }
-
-        window.StorylineToast.show(`Cảm ơn ${name}! Yêu cầu "${topic}" đã được ghi nhận, CSKH sẽ liên hệ sớm.`, "success");
-        e.target.reset();
-    }
-</script>
-}

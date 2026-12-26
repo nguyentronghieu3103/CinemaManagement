@@ -21,7 +21,7 @@
         @if (ViewData["WebAttemptId"] is Guid attemptId)
         {
             <a id="ticketLink" hidden>Xem đơn và mã vào rạp</a>
-            <p><a href="/Account/Profile">Vé của tôi</a></p>
+            <p><a href="/Account/Profile?tab=tickets">Vé của tôi</a></p>
             <script>
                 const attemptId = @Json.Serialize(attemptId);
                 const message = document.getElementById("paymentStatus");
@@ -46,10 +46,12 @@
                                 case "Failed":
                                     message.textContent = "Giao dịch chưa thành công. Bạn có thể đặt lại.";
                                     return;
-                                case "Review":
                                 case "Resolved":
+                                    message.textContent = "Rạp đã hoàn tiền cho giao dịch này.";
+                                    return;
+                                case "Review":
                                 case "Expired":
-                                    message.textContent = "Giao dịch cần đối soát. Nếu đã bị trừ tiền, hãy liên hệ rạp trước khi thanh toán tiếp.";
+                                    message.textContent = "Giao dịch đang chờ rạp đối soát. Bạn xem lại được trong mục Vé của tôi. Nếu đã bị trừ tiền, đừng thanh toán lại.";
                                     return;
                             }
                         }

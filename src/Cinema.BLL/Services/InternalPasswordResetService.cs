@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
+using Cinema.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -100,6 +101,9 @@ public sealed class InternalPasswordResetService(
 
     public async Task<bool> CompleteAsync(string token, string newPassword, CancellationToken ct)
     {
+        if (!InternalPasswordRules.IsValid(newPassword))
+            throw BusinessRuleException.Invalid("weak_password", InternalPasswordRules.ErrorMessage);
+
         var tokenHash = SHA256.HashData(Convert.FromHexString(token));
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);

@@ -40,8 +40,18 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
     }
 
     [HttpGet("~/api/internal/pos/concessions")]
-    public async Task<ActionResult<IReadOnlyList<PosConcessionProduct>>> GetConcessions(CancellationToken ct) =>
-        Ok(await concessions.GetCatalogAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<PosConcessionProduct>>> GetConcessions(int? orderId, CancellationToken ct) =>
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int employeeId)
+            ? Ok(await concessions.GetCatalogAsync(employeeId, orderId, ct)) : Forbid();
+
+    /// <summary>Tạo đơn chỉ bán bắp nước, không cần suất chiếu và ghế.</summary>
+    [HttpPut("~/api/internal/pos/concessions/holds/{draftKey:guid}")]
+    public Task<ActionResult<PosSeatHold>> HoldProducts(Guid draftKey, PosSeatHoldRequest request, CancellationToken ct) =>
+        RunHoldAsync(employeeId => holds.HoldProductsAsync(employeeId, draftKey, request, ct));
+
+    [HttpDelete("~/api/internal/pos/concessions/holds/{draftKey:guid}")]
+    public Task<IActionResult> ReleaseProducts(Guid draftKey, CancellationToken ct) =>
+        RunReleaseAsync(employeeId => holds.ReleaseProductsAsync(employeeId, draftKey, ct));
 
     [HttpGet("~/api/internal/pos/members/by-phone")]
     public async Task<IActionResult> FindMember(string? phone, CancellationToken ct)
@@ -49,8 +59,15 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
         if (phone is not { Length: 10 } || phone[0] != '0' || !phone.All(char.IsAsciiDigit))
             return HoldProblem(400, "invalid_phone", "Nhập số điện thoại 10 chữ số, bắt đầu bằng 0.");
 
-        var member = await checkout.FindMemberAsync(phone, ct);
-        return member is null ? NoContent() : Ok(member);
+        try
+        {
+            var member = await checkout.FindMemberAsync(phone, ct);
+            return member is null ? NoContent() : Ok(member);
+        }
+        catch (PosPaymentException ex)
+        {
+            return HoldProblem(409, ex.Code, ex.Message);
+        }
     }
 
     [HttpPost("~/api/internal/pos/orders/{orderId:int}/pay-cash")]
@@ -71,8 +88,13 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
 
             var attempt = await checkout.StartVnpayAsync(employeeId, orderId, payment, ct);
             return new PosVnpayQr(vnpay.BuildCheckoutUrl(attempt, HttpContext.Connection.RemoteIpAddress),
-                attempt.OrderCode, attempt.Amount);
+                attempt.OrderCode, attempt.Amount, attempt.AttemptId);
         });
+
+    /// <summary>Khách đổi ý: hủy mã QR, giữ nguyên ghế để thu tiền mặt.</summary>
+    [HttpDelete("~/api/internal/pos/orders/{orderId:int}/vnpay")]
+    public Task<IActionResult> CancelVnpayQr(int orderId, Guid? attemptId, CancellationToken ct) =>
+        RunPaymentAsync(async employeeId => await checkout.CancelVnpayAsync(employeeId, orderId, attemptId, ct));
 
     [HttpPost("~/api/internal/pos/orders/{orderId:int}/demo-qr")]
     public Task<IActionResult> CreateDemoQr(int orderId, PosQrPayment payment, CancellationToken ct) =>
@@ -118,23 +140,23 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
     }
 
     [HttpPut("{showtimeId:int}/holds/{draftKey:guid}")]
-    public async Task<ActionResult<PosSeatHold>> HoldSeats(int showtimeId, Guid draftKey,
-        PosSeatHoldRequest request, CancellationToken ct)
+    public Task<ActionResult<PosSeatHold>> HoldSeats(int showtimeId, Guid draftKey,
+        PosSeatHoldRequest request, CancellationToken ct) =>
+        RunHoldAsync(employeeId => holds.HoldAsync(employeeId, showtimeId, draftKey, request, ct));
+
+    private async Task<ActionResult<PosSeatHold>> RunHoldAsync(Func<int, Task<PosHoldResult>> hold)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int employeeId))
             return Forbid();
 
         try
         {
-            var result = await holds.HoldAsync(employeeId, showtimeId, draftKey, request, ct);
-            if (result.Hold is { } hold)
-                return Ok(hold);
-
-            return HoldProblem(result);
+            var result = await hold(employeeId);
+            return result.Hold is { } held ? Ok(held) : HoldProblem(result);
         }
         catch (Exception ex) when (IsWriteConflict(ex))
         {
-            return HoldProblem(503, "try_again", "Máy chủ đang xử lý ghế. Vui lòng bấm Tiếp tục lại.");
+            return HoldProblem(503, "try_again", "Máy chủ đang xử lý đơn. Vui lòng bấm Tiếp tục lại.");
         }
     }
 
@@ -142,7 +164,7 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
     {
         PosHoldFailure.InvalidSelection => HoldProblem(400, "invalid_selection", "Danh sách ghế hoặc sản phẩm không hợp lệ."),
         PosHoldFailure.ShowtimeClosed => HoldProblem(409, "showtime_closed", "Suất chiếu không còn mở bán."),
-        PosHoldFailure.NoOpenShift => HoldProblem(409, "no_open_shift", "Cần mở ca bán trước khi giữ ghế."),
+        PosHoldFailure.NoOpenShift => HoldProblem(409, "no_open_shift", "Cần mở ca trước khi bán."),
         PosHoldFailure.HoldExpired => HoldProblem(409, "hold_expired", "Đã hết thời gian giữ ghế."),
         PosHoldFailure.SeatsUnavailable => HoldProblem(409, "seats_unavailable",
             "Một hoặc nhiều ghế vừa không còn trống. Vui lòng chọn lại.", result.SeatIds),
@@ -160,14 +182,17 @@ public sealed class InternalPosController(PosShowtimeService showtimes, PosSeatH
     };
 
     [HttpDelete("{showtimeId:int}/holds/{draftKey:guid}")]
-    public async Task<IActionResult> ReleaseSeats(int showtimeId, Guid draftKey, CancellationToken ct)
+    public Task<IActionResult> ReleaseSeats(int showtimeId, Guid draftKey, CancellationToken ct) =>
+        RunReleaseAsync(employeeId => holds.ReleaseAsync(employeeId, showtimeId, draftKey, ct));
+
+    private async Task<IActionResult> RunReleaseAsync(Func<int, Task<bool>> release)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int employeeId))
             return Forbid();
 
         try
         {
-            return await holds.ReleaseAsync(employeeId, showtimeId, draftKey, ct)
+            return await release(employeeId)
                 ? NoContent()
                 : HoldProblem(409, "already_paid", "Đơn đã thanh toán.");
         }

@@ -8,12 +8,23 @@ namespace Cinema.WinForms.Features.TicketSales;
 public partial class SaleCompletionView : UserControl
 {
     private const int TicketsPerPage = 4;
+    private readonly Button delivered = UiTheme.SecondaryButton("Đã giao bắp nước");
     private CompletedSale? sale;
     private int firstTicketIndex;
 
     public SaleCompletionView()
     {
         InitializeComponent();
+        layoutActions.ColumnCount = 4;
+        layoutActions.ColumnStyles.Insert(2, new ColumnStyle(SizeType.Percent, 0));
+        layoutActions.SetColumn(btnNewSale, 3);
+        layoutActions.Controls.Add(delivered, 2, 0);
+        delivered.Font = btnPrintInvoice.Font;
+        delivered.Dock = DockStyle.Fill;
+        delivered.Margin = btnPrintInvoice.Margin;
+        delivered.CausesValidation = false;
+        delivered.Click += (_, _) => RequestDelivered();
+        ShowDelivered(false, false);
         firstTicket.PrintRequested += (_, _) => PrintAll();
         secondTicket.Visible = false;
         pnlTicketScroll.ClientSizeChanged += PreviewSizeChanged;
@@ -23,6 +34,8 @@ public partial class SaleCompletionView : UserControl
     }
 
     internal event EventHandler? NewSaleRequested;
+    /// <summary>Nhân viên xác nhận khách đã nhận toàn bộ bắp nước của đơn vừa bán.</summary>
+    internal event Action<CompletedSale>? DeliveredRequested;
 
     protected override void OnLoad(EventArgs e)
     {
@@ -42,7 +55,8 @@ public partial class SaleCompletionView : UserControl
         layoutStatus.BackColor = Color.FromArgb(240, 253, 244);
         lblDemo.Visible = completedSale.IsDemo;
         lblStatusIcon.Visible = true;
-        lblTicketCount.Text = $"VÉ XEM PHIM · {completedSale.Tickets.Count} vé";
+        lblTicketCount.Text = completedSale.Tickets.Count == 0 ? "HÓA ĐƠN KHÔNG CÓ VÉ" : $"VÉ XEM PHIM · {completedSale.Tickets.Count} vé";
+        ShowDelivered(completedSale.DeliveryOrderId is not null, false);
         btnPrintAll.Text = $"In chung 1 mã ({completedSale.Tickets.Count})";
         btnPrintAll.Enabled = completedSale.Tickets.Count > 0;
         btnPrintInvoice.Enabled = btnNewSale.Enabled = true;
@@ -68,6 +82,7 @@ public partial class SaleCompletionView : UserControl
         layoutStatus.BackColor = Color.White;
         lblDemo.Visible = lblStatusIcon.Visible = false;
         lblTicketCount.Text = "VÉ XEM PHIM";
+        ShowDelivered(false, false);
         btnPrintAll.Text = "In tất cả vé (Ctrl+P)";
         btnPrintAll.Enabled = btnPrintInvoice.Enabled = btnNewSale.Enabled = false;
         lblInvoiceInfo.Text = lblTotal.Text = lblReceiptPayment.Text = string.Empty;
@@ -75,6 +90,34 @@ public partial class SaleCompletionView : UserControl
         lblNoReceipt.Visible = true;
         RenderReceiptLines([]);
         RenderTicketPage();
+    }
+
+    /// <summary>Kết quả ghi nhận giao món. Bỏ qua nếu nhân viên đã sang đơn khác.</summary>
+    internal void FinishDelivery(CompletedSale completedSale, bool done)
+    {
+        if (sale == completedSale)
+            ShowDelivered(true, done);
+    }
+
+    private void ShowDelivered(bool hasConcessions, bool done)
+    {
+        delivered.Visible = hasConcessions;
+        delivered.Enabled = !done;
+        delivered.Text = done ? "✓ Đã giao" : "Đã giao bắp nước";
+        delivered.BackColor = done ? Color.FromArgb(220, 252, 231) : Color.FromArgb(254, 243, 199);
+        float[] widths = hasConcessions ? [26, 19, 25, 30] : [33, 27, 0, 40];
+        for (int column = 0; column < widths.Length; column++)
+            layoutActions.ColumnStyles[column].Width = widths[column];
+    }
+
+    private void RequestDelivered()
+    {
+        if (sale is not { DeliveryOrderId: not null } current || MessageBox.Show(this,
+                "Khách đã nhận toàn bộ bắp nước trong hóa đơn?\n\nXác nhận xong thì hóa đơn này không hoàn tiền được nữa.",
+                "Giao bắp nước", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes || sale != current)
+            return;
+        delivered.Enabled = false;
+        DeliveredRequested?.Invoke(current);
     }
 
     internal void FocusNewSale() => btnNewSale.Select();
@@ -244,6 +287,7 @@ internal sealed class CompletedSale
         OperatorName = string.IsNullOrWhiteSpace(operatorName) ? "—" : operatorName;
         PaidAt = sale.PaidAtUtc.ToLocalTime();
         InvoiceCode = sale.OrderCode;
+        DeliveryOrderId = order.Selection.Hold is { Concessions.Count: > 0 } hold ? hold.OrderId : null;
         ReceiptLines = order.LinesWithPointDiscount(sale.Tickets.Sum(ticket => ticket.Discount));
         var seats = order.Selection.Seats.ToDictionary(seat => seat.Id);
         Tickets = sale.Tickets.Select(ticket => new IssuedTicket(ticket.Code, ticket.QrToken,
@@ -263,6 +307,8 @@ internal sealed class CompletedSale
     internal string OperatorName { get; }
     internal DateTimeOffset PaidAt { get; }
     internal string InvoiceCode { get; }
+    /// <summary>Đơn có bắp nước cần giao, hoặc null khi đơn chỉ có vé.</summary>
+    internal int? DeliveryOrderId { get; }
     internal IReadOnlyList<IssuedTicket> Tickets { get; }
     private bool IsVnpay => BankReference?.StartsWith("VNPAY-SBX-", StringComparison.Ordinal) == true;
     internal bool IsDemo => IsVnpay || BankReference?.StartsWith("DEMO-", StringComparison.Ordinal) == true;

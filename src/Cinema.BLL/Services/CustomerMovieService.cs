@@ -3,6 +3,7 @@ using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
 using Cinema.Shared;
+using Cinema.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
@@ -27,7 +28,7 @@ public sealed record CustomerMovieCardDto(
     string AgeClass,
     string Poster,
     string Backdrop,
-    string TrailerId,
+    string? TrailerId,
     string Synopsis,
     string Director,
     string Cast,
@@ -35,9 +36,10 @@ public sealed record CustomerMovieCardDto(
     string Category,
     string[] Tags,
     string Format,
-    string Rating,
+    string? Rating,
     string Language,
-    IReadOnlyList<CustomerShowtimeSlotDto> Showtimes);
+    IReadOnlyList<CustomerShowtimeSlotDto> Showtimes,
+    string? SaleNotice);
 
 public sealed record CustomerDatePillDto(
     string DateIso,
@@ -67,7 +69,7 @@ public sealed record CustomerScheduleMovieDto(
     string AgeClass,
     string Poster,
     string Format,
-    string Rating,
+    string? Rating,
     string Language,
     IReadOnlyList<CustomerShowtimeSlotDto> Showtimes);
 
@@ -83,10 +85,11 @@ public sealed record CustomerMovieSearchItemDto(
     string Genre,
     string Age,
     string Format,
-    string Rating,
-    string Poster);
+    string? Rating,
+    string Poster,
+    string? SaleNotice);
 
-public sealed class CustomerMovieService(CinemaDbContext db)
+public sealed class CustomerMovieService(CinemaDbContext db, MovieReviewService reviews)
 {
     private static readonly string[] VietnameseDows =
         ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -133,13 +136,14 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             .Where(m => m.LicenseStatus == "Approved");
         var salable = OnSaleShowtimes(nowUtc);
 
+        DateOnly today = CinemaLocalTime.DateOf(nowUtc);
         if (normalizedTab == "now")
         {
-            query = query.Where(m => m.ReleaseStatus == "NowShowing" && salable.Any(s => s.MovieId == m.MovieId));
+            query = query.WithStatus(ManagerMovieStatus.NowShowing, today);
         }
         else
         {
-            query = query.Where(m => m.ReleaseStatus == "ComingSoon");
+            query = query.WithStatus(ManagerMovieStatus.ComingSoon, today);
         }
 
         if (!string.IsNullOrEmpty(normalizedFormat) && !normalizedFormat.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -165,28 +169,42 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
         if (page > totalPages) page = totalPages;
 
+        var ratings = await reviews.AveragesAsync(ct);
         IOrderedQueryable<Movie> ordered = (sort ?? "default").ToLowerInvariant() switch
         {
             "duration" => query.OrderByDescending(m => m.DurationMinutes).ThenBy(m => m.MovieId),
-            "rating" => query.OrderByDescending(m => (m.MovieId * 7) % 15).ThenBy(m => m.MovieId),
             _ => normalizedTab == "now"
-                ? query.OrderBy(m => salable
+                // Phim chưa mở bán suất nào đứng sau phim đang bán vé.
+                ? query.OrderByDescending(m => salable.Any(s => s.MovieId == m.MovieId))
+                    .ThenBy(m => salable
                         .Where(s => s.MovieId == m.MovieId)
                         .Min(s => (DateTime?)s.StartsAtUtc))
                     .ThenBy(m => m.MovieId)
                 : query.OrderBy(m => m.MovieId)
         };
 
-        var movies = await ordered
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+        List<Movie> movies;
+        if (string.Equals(sort, "rating", StringComparison.OrdinalIgnoreCase))
+        {
+            // Đánh giá không nằm trong cơ sở dữ liệu nên xếp theo mã phim ở đây rồi mới tải trang cần xem.
+            var ids = (await ordered.Select(m => m.MovieId).ToListAsync(ct))
+                .OrderByDescending(id => ratings.GetValueOrDefault(id))
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToArray();
+            var found = await query.Where(m => ids.Contains(m.MovieId)).ToDictionaryAsync(m => m.MovieId, ct);
+            movies = ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
+        }
+        else
+        {
+            movies = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        }
 
         var movieIds = movies.Select(m => m.MovieId).ToArray();
         var showtimesLookup = await LoadUpcomingShowtimesByMovieAsync(movieIds, nowUtc, ct);
 
         var items = movies
-            .Select(m => MapMovieCard(m, showtimesLookup.TryGetValue(m.MovieId, out var slots) ? slots : []))
+            .Select(m => MapMovieCard(m, showtimesLookup.TryGetValue(m.MovieId, out var slots) ? slots : [], ratings))
             .ToArray();
 
         return new CustomerCatalogPageDto(items, genres, page, pageSize, totalCount, totalPages);
@@ -209,7 +227,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<CustomerShowtimeSlotDto>)g.ToArray());
 
         var dates = BuildDatePills(byDate.Keys.Select(DateOnly.Parse).ToList(), byDate.ToDictionary(k => k.Key, v => v.Value.Count), nowUtc);
-        var card = MapMovieCard(movie, slots);
+        var card = MapMovieCard(movie, slots, await reviews.AveragesAsync(ct));
 
         return new CustomerMovieDetailDto(card, dates, byDate);
     }
@@ -320,6 +338,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             })
             .ToList();
 
+        var ratings = await reviews.AveragesAsync(ct);
         var movies = filtered
             .GroupBy(x => new
             {
@@ -352,7 +371,7 @@ public sealed class CustomerMovieService(CinemaDbContext db)
                     GetAgeClass(g.Key.AgeRating),
                     NormalizePoster(g.Key.PosterUrl),
                     string.Join(" · ", fmts),
-                    ComputeRating(g.Key.MovieId),
+                    RatingText(ratings, g.Key.MovieId),
                     "Phụ đề Tiếng Việt",
                     slots);
             })
@@ -376,36 +395,38 @@ public sealed class CustomerMovieService(CinemaDbContext db)
         if (string.IsNullOrEmpty(term)) return [];
 
         DateTime nowUtc = DateTime.UtcNow;
+        DateOnly today = CinemaLocalTime.DateOf(nowUtc);
+        var salable = OnSaleShowtimes(nowUtc);
+        var ended = db.Movies.WithStatus(ManagerMovieStatus.Stopped, today);
         var items = await db.Movies.AsNoTracking()
             .Where(m => m.LicenseStatus == "Approved" &&
                         (EF.Functions.Collate(m.Title, "Vietnamese_100_CI_AI").Contains(term) ||
                          (m.Genre != null && EF.Functions.Collate(m.Genre, "Vietnamese_100_CI_AI").Contains(term))))
-            .OrderByDescending(m => m.Showtimes.Any(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc))
+            .OrderByDescending(m => salable.Any(s => s.MovieId == m.MovieId))
+            .ThenBy(m => ended.Any(e => e.MovieId == m.MovieId))
             .ThenBy(m => m.MovieId)
             .Take(Math.Clamp(take, 1, 12))
             .Select(m => new
             {
-                m.MovieId,
-                m.Title,
-                m.Genre,
-                m.AgeRating,
-                m.PosterUrl,
-                Formats = m.Showtimes
-                    .Where(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > nowUtc)
+                Movie = m,
+                Formats = salable
+                    .Where(s => s.MovieId == m.MovieId)
                     .Select(s => s.FormatCode)
                     .Distinct()
                     .ToList()
             })
             .ToListAsync(ct);
 
-        return items.Select(m => new CustomerMovieSearchItemDto(
-            m.MovieId,
-            m.Title,
-            m.Genre ?? "Điện ảnh",
-            NormalizeAge(m.AgeRating),
-            m.Formats.Count > 0 ? string.Join(" / ", m.Formats) : "2D",
-            ComputeRating(m.MovieId),
-            NormalizePoster(m.PosterUrl))).ToArray();
+        var ratings = await reviews.AveragesAsync(ct);
+        return items.Select(x => new CustomerMovieSearchItemDto(
+            x.Movie.MovieId,
+            x.Movie.Title,
+            x.Movie.Genre ?? "Điện ảnh",
+            NormalizeAge(x.Movie.AgeRating),
+            x.Formats.Count > 0 ? string.Join(" / ", x.Formats) : "2D",
+            RatingText(ratings, x.Movie.MovieId),
+            NormalizePoster(x.Movie.PosterUrl),
+            SaleNotice(x.Movie.StatusOn(today), x.Formats.Count > 0))).ToArray();
     }
 
     private async Task<Dictionary<int, IReadOnlyList<CustomerShowtimeSlotDto>>> LoadUpcomingShowtimesByMovieAsync(
@@ -458,13 +479,15 @@ public sealed class CustomerMovieService(CinemaDbContext db)
 
     private IQueryable<Showtime> OnSaleShowtimes(DateTime nowUtc) => db.Showtimes.AsNoTracking().ForSaleAt(db, nowUtc);
 
-    private static CustomerMovieCardDto MapMovieCard(Movie m, IReadOnlyList<CustomerShowtimeSlotDto> showtimes)
+    private static CustomerMovieCardDto MapMovieCard(Movie m, IReadOnlyList<CustomerShowtimeSlotDto> showtimes,
+        IReadOnlyDictionary<int, double> ratings)
     {
         var tags = showtimes.Select(s => s.Format).Distinct().ToArray();
         if (tags.Length == 0) tags = ["2D"];
         string poster = NormalizePoster(m.PosterUrl);
-        string category = showtimes.Count > 0 && !string.Equals(m.ReleaseStatus, "ComingSoon", StringComparison.OrdinalIgnoreCase)
-            ? "now"
+        string status = m.StatusOn(CinemaLocalTime.DateOf(DateTime.UtcNow));
+        string category = status == ManagerMovieStatus.NowShowing ? "now"
+            : status == ManagerMovieStatus.Stopped ? "ended"
             : "upcoming";
 
         return new CustomerMovieCardDto(
@@ -485,9 +508,10 @@ public sealed class CustomerMovieService(CinemaDbContext db)
             category,
             tags,
             string.Join(" / ", tags),
-            ComputeRating(m.MovieId),
+            RatingText(ratings, m.MovieId),
             "Phụ đề Tiếng Việt",
-            showtimes);
+            showtimes,
+            SaleNotice(status, showtimes.Count > 0));
     }
 
     private static IReadOnlyList<CustomerDatePillDto> BuildDatePills(
@@ -534,16 +558,20 @@ public sealed class CustomerMovieService(CinemaDbContext db)
     private static string NormalizePoster(string? posterUrl) =>
         string.IsNullOrWhiteSpace(posterUrl) ? "/images/posters/demo/action.jpg" : posterUrl.Trim();
 
-    private static string ComputeRating(int movieId)
-    {
-        double score = 8.0 + ((movieId * 7) % 15) * 0.1;
-        return score.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-    }
+    private static string? RatingText(IReadOnlyDictionary<int, double> ratings, int movieId) =>
+        ratings.TryGetValue(movieId, out double average) ? MovieReviewService.Format(average) : null;
 
-    private static string ExtractYoutubeId(string? trailerUrl)
+    /// <summary>Lý do khách chưa mua được vé, hoặc null khi đang bán vé hay phim sắp chiếu.</summary>
+    private static string? SaleNotice(string status, bool onSale) =>
+        status == ManagerMovieStatus.Stopped ? "Đã ngừng chiếu"
+        : status == ManagerMovieStatus.NowShowing && !onSale ? "Chưa mở bán"
+        : null;
+
+    /// <summary>Mã video YouTube, hoặc null khi phim không có trailer xem được.</summary>
+    private static string? ExtractYoutubeId(string? trailerUrl)
     {
-        if (string.IsNullOrWhiteSpace(trailerUrl)) return "Way9Dexny3w";
+        if (string.IsNullOrWhiteSpace(trailerUrl)) return null;
         var match = Regex.Match(trailerUrl, @"(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{11})");
-        return match.Success ? match.Groups[1].Value : "Way9Dexny3w";
+        return match.Success ? match.Groups[1].Value : null;
     }
 }

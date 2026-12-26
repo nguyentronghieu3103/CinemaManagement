@@ -219,8 +219,6 @@ partial class ShowtimeSelectionView
         // 
         // gridMovies
         // 
-        gridMovies.AutoSize = true;
-        gridMovies.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         gridMovies.ColumnCount = 2;
         gridMovies.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         gridMovies.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));

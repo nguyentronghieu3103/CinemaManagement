@@ -14,9 +14,9 @@
                 Đặt vé nhanh hơn, tích điểm thưởng cho mỗi suất chiếu.
             </h1>
             <ul class="list-unstyled small text-white-50 d-flex flex-column gap-2 mb-0">
-                <li><i class="bi bi-check-circle-fill text-info me-2"></i>Tích lũy 5% – 12% điểm thưởng mỗi đơn vé</li>
+                <li><i class="bi bi-check-circle-fill text-info me-2"></i>Mỗi @PosMemberPolicy.AmountPerPoint.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"))đ tiền vé được 1 điểm</li>
                 <li><i class="bi bi-check-circle-fill text-info me-2"></i>Quản lý vé điện tử QR &amp; lịch sử giao dịch</li>
-                <li><i class="bi bi-check-circle-fill text-info me-2"></i>Đổi điểm lấy vé 2D &amp; combo bắp nước miễn phí</li>
+                <li><i class="bi bi-check-circle-fill text-info me-2"></i>Đổi điểm lấy vé 2D, combo &amp; voucher</li>
             </ul>
         </div>
     </div>
@@ -454,7 +454,7 @@
             }
             window.StorylineAuth.login(data.user);
             window.StorylineToast.show(`Chào mừng ${data.user.name} quay trở lại!`, "success");
-            window.location.href = "/Account/Profile";
+            window.location.href = window.StorylineAuth.nextUrl();
         } catch {
             showAuthMsg("Không thể kết nối máy chủ. Vui lòng thử lại.", true);
         } finally {

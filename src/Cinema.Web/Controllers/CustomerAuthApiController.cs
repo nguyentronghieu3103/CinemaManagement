@@ -14,7 +14,8 @@ public sealed record CustomerSendRegisterOtpRequest(string Email, string? Phone 
 public sealed record CustomerForgotSendOtpRequest(string? Identity, string? Email = null);
 public sealed record CustomerForgotVerifyOtpRequest(string? Identity, string? Email, string OtpCode);
 public sealed record CustomerResetPasswordRequest(string? Identity, string? Email, string? ResetToken, string? OtpCode, string NewPassword);
-public sealed record CustomerNewsletterRequest(string Email);
+/// <summary>Email null là gửi mã tới email hiện tại để xác nhận chủ tài khoản, có giá trị là xác nhận email mới.</summary>
+public sealed record CustomerProfileOtpRequest(string? NewEmail = null);
 
 [ApiController]
 [Route("api/customer/auth")]
@@ -145,9 +146,10 @@ public sealed class CustomerAuthApiController(
         });
     }
 
-    private async Task<IActionResult> IssueAndSendOtpAsync(string purpose, string email, CancellationToken ct)
+    private async Task<IActionResult> IssueAndSendOtpAsync(string purpose, string email, CancellationToken ct, int? userId = null)
     {
-        var issued = otpStore.Issue(purpose, email);
+        string storeKey = userId is { } id ? ProfileCodeKey(purpose, id) : purpose;
+        var issued = otpStore.Issue(storeKey, email);
         if (!issued.Ok || issued.Otp is null)
             return BadRequest(new { message = issued.Error ?? "Không thể phát hành mã OTP." });
 
@@ -168,7 +170,7 @@ public sealed class CustomerAuthApiController(
             }
             catch
             {
-                otpStore.Revoke(purpose, email);
+                otpStore.Revoke(storeKey, email);
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email OTP lúc này. Vui lòng kiểm tra địa chỉ email hoặc thử lại sau vài giây." });
             }
         }
@@ -186,38 +188,6 @@ public sealed class CustomerAuthApiController(
         }
 
         return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ gửi Email OTP chưa được cấu hình." });
-    }
-
-    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
-    [HttpPost("newsletter")]
-    public async Task<IActionResult> SubscribeNewsletter([FromBody] CustomerNewsletterRequest req, CancellationToken ct)
-    {
-        string email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(email) || !email.Contains('@') || !email.Contains('.'))
-            return BadRequest(new { message = "Vui lòng nhập địa chỉ email hợp lệ." });
-
-        if (emailSender.IsConfigured)
-        {
-            try
-            {
-                await emailSender.SendNewsletterWelcomeAsync(email, ct);
-                return Ok(new
-                {
-                    sent = true,
-                    message = $"Đã gửi email chào mừng kèm 3 mã ưu đãi (NEWMEM50, U22GALAXY, COUPLE110) tới {email}!"
-                });
-            }
-            catch
-            {
-                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không thể gửi email lúc này. Vui lòng thử lại sau." });
-            }
-        }
-
-        return Ok(new
-        {
-            sent = false,
-            message = $"Đã ghi nhận email {email}! Mã ưu đãi chào mừng của bạn: NEWMEM50, U22GALAXY, COUPLE110."
-        });
     }
 
     [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
@@ -274,6 +244,24 @@ public sealed class CustomerAuthApiController(
     }
 
     [Authorize(Policy = CustomerAuth.Policy)]
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("profile/send-otp")]
+    public async Task<IActionResult> SendProfileOtp([FromBody] CustomerProfileOtpRequest req, CancellationToken ct)
+    {
+        if (!TryGetCurrentUserId(out int userId))
+            return Unauthorized(new { message = "Phiên đăng nhập hết hạn." });
+
+        var target = await authService.ResolveProfileCodeTargetAsync(userId, req.NewEmail, ct);
+        if (!target.Ok || target.Data is null)
+            return BadRequest(new { message = target.Error });
+        return await IssueAndSendOtpAsync(string.IsNullOrWhiteSpace(req.NewEmail) ? "confirm" : "new-email", target.Data, ct, userId);
+    }
+
+    // Mã gắn với tài khoản đang đăng nhập, tài khoản khác không dùng được
+    private static string ProfileCodeKey(string purpose, int userId) => $"{purpose}-{userId}";
+
+    [Authorize(Policy = CustomerAuth.Policy)]
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
     [HttpPut("profile")]
     public async Task<IActionResult> UpdateProfile([FromBody] CustomerUpdateProfileRequest req, CancellationToken ct)
     {
@@ -282,9 +270,24 @@ public sealed class CustomerAuthApiController(
 
         try
         {
-            var result = await authService.UpdateProfileAsync(userId, req, ct);
+            var used = new List<(string Purpose, string Email)>();
+            string? CheckCode(string purpose, string? email, string? code, string label)
+            {
+                if (email is null)
+                    return null;
+                string key = ProfileCodeKey(purpose, userId);
+                var check = otpStore.Verify(key, email, code);
+                used.Add((key, email));
+                return check.Ok ? null : $"{label}: {check.Error}";
+            }
+
+            var result = await authService.UpdateProfileAsync(userId, req, codes =>
+                CheckCode("new-email", codes.NewEmail, req.NewEmailOtp, "Mã gửi tới email mới") ??
+                CheckCode("confirm", codes.ConfirmEmail, req.ConfirmOtp, "Mã gửi tới email hiện tại"), ct);
             if (!result.Ok || result.Data is null)
                 return BadRequest(new { message = result.Error ?? "Không thể cập nhật hồ sơ." });
+
+            used.ForEach(code => otpStore.Revoke(code.Purpose, code.Email));
 
             await SignInCustomerAsync(result.Data, rememberMe: true);
             return Ok(new { user = result.Data });
@@ -319,7 +322,9 @@ public sealed class CustomerAuthApiController(
     private bool TryGetCurrentUserId(out int userId) =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-    private async Task SignInCustomerAsync(CustomerUserDto user, bool rememberMe)
+    private Task SignInCustomerAsync(CustomerUserDto user, bool rememberMe) => SignInAsync(HttpContext, user, rememberMe);
+
+    internal static async Task SignInAsync(HttpContext context, CustomerUserDto user, bool rememberMe)
     {
         var claims = new List<Claim>
         {
@@ -336,7 +341,7 @@ public sealed class CustomerAuthApiController(
         var identity = new ClaimsIdentity(claims, CustomerAuth.Scheme);
         var principal = new ClaimsPrincipal(identity);
 
-        await HttpContext.SignInAsync(
+        await context.SignInAsync(
             CustomerAuth.Scheme,
             principal,
             new AuthenticationProperties

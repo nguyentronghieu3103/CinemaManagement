@@ -1,31 +1,41 @@
 using System.Net.Http.Headers;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Cinema.BLL.Services;
 using Cinema.Web.Authorization;
-using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace Cinema.Web.Controllers;
+
+public sealed record CustomerExternalCompleteRequest(string? Phone);
 
 [Route("auth/external")]
 public sealed class CustomerOAuthController(
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory,
+    IDataProtectionProvider dataProtection,
     CustomerAuthService authService) : Controller
 {
     private const string StateCookieName = "Cinema.OAuthState";
+    private const string NextCookieName = "Cinema.OAuthNext";
+    private const string PendingCookieName = "Cinema.OAuthPending";
+
+    private readonly ITimeLimitedDataProtector pendingProtector =
+        dataProtection.CreateProtector("Cinema.Customer.ExternalSignup").ToTimeLimitedDataProtector();
 
     [HttpGet("google")]
-    public IActionResult ChallengeGoogle()
+    public IActionResult ChallengeGoogle([FromQuery] string? next)
     {
+        RememberNext(next);
         string? clientId = configuration["Authentication:Google:ClientId"];
         string? clientSecret = configuration["Authentication:Google:ClientSecret"];
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
-            return Redirect($"/Account/Login?oauthError=google_unconfigured&cb={Uri.EscapeDataString(BuildCallbackUrl("google"))}");
+            return LoginError("google_unconfigured", $"&cb={Uri.EscapeDataString(BuildCallbackUrl("google"))}");
         }
 
         string state = IssueStateCookie("google");
@@ -50,15 +60,15 @@ public sealed class CustomerOAuthController(
         CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(error) || string.IsNullOrWhiteSpace(code))
-            return Redirect("/Account/Login?oauthError=google_cancelled");
+            return LoginError("google_cancelled");
 
         if (!ValidateAndClearStateCookie("google", state))
-            return Redirect("/Account/Login?oauthError=invalid_state");
+            return LoginError("invalid_state");
 
         string? clientId = configuration["Authentication:Google:ClientId"];
         string? clientSecret = configuration["Authentication:Google:ClientSecret"];
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
-            return Redirect("/Account/Login?oauthError=google_unconfigured");
+            return LoginError("google_unconfigured");
 
         try
         {
@@ -76,18 +86,18 @@ public sealed class CustomerOAuthController(
 
             using var tokenRes = await http.PostAsync("https://oauth2.googleapis.com/token", tokenContent, ct);
             if (!tokenRes.IsSuccessStatusCode)
-                return Redirect("/Account/Login?oauthError=google_token_failed");
+                return LoginError("google_token_failed");
 
             using var tokenDoc = JsonDocument.Parse(await tokenRes.Content.ReadAsStringAsync(ct));
             string? accessToken = tokenDoc.RootElement.TryGetProperty("access_token", out var atEl) ? atEl.GetString() : null;
             if (string.IsNullOrWhiteSpace(accessToken))
-                return Redirect("/Account/Login?oauthError=google_token_failed");
+                return LoginError("google_token_failed");
 
             using var profileReq = new HttpRequestMessage(HttpMethod.Get, "https://openidconnect.googleapis.com/v1/userinfo");
             profileReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             using var profileRes = await http.SendAsync(profileReq, ct);
             if (!profileRes.IsSuccessStatusCode)
-                return Redirect("/Account/Login?oauthError=google_profile_failed");
+                return LoginError("google_profile_failed");
 
             using var profileDoc = JsonDocument.Parse(await profileRes.Content.ReadAsStringAsync(ct));
             string sub = profileDoc.RootElement.TryGetProperty("sub", out var subEl) ? (subEl.GetString() ?? Guid.NewGuid().ToString("N")) : Guid.NewGuid().ToString("N");
@@ -98,18 +108,19 @@ public sealed class CustomerOAuthController(
         }
         catch
         {
-            return Redirect("/Account/Login?oauthError=google_failed");
+            return LoginError("google_failed");
         }
     }
 
     [HttpGet("facebook")]
-    public IActionResult ChallengeFacebook()
+    public IActionResult ChallengeFacebook([FromQuery] string? next)
     {
+        RememberNext(next);
         string? appId = configuration["Authentication:Facebook:AppId"];
         string? appSecret = configuration["Authentication:Facebook:AppSecret"];
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
         {
-            return Redirect($"/Account/Login?oauthError=facebook_unconfigured&cb={Uri.EscapeDataString(BuildCallbackUrl("facebook"))}");
+            return LoginError("facebook_unconfigured", $"&cb={Uri.EscapeDataString(BuildCallbackUrl("facebook"))}");
         }
 
         string state = IssueStateCookie("facebook");
@@ -132,15 +143,15 @@ public sealed class CustomerOAuthController(
         CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(error) || string.IsNullOrWhiteSpace(code))
-            return Redirect("/Account/Login?oauthError=facebook_cancelled");
+            return LoginError("facebook_cancelled");
 
         if (!ValidateAndClearStateCookie("facebook", state))
-            return Redirect("/Account/Login?oauthError=invalid_state");
+            return LoginError("invalid_state");
 
         string? appId = configuration["Authentication:Facebook:AppId"];
         string? appSecret = configuration["Authentication:Facebook:AppSecret"];
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
-            return Redirect("/Account/Login?oauthError=facebook_unconfigured");
+            return LoginError("facebook_unconfigured");
 
         try
         {
@@ -156,17 +167,17 @@ public sealed class CustomerOAuthController(
 
             using var tokenRes = await http.GetAsync(tokenUrl, ct);
             if (!tokenRes.IsSuccessStatusCode)
-                return Redirect("/Account/Login?oauthError=facebook_token_failed");
+                return LoginError("facebook_token_failed");
 
             using var tokenDoc = JsonDocument.Parse(await tokenRes.Content.ReadAsStringAsync(ct));
             string? accessToken = tokenDoc.RootElement.TryGetProperty("access_token", out var atEl) ? atEl.GetString() : null;
             if (string.IsNullOrWhiteSpace(accessToken))
-                return Redirect("/Account/Login?oauthError=facebook_token_failed");
+                return LoginError("facebook_token_failed");
 
             string profileUrl = $"https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token={Uri.EscapeDataString(accessToken)}";
             using var profileRes = await http.GetAsync(profileUrl, ct);
             if (!profileRes.IsSuccessStatusCode)
-                return Redirect("/Account/Login?oauthError=facebook_profile_failed");
+                return LoginError("facebook_profile_failed");
 
             using var profileDoc = JsonDocument.Parse(await profileRes.Content.ReadAsStringAsync(ct));
             string fbId = profileDoc.RootElement.TryGetProperty("id", out var idEl) ? (idEl.GetString() ?? Guid.NewGuid().ToString("N")) : Guid.NewGuid().ToString("N");
@@ -177,7 +188,7 @@ public sealed class CustomerOAuthController(
         }
         catch
         {
-            return Redirect("/Account/Login?oauthError=facebook_failed");
+            return LoginError("facebook_failed");
         }
     }
 
@@ -188,32 +199,96 @@ public sealed class CustomerOAuthController(
         string externalId,
         CancellationToken ct)
     {
-        var result = await authService.LoginOrRegisterExternalAsync(provider, email, name, externalId, ct);
-        if (!result.Ok || result.Data is null)
-            return Redirect($"/Account/Login?oauthError=account_conflict&msg={Uri.EscapeDataString(result.Error ?? "Không thể đăng nhập.")}");
+        var identity = new CustomerExternalIdentity(provider, email, name, externalId);
+        var result = await authService.LoginExternalAsync(identity, ct);
+        if (!result.Ok)
+            return LoginError("account_conflict", $"&msg={Uri.EscapeDataString(result.Error ?? "Không thể đăng nhập.")}");
 
-        var user = result.Data;
-        var claims = new List<Claim>
+        if (result.Data is null)
         {
-            new(ClaimTypes.NameIdentifier, user.UserAccountId.ToString()),
-            new(ClaimTypes.Name, user.Name),
-            new(ClaimTypes.Role, "Customer"),
-            new(CustomerAuth.MemberIdClaim, user.MemberId.ToString()),
-            new(CustomerAuth.MemberCodeClaim, user.MemberCode),
-            new(CustomerAuth.CredentialVersionClaim, user.CredentialVersion.ToString())
-        };
-        if (!string.IsNullOrEmpty(user.Email))
-            claims.Add(new(ClaimTypes.Email, user.Email));
+            // Lần đầu: chưa tạo hồ sơ, giữ thông tin đã xác thực trong cookie mã hóa cho tới khi khách nhập số điện thoại
+            Response.Cookies.Append(PendingCookieName,
+                pendingProtector.Protect(JsonSerializer.Serialize(identity), PendingLifetime), ShortCookie(PendingLifetime));
+            return Redirect("/auth/external/complete");
+        }
 
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CustomerAuth.Scheme));
-        await HttpContext.SignInAsync(CustomerAuth.Scheme, principal, new AuthenticationProperties
-        {
-            IsPersistent = true,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14)
-        });
-
-        return Redirect("/Account/Profile");
+        await CustomerAuthApiController.SignInAsync(HttpContext, result.Data, rememberMe: true);
+        return Redirect(TakeNext() ?? "/Account/Profile");
     }
+
+    private static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(15);
+
+    [HttpGet("complete")]
+    public IActionResult Complete() => ReadPending() is { } identity
+        ? View("~/Views/Account/ExternalComplete.cshtml", identity)
+        : LoginError("invalid_state");
+
+    [EnableRateLimiting(CustomerAuth.AuthRateLimitPolicy)]
+    [HttpPost("complete")]
+    public async Task<IActionResult> Complete([FromBody] CustomerExternalCompleteRequest req, CancellationToken ct)
+    {
+        if (ReadPending() is not { } identity)
+            return BadRequest(new { message = "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại từ đầu." });
+
+        try
+        {
+            var result = await authService.RegisterExternalAsync(identity, req.Phone, ct);
+            if (!result.Ok || result.Data is null)
+                return BadRequest(new { message = result.Error ?? "Không thể tạo hồ sơ." });
+
+            Response.Cookies.Delete(PendingCookieName);
+            await CustomerAuthApiController.SignInAsync(HttpContext, result.Data, rememberMe: true);
+            return Ok(new { user = result.Data, next = TakeNext() ?? "/Account/Profile" });
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "Số điện thoại hoặc email vừa được đăng ký. Vui lòng kiểm tra lại." });
+        }
+    }
+
+    private CustomerExternalIdentity? ReadPending()
+    {
+        if (Request.Cookies[PendingCookieName] is not { Length: > 0 } value)
+            return null;
+        try
+        {
+            return JsonSerializer.Deserialize<CustomerExternalIdentity>(pendingProtector.Unprotect(value));
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    private IActionResult LoginError(string code, string extra = "")
+    {
+        string next = Request.Cookies[NextCookieName] is { } value && Url.IsLocalUrl(value) ? $"&next={Uri.EscapeDataString(value)}" : "";
+        return Redirect($"/Account/Login?oauthError={code}{extra}{next}");
+    }
+
+    private void RememberNext(string? next)
+    {
+        if (Url.IsLocalUrl(next))
+            Response.Cookies.Append(NextCookieName, next, ShortCookie(TimeSpan.FromMinutes(30)));
+        else
+            Response.Cookies.Delete(NextCookieName);
+    }
+
+    private string? TakeNext()
+    {
+        string? next = Request.Cookies[NextCookieName];
+        Response.Cookies.Delete(NextCookieName);
+        return Url.IsLocalUrl(next) ? next : null;
+    }
+
+    private CookieOptions ShortCookie(TimeSpan lifetime) => new()
+    {
+        HttpOnly = true,
+        IsEssential = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = Request.IsHttps,
+        MaxAge = lifetime
+    };
 
     private string BuildCallbackUrl(string provider) =>
         $"{Request.Scheme}://{Request.Host}/auth/external/{provider}/callback";
@@ -222,14 +297,7 @@ public sealed class CustomerOAuthController(
     {
         string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         string value = $"{provider}:{nonce}";
-        Response.Cookies.Append(StateCookieName, value, new CookieOptions
-        {
-            HttpOnly = true,
-            IsEssential = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = Request.IsHttps,
-            MaxAge = TimeSpan.FromMinutes(10)
-        });
+        Response.Cookies.Append(StateCookieName, value, ShortCookie(TimeSpan.FromMinutes(10)));
         return nonce;
     }
 
