@@ -1,4 +1,5 @@
 using Cinema.DAL.Data;
+using Cinema.DAL.Repositories;
 using Cinema.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ public sealed class CustomerPricingService(CinemaDbContext db)
     public async Task<CustomerTicketPriceDto[]> TicketPricesAsync(CancellationToken ct)
     {
         DateTime now = DateTime.UtcNow;
-        var onSale = db.Showtimes.AsNoTracking().Where(s => s.SalesStatus == "OnSale" && s.StartsAtUtc > now && s.Auditorium.IsActive);
+        var onSale = db.Showtimes.AsNoTracking().ForSaleAt(db, now);
         var showtimes = await onSale.Select(s => new { s.ShowtimeId, s.AuditoriumId, s.FormatCode, s.StartsAtUtc }).ToListAsync(ct);
         var rules = await db.TicketPriceRules.AsNoTracking().Where(rule => rule.IsActive &&
             (rule.ShowtimeId == null || onSale.Any(s => s.ShowtimeId == rule.ShowtimeId))).ToListAsync(ct);

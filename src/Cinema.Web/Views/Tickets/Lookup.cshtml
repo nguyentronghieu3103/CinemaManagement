@@ -135,10 +135,10 @@
     function renderFoundTicket(tk) {
         const esc = window.StorylineValidator.escapeHtml;
         const box = document.getElementById("lookupResult");
-        const isCheckedIn = tk.status.includes("vào rạp");
+        const isCheckedIn = tk.status.includes("Đã vào rạp");
         const isRefundPending = tk.status.includes("Chờ duyệt") || tk.status.includes("Chờ hoàn tiền");
         const isRefunded = tk.status.includes("Đã hoàn");
-        const isPast = tk.status.includes("Đã qua giờ chiếu");
+        const isPast = tk.status.includes("Đã qua giờ chiếu") || tk.status.includes("Đã hết giờ vào rạp");
         const badgeCls = isCheckedIn || isPast ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : isRefunded ? "bg-danger" : "bg-success";
         const canAdd = tk.isRealDb ? tk.canAddCombo : (!isCheckedIn && !isRefundPending && !isRefunded);
         const canRefund = tk.isRealDb ? tk.canRequestRefund : (!isCheckedIn && !isRefundPending && !isRefunded);

@@ -22,19 +22,21 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private readonly Button btnOpenSale = new() { Text = "Mở bán", Size = new Size(96, 36) };
         private readonly Button btnCloseSale = new() { Text = "Dừng bán", Size = new Size(96, 36) };
         private readonly Button btnCancel = new() { Text = "Hủy suất", Size = new Size(96, 36) };
+        private readonly System.Windows.Forms.Timer statusTimer = new() { Interval = 1000 };
         private readonly ToolTip tip = new();
         private readonly List<(RectangleF Box, ManagerShowtimeRow Row)> blocks = new();
         private static readonly string?[] StatusFilterCodes =
         {
             null, ManagerShowtimeStatus.Scheduled, ManagerShowtimeStatus.OnSale,
-            ManagerShowtimeStatus.SalesClosed, ManagerShowtimeStatus.Cancelled
+            ManagerShowtimeStatus.SalesClosed, ManagerShowtimeStatus.SalesEnded, ManagerShowtimeStatus.Cancelled
         };
 
         private readonly ComboBox cboRoomFilter = ManagerUi.FilterBox(150, "Tất cả phòng");
         private readonly ComboBox cboStatusFilter = ManagerUi.FilterBox(150,
-            "Tất cả trạng thái", "Chưa mở bán", "Đang bán", "Dừng bán", "Đã hủy");
+            "Tất cả trạng thái", "Chưa mở bán", "Đang bán", "Dừng bán", "Hết giờ bán", "Đã hủy");
         private ManagerShowtimeRow[] rows = Array.Empty<ManagerShowtimeRow>();
         private ManagerShowtimeRow[] visibleRows = Array.Empty<ManagerShowtimeRow>();
+        private DateTimeOffset renderedAt;
         private bool refreshingFilter;
 
         public UcScheduleCoordinator()
@@ -48,6 +50,12 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             this.api = api;
             UpdateActions();
             Load += async (_, _) => await LoadAsync();
+            statusTimer.Tick += (_, _) =>
+            {
+                if (Visible)
+                    RefreshStatuses(DateTimeOffset.UtcNow);
+            };
+            statusTimer.Start();
         }
 
         private void SetupRuntime()
@@ -134,7 +142,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 var hit = blocks.FirstOrDefault(block => block.Box.Contains(e.Location));
                 string text = hit.Row is null ? string.Empty
                     : $"{hit.Row.Movie} · {hit.Row.Format}\n{hit.Row.StartsAt:HH:mm}–{hit.Row.EndsAt:HH:mm} (dọn phòng đến {hit.Row.BusyUntil:HH:mm})\n" +
-                      $"{hit.Row.StatusText} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp để chọn · nhấp đúp để sửa giá";
+                      $"{ManagerShowtimeStatus.Display(hit.Row.StatusAt(renderedAt))} · {hit.Row.SoldTickets}/{hit.Row.TotalSeats} vé\nNhấp để chọn · nhấp đúp để sửa giá";
                 if (tip.GetToolTip(tl) != text)
                     tip.SetToolTip(tl, text);
             };
@@ -151,13 +159,17 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                     await EditPriceAsync(hit.Row);
             };
 
-            Disposed += (_, _) =>
-            {
-                tip.Dispose();
-                lifetime.Cancel();
-                lifetime.Dispose();
-            };
+            Disposed += DisposeRuntime;
             UpdateActions();
+        }
+
+        private void DisposeRuntime(object? sender, EventArgs e)
+        {
+            Disposed -= DisposeRuntime;
+            statusTimer.Dispose();
+            tip.Dispose();
+            lifetime.Cancel();
+            lifetime.Dispose();
         }
 
         private ManagerShowtimeRow? Selected => gridPrice.CurrentRow?.Tag as ManagerShowtimeRow;
@@ -217,11 +229,20 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         {
             string? room = cboRoomFilter.SelectedIndex > 0 ? cboRoomFilter.SelectedItem?.ToString() : null;
             string? status = StatusFilterCodes[Math.Max(0, cboStatusFilter.SelectedIndex)];
-            return (room is null || row.Auditorium == room) && (status is null || row.SalesStatus == status);
+            return (room is null || row.Auditorium == room) && (status is null || row.StatusAt(renderedAt) == status);
         }
 
-        private void RenderRows(int? select)
+        private void RefreshStatuses(DateTimeOffset now)
         {
+            if (rows.Any(row => row.StatusAt(renderedAt) != row.StatusAt(now)))
+                RenderRows(Selected?.Id, now);
+            else
+                UpdateActions();
+        }
+
+        private void RenderRows(int? select, DateTimeOffset? now = null)
+        {
+            renderedAt = now ?? DateTimeOffset.UtcNow;
             visibleRows = rows.Where(MatchesFilter).ToArray();
             gridPrice.Rows.Clear();
             foreach (var row in visibleRows)
@@ -229,7 +250,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 int index = gridPrice.Rows.Add(row.Code, row.Auditorium, $"{row.Movie} ({row.Format})",
                     $"{row.StartsAt:HH:mm}–{row.EndsAt:HH:mm}", ManagerUi.Money(row.Standard), ManagerUi.Money(row.Vip),
                     ManagerUi.Money(row.Sweetbox), ManagerUi.Money(row.Surcharge),
-                    $"{row.SoldTickets}/{row.TotalSeats}", row.StatusText);
+                    $"{row.SoldTickets}/{row.TotalSeats}", ManagerShowtimeStatus.Display(row.StatusAt(renderedAt)));
                 var gridRow = gridPrice.Rows[index];
                 gridRow.Tag = row;
                 if (row.SalesStatus == ManagerShowtimeStatus.Cancelled)
@@ -242,6 +263,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             lblSubtitle.Text = $"{count} ngày {dtpDate.Value:dd/MM/yyyy} · giá hiển thị là giá POS đang thu (đã gồm phụ thu)";
             int roomCount = visibleRows.Select(row => row.Auditorium).Distinct().Count();
             tl.AutoScrollMinSize = new Size(0, TimelineHeaderHeight + Math.Max(1, roomCount) * TimelineRowHeight + 1);
+            tip.SetToolTip(tl, string.Empty);
             tl.Invalidate();
             UpdateActions();
         }
@@ -249,12 +271,13 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
         private void UpdateActions()
         {
             var row = Selected;
-            bool upcoming = api is not null && row is not null && row.StartsAt > DateTimeOffset.Now;
-            bool pastCutoff = upcoming && row!.SalesEndAt <= DateTimeOffset.Now;
+            var now = DateTimeOffset.UtcNow;
+            bool upcoming = api is not null && row is not null && row.StartsAt > now;
+            bool pastCutoff = row is not null && row.SalesEndAt <= now;
             btnOpenSale.Enabled = upcoming && !pastCutoff && row!.SalesStatus is ManagerShowtimeStatus.Scheduled or ManagerShowtimeStatus.SalesClosed;
-            btnCloseSale.Enabled = upcoming && row!.SalesStatus == ManagerShowtimeStatus.OnSale;
+            btnCloseSale.Enabled = upcoming && row!.StatusAt(now) == ManagerShowtimeStatus.OnSale;
             // Suất đang chiếu gặp sự cố vẫn hủy được; chiếu xong thì không.
-            bool ended = row is not null && row.EndsAt <= DateTimeOffset.Now;
+            bool ended = row is not null && row.EndsAt <= now;
             btnCancel.Enabled = api is not null && row is not null && !ended && row.SalesStatus != ManagerShowtimeStatus.Cancelled;
             btnAdd.Enabled = api is not null;
             lblSelectedShowtime.Text = row is null ? string.Empty
@@ -378,11 +401,11 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                         continue;
 
                     var box = new RectangleF(x1, top + 8, x2 - x1, rowHeight - 16);
-                    var color = row.SalesStatus switch
+                    var color = row.StatusAt(renderedAt) switch
                     {
                         ManagerShowtimeStatus.OnSale => UiTheme.Primary,
                         ManagerShowtimeStatus.Scheduled => UiTheme.Amber,
-                        ManagerShowtimeStatus.SalesClosed => UiTheme.TextMuted,
+                        ManagerShowtimeStatus.SalesClosed or ManagerShowtimeStatus.SalesEnded => UiTheme.TextMuted,
                         _ => UiTheme.Border
                     };
                     using (var fill = new SolidBrush(color))

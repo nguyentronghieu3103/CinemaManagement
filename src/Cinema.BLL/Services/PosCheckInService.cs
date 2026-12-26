@@ -120,13 +120,15 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
         var admittedScans = new List<TicketScanLog>();
         if (evaluation.Status == Valid)
         {
+            bool closeEarly = settings.GateClosesAfterStartMinutes.HasValue;
+            int earlyClose = settings.GateClosesAfterStartMinutes.GetValueOrDefault();
             int updated = await db.Tickets.Where(ticket => ids.Contains(ticket.TicketId) &&
                     ticket.ShowtimeId == showtimeId && ticket.CheckedInAtUtc == null && ticket.CancelledAtUtc == null &&
                     !ticket.OrderNavigation.PaymentNeedsReview &&
                     db.Showtimes.Any(showtime => showtime.ShowtimeId == showtimeId && showtime.SalesStatus != "Cancelled" &&
                         showtime.Auditorium.IsActive && showtime.EndsAtUtc > DateTime.UtcNow &&
                         DateTime.UtcNow >= showtime.StartsAtUtc.AddMinutes(-settings.GateOpensBeforeMinutes) &&
-                        DateTime.UtcNow < showtime.StartsAtUtc.AddMinutes(settings.GateClosesAfterStartMinutes)))
+                        (!closeEarly || DateTime.UtcNow < showtime.StartsAtUtc.AddMinutes(earlyClose))))
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(ticket => ticket.CheckedInAtUtc, ticket => (DateTime?)DateTime.UtcNow)
                     .SetProperty(ticket => ticket.CheckedInByUserId, (int?)employeeId), ct);
@@ -408,10 +410,10 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
         {
             var start = LocalTime(StartsAtUtc);
             var end = LocalTime(EndsAtUtc);
-            var cutoff = start.AddMinutes(settings.GateClosesAfterStartMinutes);
+            var cutoff = GateWindow.ClosesAt(StartsAtUtc, EndsAtUtc, settings.GateClosesAfterStartMinutes);
             return new(ShowtimeId, AuditoriumId, AuditoriumName, MovieTitle, AgeRating,
                 start, end, SoldCount, AdmittedCount, start.AddMinutes(-settings.GateOpensBeforeMinutes),
-                cutoff < end ? cutoff : end);
+                LocalTime(cutoff));
         }
     }
 }

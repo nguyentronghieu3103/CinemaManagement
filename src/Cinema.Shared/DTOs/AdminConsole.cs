@@ -16,7 +16,7 @@ public sealed record AdminPermissions(string Role, IReadOnlyList<AdminPermission
 public sealed record AdminPermissionsInput(IReadOnlyList<AdminPermission> Items);
 public sealed record AdminCinemaSettings(string CinemaName, string Address, string? Hotline, TimeOnly OpensAtLocal,
     TimeOnly ClosesAtLocal, short SeatHoldMinutes, short SalesCutoffMinutes, short RefundCutoffMinutes,
-    decimal FixedRefundFee, short GateOpensBeforeMinutes, short GateClosesAfterStartMinutes);
+    decimal FixedRefundFee, short GateOpensBeforeMinutes, short GateClosesAfterStartMinutes, bool CloseGateEarly = false);
 public sealed record AdminAuditRow(long Id, DateTimeOffset OccurredAt, string? Actor, string Action, string EntityType,
     string EntityKey, string? Details, string? ActorName);
 public sealed record AdminAuditPage(IReadOnlyList<AdminAuditRow> Items, int Total, int Page, int Size);

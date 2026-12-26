@@ -5,6 +5,7 @@ public static class ManagerShowtimeStatus
     public const string Scheduled = "Scheduled";
     public const string OnSale = "OnSale";
     public const string SalesClosed = "SalesClosed";
+    public const string SalesEnded = "SalesEnded";
     public const string Cancelled = "Cancelled";
 
     public static string Display(string status) => status switch
@@ -12,6 +13,7 @@ public static class ManagerShowtimeStatus
         Scheduled => "Chưa mở bán",
         OnSale => "Đang bán",
         SalesClosed => "Dừng bán",
+        SalesEnded => "Hết giờ bán",
         Cancelled => "Đã hủy",
         _ => status
     };
@@ -28,8 +30,10 @@ public sealed record ManagerShowtimeRow(int Id, string Code, int AuditoriumId, s
     string? SurchargeName = null)
 {
     /// <summary>Quầy và web ngừng bán từ SalesEndAt, dù suất vẫn ở trạng thái mở bán.</summary>
-    public string StatusText => SalesStatus == ManagerShowtimeStatus.OnSale && SalesEndAt <= DateTimeOffset.Now
-        ? "Hết giờ bán" : ManagerShowtimeStatus.Display(SalesStatus);
+    public string StatusAt(DateTimeOffset now) =>
+        SalesStatus == ManagerShowtimeStatus.OnSale && SalesEndAt <= now ? ManagerShowtimeStatus.SalesEnded : SalesStatus;
+
+    public string StatusText => ManagerShowtimeStatus.Display(StatusAt(DateTimeOffset.UtcNow));
 }
 
 /// <summary>Suất chưa hủy của một phim hoặc phòng. PaidOrders/PaidAmount là số hóa đơn và số tiền phải hoàn nếu hủy suất.</summary>

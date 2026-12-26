@@ -338,7 +338,8 @@ public sealed class PosShiftService(CinemaDbContext db)
         shift.Status, shift.CashDifference, shift.ReviewNote,
         shift.Status == Reconciled && db.AuditLogs.Any(log => log.EntityType == ShiftEntity &&
             log.EntityKey == shift.ShiftId.ToString() && log.ActionCode == ClosedOnBehalf)
-            ? shift.ReviewedByUser.DisplayName : null));
+            ? shift.ReviewedByUser.DisplayName : null,
+        shift.ScheduledStartLocal, shift.ScheduledEndLocal));
 
     private async Task<long> VersionAsync(int id, CancellationToken ct)
     {

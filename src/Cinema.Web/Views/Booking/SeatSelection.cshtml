@@ -317,7 +317,7 @@
     let pickedSeats = [];
     let activeSeat = null;
     let configuredHoldMinutes = 10;
-    let holdSeconds = 600;
+    let holdSeconds = configuredHoldMinutes * 60;
     let holdExpiresAtMs = null;
     let holdTimerId = null;
     let hall3d = null;
@@ -417,7 +417,7 @@
     function syncHoldTimer() {
         if (curStep === 4 || curStep === 1 || !holdExpiresAtMs) {
             if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
-            if (curStep === 1) { holdExpiresAtMs = null; holdSeconds = 600; }
+            if (curStep === 1) { holdExpiresAtMs = null; holdSeconds = configuredHoldMinutes * 60; }
             renderHoldBadge();
             return;
         }
@@ -1157,7 +1157,7 @@
                     }
                     activeOrderId = data.orderId;
                     newCode = data.orderCode;
-                    holdSeconds = data.holdSeconds || 600;
+                    holdSeconds = data.holdSeconds || configuredHoldMinutes * 60;
                     holdExpiresAtMs = data.holdUntilUtc ? Date.parse(data.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
                     const minsLabel = Math.max(1, Math.round(holdSeconds / 60));
                     window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong ${minsLabel} phút!`, "success");
@@ -1336,7 +1336,7 @@
         pickedSeats = ownHold.seatCodes.filter(code => dbSeatsByCode[code]);
         activeSeat = pickedSeats[pickedSeats.length - 1] || null;
         holdSeconds = ownHold.holdSeconds;
-        holdExpiresAtMs = Date.now() + holdSeconds * 1000;
+        holdExpiresAtMs = ownHold.holdUntilUtc ? Date.parse(ownHold.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
         goStep(2);
         syncAllUI();
         window.StorylineToast.show(`Bạn đang giữ ghế ${pickedSeats.join(", ")}. Hãy chọn lại bắp nước nếu cần rồi thanh toán.`, "info");

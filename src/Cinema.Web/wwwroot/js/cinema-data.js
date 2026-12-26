@@ -519,6 +519,7 @@ window.StorylineI18n = {
         "Chưa mở bán": "Not on sale yet",
         "Đã ngừng chiếu": "No longer showing",
         "Đã qua giờ chiếu": "Showtime has passed",
+        "Đã hết giờ vào rạp": "Admission has closed",
         "Hiện chưa bán bắp nước": "Concessions are not on sale right now",
         "An Toàn & Bảo Mật Giao Dịch": "Safe & Secure Transactions",
         "Tại Quầy POS": "At Box Office",
@@ -576,7 +577,8 @@ window.StorylineI18n = {
         if (/^Hợp lệ\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Hợp lệ", "Valid");
         if (/^Đã vào rạp\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã vào rạp", "Checked in");
         if (/^Đã qua giờ chiếu\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã qua giờ chiếu", "Past");
-        if (/^\d+\/\d+ vé đã vào/.test(trimmed)) return trimmed.replace("vé đã vào", "tickets checked in").replace("Đã qua giờ chiếu", "Showtime has passed");
+        if (/^Đã hết giờ vào rạp\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã hết giờ vào rạp", "Admission closed");
+        if (/^\d+\/\d+ vé đã vào/.test(trimmed)) return trimmed.replace("vé đã vào", "tickets checked in").replace("Đã qua giờ chiếu", "Showtime has passed").replace("Đã hết giờ vào rạp", "Admission has closed");
         if (/^Chờ hoàn\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Chờ hoàn", "Pending refund");
         if (/^Đã hủy\s*\(\d+\)$/.test(trimmed)) return trimmed.replace("Đã hủy", "Cancelled");
         if (/^Tham gia:\s*/.test(trimmed)) return trimmed.replace("Tham gia:", "Joined:");

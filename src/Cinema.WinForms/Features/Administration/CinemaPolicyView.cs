@@ -18,6 +18,12 @@ internal sealed class CinemaPolicyView : AdminView
     private readonly NumericUpDown salesCutoff = AdminUi.Number(0, 600);
     private readonly NumericUpDown gateOpens = AdminUi.Number(0, 600);
     private readonly NumericUpDown gateCloses = AdminUi.Number(0, 600);
+    private readonly CheckBox closeGateEarly = new()
+    {
+        Text = "Dùng giới hạn theo phút",
+        AutoSize = true,
+        Font = UiTheme.Body
+    };
     private readonly Label summary = new()
     {
         Dock = DockStyle.Top, Height = 150, Padding = new Padding(10), Font = new Font("Consolas", 9F),
@@ -36,12 +42,13 @@ internal sealed class CinemaPolicyView : AdminView
         AdminUi.AddRow(refundFields, "Phí hoàn vé cố định", refundFee, "đồng / vé");
         refund.Controls.Add(refundFields);
 
-        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 240);
+        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 275);
         var timingFields = AdminUi.FieldGrid();
         AdminUi.AddRow(timingFields, "Giữ ghế khi thanh toán", seatHold, "phút");
         AdminUi.AddRow(timingFields, "Ngừng bán vé trước giờ chiếu", salesCutoff, "phút");
         AdminUi.AddRow(timingFields, "Mở soát vé (check-in) sớm", gateOpens, "phút trước giờ chiếu");
-        AdminUi.AddRow(timingFields, "Đóng soát vé", gateCloses, "phút sau giờ chiếu");
+        AdminUi.AddRow(timingFields, "Đóng cổng sớm", closeGateEarly);
+        AdminUi.AddRow(timingFields, "Giới hạn vào rạp", gateCloses, "phút sau khi phim bắt đầu");
         timing.Controls.Add(timingFields);
 
         var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
@@ -59,7 +66,9 @@ internal sealed class CinemaPolicyView : AdminView
 
         foreach (var box in new[] { refundCutoff, refundFee, seatHold, salesCutoff, gateOpens, gateCloses })
             box.ValueChanged += (_, _) => UpdateSummary();
+        closeGateEarly.CheckedChanged += (_, _) => UpdateSummary();
         save.Click += async (_, _) => await SaveAsync();
+        UpdateSummary();
     }
 
     protected override async Task LoadDataAsync()
@@ -77,22 +86,27 @@ internal sealed class CinemaPolicyView : AdminView
         salesCutoff.Value = Clamp(salesCutoff, s.SalesCutoffMinutes);
         gateOpens.Value = Clamp(gateOpens, s.GateOpensBeforeMinutes);
         gateCloses.Value = Clamp(gateCloses, s.GateClosesAfterStartMinutes);
+        closeGateEarly.Checked = s.CloseGateEarly;
         UpdateSummary();
     }
 
     private void UpdateSummary()
     {
+        gateCloses.Enabled = closeGateEarly.Checked;
         string fee = refundFee.Value == 0 ? "miễn phí" : $"phí {refundFee.Value.ToString("#,##0", CultureInfo.GetCultureInfo("vi-VN"))} đ/vé";
+        string closes = closeGateEarly.Checked
+            ? $"Đóng cổng {gateCloses.Value} phút sau khi phim bắt đầu hoặc khi hết suất nếu sớm hơn."
+            : "Đóng cổng khi suất chiếu kết thúc.";
         summary.Text =
             $"Vé được hoàn trước giờ chiếu {refundCutoff.Value} phút, {fee}.\n" +
             $"Giữ ghế {seatHold.Value} phút khi thanh toán.\n" +
             $"Ngừng bán vé {salesCutoff.Value} phút trước giờ chiếu.\n" +
-            $"Soát vé từ {gateOpens.Value} phút trước giờ chiếu\nđến {gateCloses.Value} phút sau giờ chiếu.";
+            $"Mở cổng {gateOpens.Value} phút trước giờ chiếu.\n{closes}";
     }
 
     private async Task SaveAsync()
     {
-        if (GateWindow.Problem((int)gateOpens.Value, (int)gateCloses.Value) is { } problem)
+        if (closeGateEarly.Checked && GateWindow.Problem((int)gateOpens.Value, (int)gateCloses.Value) is { } problem)
         {
             AdminUi.Info(FindForm(), problem);
             return;
@@ -109,7 +123,8 @@ internal sealed class CinemaPolicyView : AdminView
                 SeatHoldMinutes = (short)seatHold.Value,
                 SalesCutoffMinutes = (short)salesCutoff.Value,
                 GateOpensBeforeMinutes = (short)gateOpens.Value,
-                GateClosesAfterStartMinutes = (short)gateCloses.Value
+                GateClosesAfterStartMinutes = (short)gateCloses.Value,
+                CloseGateEarly = closeGateEarly.Checked
             }, CancellationToken.None);
         });
         if (!ok || saved is null)

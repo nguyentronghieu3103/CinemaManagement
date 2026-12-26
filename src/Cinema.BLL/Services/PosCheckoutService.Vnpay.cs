@@ -136,10 +136,11 @@ public sealed partial class PosCheckoutService
             {
                 try
                 {
+                    // The QR already fixed the seat prices. Changes to current sales settings apply to new sales.
                     var seats = JsonSerializer.Deserialize<PosSeatChoice[]>(attempt.SeatsJson) ?? [];
                     await CompleteAsync(order, attempt.MemberId, seats, PointsForAmount(order, attempt.Amount, attempt.FreeTicketDiscount), null,
                         bankReference, ct, bankMethod: "VNPAY", useFreeTicket: attempt.MemberRewardId != null,
-                        rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount);
+                        rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount, useVnpaySnapshot: true);
                     attempt.State = "Paid";
                 }
                 catch (PosPaymentException)

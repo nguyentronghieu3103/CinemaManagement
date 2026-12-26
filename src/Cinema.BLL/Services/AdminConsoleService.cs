@@ -235,7 +235,7 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
             input.RefundCutoffMinutes is < 0 or > 10080 || input.FixedRefundFee is < 0 or > 10_000_000m ||
             input.GateOpensBeforeMinutes is < 0 or > 600 || input.GateClosesAfterStartMinutes is < 0 or > 600)
             throw BusinessRuleException.Invalid("invalid_policy", "Thông số chính sách rạp nằm ngoài giới hạn hợp lệ.");
-        if (GateWindow.Problem(input.GateOpensBeforeMinutes, input.GateClosesAfterStartMinutes) is { } problem)
+        if (input.CloseGateEarly && GateWindow.Problem(input.GateOpensBeforeMinutes, input.GateClosesAfterStartMinutes) is { } problem)
             throw BusinessRuleException.Invalid("gate_window_too_short", problem);
 
         var settings = await db.CinemaSettings.OrderBy(x => x.CinemaSettingsId).FirstOrDefaultAsync(ct);
@@ -253,6 +253,7 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         settings.FixedRefundFee = input.FixedRefundFee;
         settings.GateOpensBeforeMinutes = input.GateOpensBeforeMinutes;
         settings.GateClosesAfterStartMinutes = input.GateClosesAfterStartMinutes;
+        settings.CloseGateEarly = input.CloseGateEarly;
         await Audit(actor, "SettingsUpdated", "CinemaSettings", settings.CinemaSettingsId.ToString(),
             Changes(before, Snapshot(settings)), ct);
         await db.SaveChangesAsync(ct);
@@ -309,7 +310,8 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
         ("Giờ mở cửa", settings.OpensAtLocal), ("Giờ đóng cửa", settings.ClosesAtLocal),
         ("Giữ ghế (phút)", settings.SeatHoldMinutes), ("Ngừng bán trước giờ chiếu (phút)", settings.SalesCutoffMinutes),
         ("Hạn hoàn vé (phút)", settings.RefundCutoffMinutes), ("Phí hoàn vé (đ)", settings.FixedRefundFee),
-        ("Mở soát vé sớm (phút)", settings.GateOpensBeforeMinutes), ("Đóng soát vé (phút)", settings.GateClosesAfterStartMinutes)
+        ("Mở soát vé sớm (phút)", settings.GateOpensBeforeMinutes), ("Đóng cổng sớm", settings.CloseGateEarly),
+        ("Đóng cổng sau giờ bắt đầu (phút)", settings.GateClosesAfterStartMinutes)
     ];
 
     /// <summary>Mỗi chức năng một dòng, liệt kê các thao tác được phép bằng tiếng Việt.</summary>
@@ -353,5 +355,5 @@ public sealed class AdminConsoleService(CinemaDbContext db, IPasswordHasher<User
             Role(i.Role);
     }
 
-    private static void ValidatePassword(string? password){if(string.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||!password.Any(char.IsUpper)||!password.Any(char.IsLower)||!password.Any(char.IsDigit))throw BusinessRuleException.Invalid("weak_password","Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");} private static string? Blank(string? s)=>string.IsNullOrWhiteSpace(s)?null:s.Trim(); private static AdminAccountRow Row(UserAccount x)=>new(x.UserAccountId,x.LoginName,x is {RoleCode:"Customer",Member:{} member}?member.FullName:x.DisplayName,x.Email,x.Phone,x.EmployeeCode,x.RoleCode,x.IsActive,x.MustChangePassword,new DateTimeOffset(x.CreatedAtUtc,TimeSpan.Zero)); private static AdminCinemaSettings Settings(CinemaSetting x)=>new(x.CinemaName,x.Address,x.Hotline,x.OpensAtLocal,x.ClosesAtLocal,x.SeatHoldMinutes,x.SalesCutoffMinutes,x.RefundCutoffMinutes,x.FixedRefundFee,x.GateOpensBeforeMinutes,x.GateClosesAfterStartMinutes);
+    private static void ValidatePassword(string? password){if(string.IsNullOrWhiteSpace(password)||password.Length<12||password.Length>128||!password.Any(char.IsUpper)||!password.Any(char.IsLower)||!password.Any(char.IsDigit))throw BusinessRuleException.Invalid("weak_password","Mật khẩu cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường và số.");} private static string? Blank(string? s)=>string.IsNullOrWhiteSpace(s)?null:s.Trim(); private static AdminAccountRow Row(UserAccount x)=>new(x.UserAccountId,x.LoginName,x is {RoleCode:"Customer",Member:{} member}?member.FullName:x.DisplayName,x.Email,x.Phone,x.EmployeeCode,x.RoleCode,x.IsActive,x.MustChangePassword,new DateTimeOffset(x.CreatedAtUtc,TimeSpan.Zero)); private static AdminCinemaSettings Settings(CinemaSetting x)=>new(x.CinemaName,x.Address,x.Hotline,x.OpensAtLocal,x.ClosesAtLocal,x.SeatHoldMinutes,x.SalesCutoffMinutes,x.RefundCutoffMinutes,x.FixedRefundFee,x.GateOpensBeforeMinutes,x.GateClosesAfterStartMinutes,x.CloseGateEarly);
 }

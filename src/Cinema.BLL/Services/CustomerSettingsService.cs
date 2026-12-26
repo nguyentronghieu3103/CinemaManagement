@@ -15,7 +15,7 @@ public sealed record CustomerCinemaSettingsDto(
     int RefundCutoffMinutes,
     decimal FixedRefundFee,
     int GateOpensBeforeMinutes,
-    int GateClosesAfterStartMinutes);
+    int? GateClosesAfterStartMinutes);
 
 public sealed class CustomerSettingsService(CinemaDbContext db)
 {
@@ -51,6 +51,6 @@ public sealed class CustomerSettingsService(CinemaDbContext db)
             RefundCutoffMinutes: refundCutoff,
             FixedRefundFee: refundFee,
             GateOpensBeforeMinutes: Math.Clamp((int)row.GateOpensBeforeMinutes, 0, 600),
-            GateClosesAfterStartMinutes: Math.Clamp((int)row.GateClosesAfterStartMinutes, 0, 600));
+            GateClosesAfterStartMinutes: row.CloseGateEarly ? Math.Clamp((int)row.GateClosesAfterStartMinutes, 0, 600) : null);
     }
 }

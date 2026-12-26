@@ -136,6 +136,7 @@ namespace Cinema.WinForms.Features.Shifts
 
         private void RenderQueue()
         {
+            var now = DateTimeOffset.UtcNow;
             int? prior = gridShifts.CurrentRow?.Tag as int?;
             gridShifts.Rows.Clear();
             foreach (var shift in shifts.Where(MatchesFilter))
@@ -145,7 +146,7 @@ namespace Cinema.WinForms.Features.Shifts
                         $"Mở {shift.OpenedAt.ToOffset(CinemaLocalTime.Offset):dd/MM HH:mm}",
                     ShiftManagementView.StatusText(shift));
                 var row = gridShifts.Rows[index];
-                if (IsLeftOpen(shift))
+                if (IsOverdue(shift, now))
                     foreach (var style in new[] { row.Cells[colTime.Index].Style, row.Cells[colStatus.Index].Style })
                         style.ForeColor = style.SelectionForeColor = UiTheme.Danger;
                 row.Tag = shift.Id;
@@ -157,9 +158,20 @@ namespace Cinema.WinForms.Features.Shifts
             lblLeftTitle.Text = shown == shifts.Length ? "Hàng đợi chốt ca" : $"Hàng đợi chốt ca ({shown}/{shifts.Length})";
         }
 
-        /// <summary>Ca mở từ ngày trước mà chưa bàn giao.</summary>
-        private static bool IsLeftOpen(PosShiftRow shift) =>
-            shift.Status == "Open" && shift.WorkDate < CinemaLocalTime.DateOf(DateTime.UtcNow);
+        private static bool IsOverdue(PosShiftRow shift, DateTimeOffset now)
+        {
+            if (shift.Status != "Open" ||
+                shift.ScheduledStartLocal is not { } start || shift.ScheduledEndLocal is not { } end)
+                return false;
+
+            var endDate = shift.WorkDate;
+            var openedTime = TimeOnly.FromDateTime(shift.OpenedAt.ToOffset(CinemaLocalTime.Offset).DateTime);
+            // Ca qua đêm mở trước nửa đêm kết thúc vào ngày hôm sau. Ca mở muộn sau nửa đêm dùng ngày mở.
+            if (end < start && openedTime > end)
+                endDate = endDate.AddDays(1);
+
+            return now > new DateTimeOffset(endDate.ToDateTime(end), CinemaLocalTime.Offset);
+        }
 
         private async Task LoadDetailAsync(InternalPosApiClient client, CancellationToken ct)
         {
@@ -274,7 +286,7 @@ namespace Cinema.WinForms.Features.Shifts
             line3Val.ForeColor = detail?.Shift.Difference is null or 0 ? UiTheme.Success : UiTheme.Danger;
             lblNote.Text = detail is null ? "Chọn ca để xem chi tiết." :
                 detail.Shift.Status == "Open" ?
-                (IsLeftOpen(detail.Shift) ? "Ca mở từ ngày trước, nhân viên chưa bàn giao nên quầy vẫn bị chiếm." : "Ca đang bán hàng.") +
+                (IsOverdue(detail.Shift, DateTimeOffset.UtcNow) ? "Ca đã quá giờ kết thúc theo lịch và chưa bàn giao." : "Ca đang bán hàng.") +
                 "\nNếu nhân viên không thể bàn giao, đếm tiền trong két rồi bấm \"Đóng ca hộ\"." :
                 $"Ghi chú bàn giao: {detail.ClosingNote ?? "—"}" +
                 (detail.Shift.ReviewNote is { Length: > 0 } note ? $"\nGhi chú quản lý: {note}" : "") +

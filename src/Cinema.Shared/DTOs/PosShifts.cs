@@ -12,7 +12,8 @@ public sealed record PosShiftCloseOnBehalf(long Version, decimal ExpectedCash, I
 
 public sealed record PosShiftRow(int Id, string Code, string Employee, string Terminal, string Label,
     DateOnly WorkDate, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string Status,
-    decimal? Difference, string? ReviewNote, string? ClosedOnBehalfBy = null)
+    decimal? Difference, string? ReviewNote, string? ClosedOnBehalfBy = null,
+    TimeOnly? ScheduledStartLocal = null, TimeOnly? ScheduledEndLocal = null)
 {
     public bool NeedsRecount => Status == "Closed" && !string.IsNullOrWhiteSpace(ReviewNote);
     public bool CanReview => Status == "Closed" && !NeedsRecount;

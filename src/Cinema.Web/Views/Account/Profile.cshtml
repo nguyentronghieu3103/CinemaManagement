@@ -223,7 +223,7 @@
                         <button type="button" class="btn btn-sm btn-brand py-1 px-2" data-filter="all" onclick="setTicketFilter('all')">Tất cả</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="valid" onclick="setTicketFilter('valid')">Hợp lệ</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="used" onclick="setTicketFilter('used')">Đã vào rạp</button>
-                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="past" onclick="setTicketFilter('past')">Đã qua giờ chiếu</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="past" onclick="setTicketFilter('past')">Đã hết giờ vào rạp</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="pending" onclick="setTicketFilter('pending')">Chờ hoàn</button>
                         <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="cancelled" onclick="setTicketFilter('cancelled')">Đã hủy</button>
                     </div>
@@ -436,8 +436,8 @@
         const s = ticket.status || "";
         if (filter === "all") return true;
         if (filter === "valid") return ticket.isUpcoming;
-        if (filter === "used") return s.includes("vào rạp");
-        if (filter === "past") return s.includes("Đã qua giờ chiếu");
+        if (filter === "used") return s.includes("Đã vào rạp");
+        if (filter === "past") return s.includes("Đã qua giờ chiếu") || s.includes("Đã hết giờ vào rạp");
         if (filter === "pending") return s.includes("Chờ duyệt") || s.includes("Chờ hoàn tiền");
         if (filter === "cancelled") return s.includes("hủy");
         return true;
@@ -458,7 +458,7 @@
             all: `Tất cả (${all.length})`,
             valid: `Hợp lệ (${all.filter(t => matchesTicketFilter(t, "valid")).length})`,
             used: `Đã vào rạp (${all.filter(t => matchesTicketFilter(t, "used")).length})`,
-            past: `Đã qua giờ chiếu (${all.filter(t => matchesTicketFilter(t, "past")).length})`,
+            past: `Đã hết giờ vào rạp (${all.filter(t => matchesTicketFilter(t, "past")).length})`,
             pending: `Chờ hoàn (${all.filter(t => matchesTicketFilter(t, "pending")).length})`,
             cancelled: `Đã hủy (${all.filter(t => matchesTicketFilter(t, "cancelled")).length})`
         };

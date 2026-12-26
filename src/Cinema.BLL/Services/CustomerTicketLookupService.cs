@@ -441,6 +441,7 @@ public sealed class CustomerTicketLookupService(
                 o.Showtime.FormatCode,
                 Room = o.Showtime.Auditorium.AuditoriumName,
                 o.Showtime.StartsAtUtc,
+                o.Showtime.EndsAtUtc,
                 Tickets = db.Tickets
                     .Where(t => t.OrderId == o.OrderId)
                     .OrderBy(t => t.SeatCodeAtSale)
@@ -469,7 +470,7 @@ public sealed class CustomerTicketLookupService(
         DateTime nowUtc = DateTime.UtcNow;
         var settings = await settingsService.GetEffectiveSettingsAsync(ct);
         var attendance = TicketAttendance.Of(order.Tickets, t => t.CancelledAtUtc != null, t => t.CheckedInAtUtc != null,
-            order.StartsAtUtc, settings.GateClosesAfterStartMinutes, nowUtc);
+            order.StartsAtUtc, order.EndsAtUtc, settings.GateClosesAfterStartMinutes, nowUtc);
         var latestRefund = RefundPolicy.Latest(order.Refunds);
         bool isCheckedIn = order.Tickets.Any(t => t.CheckedInAtUtc != null);
         bool isRefunded = order.Status == "Refunded" || latestRefund?.Status == "Refunded" || order.Tickets.All(t => t.CancelledAtUtc != null);

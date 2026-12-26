@@ -125,7 +125,8 @@ public sealed record CustomerRedeemResultDto(
 public sealed class CustomerAuthService(
     CinemaDbContext db,
     IPasswordHasher<UserAccount> passwordHasher,
-    LoyaltyRewardOptions rewardOptions)
+    LoyaltyRewardOptions rewardOptions,
+    CustomerSettingsService settingsService)
 {
     private static readonly Regex EmailRegex = new(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.Compiled);
     private static readonly Regex StrongPasswordRegex = new(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$", RegexOptions.Compiled);
@@ -450,8 +451,7 @@ public sealed class CustomerAuthService(
         if (account?.Member is null) return null;
         var member = account.Member;
         DateTime nowUtc = DateTime.UtcNow;
-        int gateClosesAfter = (await db.CinemaSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? CinemaSetting.CreateDefault())
-            .GateClosesAfterStartMinutes;
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
 
         var orders = await db.Orders.AsNoTracking()
             .Where(o => o.MemberId == member.MemberId && o.ShowtimeId != null && !o.PaymentNeedsReview &&
@@ -469,6 +469,7 @@ public sealed class CustomerAuthService(
                 o.Showtime.FormatCode,
                 Room = o.Showtime.Auditorium.AuditoriumName,
                 o.Showtime.StartsAtUtc,
+                o.Showtime.EndsAtUtc,
                 ShowtimeCancelled = o.Showtime.SalesStatus == "Cancelled",
                 Tickets = db.Tickets
                     .Where(t => t.OrderId == o.OrderId)
@@ -499,7 +500,7 @@ public sealed class CustomerAuthService(
                 var local = ToLocal(o.StartsAtUtc);
                 bool isCancelled = o.HasCompletedRefund || o.Tickets.All(t => t.CancelledAtUtc != null);
                 var attendance = TicketAttendance.Of(o.Tickets, t => t.CancelledAtUtc != null, t => t.CheckedInAtUtc != null,
-                    o.StartsAtUtc, gateClosesAfter, nowUtc);
+                    o.StartsAtUtc, o.EndsAtUtc, settings.GateClosesAfterStartMinutes, nowUtc);
                 var refund = RefundPolicy.Latest(o.Refunds);
                 bool refundOpen = refund?.Status is "Pending" or "Approved";
                 string status = isCancelled
@@ -543,6 +544,7 @@ public sealed class CustomerAuthService(
                 Amount = o.TotalAmount ?? o.Subtotal,
                 o.CreatedAtUtc,
                 StartsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.StartsAtUtc : null,
+                EndsAtUtc = o.Showtime != null ? (DateTime?)o.Showtime.EndsAtUtc : null,
                 ShowtimeCancelled = o.Showtime != null && o.Showtime.SalesStatus == "Cancelled",
                 HasPendingRefund = o.RefundRequests.Any(r => r.Status == "Approved" || r.Status == "Pending"),
                 TicketCount = db.Tickets.Count(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null),
@@ -569,8 +571,8 @@ public sealed class CustomerAuthService(
         }
 
         int upcomingTickets = memberOrdersSummary
-            .Where(x => !x.HasPendingRefund && !x.ShowtimeCancelled && x.StartsAtUtc.HasValue &&
-                !TicketAttendance.GateClosed(x.StartsAtUtc.Value, gateClosesAfter, nowUtc))
+            .Where(x => !x.HasPendingRefund && !x.ShowtimeCancelled && x.StartsAtUtc is { } start && x.EndsAtUtc is { } end &&
+                nowUtc < GateWindow.ClosesAt(start, end, settings.GateClosesAfterStartMinutes))
             .Sum(x => x.UncheckedTicketCount);
 
         var stats = new CustomerDashboardStatsDto(

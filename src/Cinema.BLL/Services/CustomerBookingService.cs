@@ -120,7 +120,6 @@ public sealed class CustomerBookingService(
     CustomerSettingsService settingsService,
     ITicketMailQueue ticketMail)
 {
-    private const int DefaultHoldMinutes = 10;
     public async Task<CustomerBookingInitDto?> GetBookingInitAsync(int showtimeId, int? userAccountId = null, CancellationToken ct = default)
     {
         DateTime nowUtc = DateTime.UtcNow;
@@ -253,7 +252,6 @@ public sealed class CustomerBookingService(
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.SeatAvailability:{req.ShowtimeId}", ct);
 
             var settings = await settingsService.GetEffectiveSettingsAsync(ct);
-            int holdMinutes = settings.SeatHoldMinutes > 0 ? settings.SeatHoldMinutes : DefaultHoldMinutes;
 
             DateTime nowUtc = DateTime.UtcNow;
             var showtime = await db.Showtimes.AsNoTracking().ForSaleAt(db, nowUtc)
@@ -264,8 +262,7 @@ public sealed class CustomerBookingService(
             if (showtime is null)
                 return new(false, "Suất chiếu đã đóng bán hoặc không tồn tại.");
 
-            // Release any prior active Draft hold by this same member on this showtime
-            await ReleaseDraftHoldsForMemberAsync(member.MemberId, req.ShowtimeId, req.PreviousOrderId, ct);
+            await ReleaseDraftHoldsForMemberAsync(member.MemberId, req.ShowtimeId, req.PreviousOrderId, nowUtc, ct);
 
             var seats = await db.ShowtimeSeats
                 .Include(s => s.Seat)
@@ -302,7 +299,7 @@ public sealed class CustomerBookingService(
             var prices = await PosTicketPricing.GetAsync(db, req.ShowtimeId, showtime.FormatCode, showtime.StartsAtUtc, ct);
             decimal ticketSubtotal = seats.Sum(s => prices.TryGetValue(s.SeatType, out var p) ? p : DefaultPrice(s.SeatType));
 
-            DateTime holdEnd = nowUtc.AddMinutes(holdMinutes);
+            DateTime holdEnd = nowUtc.AddMinutes(settings.SeatHoldMinutes);
             DateTime expiresUtc = new DateTime(
                 Math.Min(holdEnd.Ticks, showtime.StartsAtUtc.AddMinutes(-settings.SalesCutoffMinutes).Ticks) / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond,
                 DateTimeKind.Utc);
@@ -824,14 +821,14 @@ public sealed class CustomerBookingService(
         return comboId is int id ? products.Single(p => p.ProductId == id).UnitPrice : 0;
     }
 
-    private async Task ReleaseDraftHoldsForMemberAsync(int memberId, int showtimeId, int? specificOrderId, CancellationToken ct)
+    private async Task ReleaseDraftHoldsForMemberAsync(int memberId, int showtimeId, int? previousOrderId,
+        DateTime nowUtc, CancellationToken ct)
     {
-        var query = db.Orders
-            .Where(o => o.MemberId == memberId && o.ShowtimeId == showtimeId && o.SalesChannel == "Web" && o.Status == "Draft");
-        if (specificOrderId is int id && id > 0)
-            query = query.Where(o => o.OrderId == id || o.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-DefaultHoldMinutes));
-
-        var drafts = await query.ToListAsync(ct);
+        // Mỗi lượt giữ có hạn riêng, kể cả khi Chính sách rạp được thay đổi trong lúc khách đang đặt.
+        var drafts = await db.Orders.Where(o => o.MemberId == memberId && o.ShowtimeId == showtimeId &&
+            o.SalesChannel == "Web" && o.Status == "Draft" &&
+            (o.OrderId == previousOrderId || !db.ShowtimeSeats.Any(seat =>
+                seat.HeldByOrderId == o.OrderId && seat.HoldUntilUtc > nowUtc))).ToListAsync(ct);
 
         if (drafts.Count == 0) return;
 
