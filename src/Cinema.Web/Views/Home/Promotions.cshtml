@@ -1,0 +1,91 @@
+@{
+    ViewData["Title"] = "Ưu Đãi, Voucher & Đặc Quyền Hội Viên";
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
+    long gold = PosMemberPolicy.GoldThreshold, diamond = PosMemberPolicy.DiamondThreshold;
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Ưu Đãi &amp; Khuyến Mãi</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+        <div>
+            <span class="badge bg-galaxy mb-2">STORYLINE PROMOTIONS</span>
+            <h1 class="h3 fw-extrabold text-primary-theme mb-1">Ưu Đãi, Voucher &amp; Đặc Quyền Hội Viên</h1>
+            <p class="small text-secondary-theme mb-0">Đổi điểm lấy vé 2D, combo hoặc voucher, rồi nhập mã tại Bước 3 Thanh toán khi đặt vé online.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="/Home/Pricing" class="btn-outline-theme py-2 px-3 text-decoration-none">Xem Bảng Giá Vé</a>
+            <a href="/Showtimes" class="btn-brand py-2 px-3 text-decoration-none"><i class="bi bi-ticket-perforated-fill me-1"></i>Đặt Vé Ngay</a>
+        </div>
+    </div>
+
+    <!-- SO SÁNH QUYỀN LỢI 3 HẠNG HỘI VIÊN -->
+    <div class="surface-box p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-award-fill me-2 text-brand"></i>So Sánh Quyền Lợi Hạng Hội Viên Storyline Galaxy</h5>
+                <div class="small text-secondary-theme">Thăng hạng tự động dựa trên điểm tích lũy hội viên Storyline Galaxy</div>
+            </div>
+            <a href="/Account/Register" id="promoMemberCta" class="btn-brand py-2 px-4 text-decoration-none">Đăng Ký Hội Viên Miễn Phí</a>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table-theme tabular-nums mb-0">
+                <thead>
+                    <tr>
+                        <th>Quyền lợi</th>
+                        <th class="text-center">Silver (dưới @gold.ToString("N0", vi) điểm hạng)</th>
+                        <th class="text-center">Gold (từ @gold.ToString("N0", vi) điểm hạng)</th>
+                        <th class="text-center">Diamond (từ @diamond.ToString("N0", vi) điểm hạng)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="fw-semibold text-primary-theme">Điểm cho mỗi @PosMemberPolicy.AmountPerPoint.ToString("N0", vi)đ tiền vé</td>
+                        <td class="text-center fw-bold">1 điểm</td>
+                        <td class="text-center fw-bold text-brand">@PosMemberPolicy.GoldMultiplier.ToString("0.#", vi) điểm</td>
+                        <td class="text-center fw-extrabold text-success">@PosMemberPolicy.DiamondMultiplier.ToString("0.#", vi) điểm</td>
+                    </tr>
+                    <tr>
+                        <td class="fw-semibold text-primary-theme">Quà chào mừng đăng ký mới</td>
+                        <td class="text-center">+50 điểm</td>
+                        <td class="text-center">+50 điểm</td>
+                        <td class="text-center">+50 điểm</td>
+                    </tr>
+                    <tr>
+                        <td class="fw-semibold text-primary-theme">Đổi điểm lấy Vé 2D / Combo / Voucher</td>
+                        <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
+                        <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
+                        <td class="text-center"><i class="bi bi-check-circle-fill text-success"></i></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        function syncPromoMemberCta() {
+            const cta = document.getElementById("promoMemberCta");
+            if (!cta) return;
+            const user = window.StorylineAuth.getUser();
+            if (user) {
+                cta.href = "/Account/Profile?tab=rewards";
+                cta.innerHTML = `<i class="bi bi-stars me-1"></i>Xem Thẻ Hội Viên &amp; Đổi Điểm (${user.points || 0} điểm)`;
+            } else {
+                cta.href = "/Account/Register";
+                cta.textContent = "Đăng Ký Hội Viên Miễn Phí";
+            }
+        }
+        syncPromoMemberCta();
+        window.addEventListener("storyline:auth-changed", syncPromoMemberCta);
+    });
+</script>
+}

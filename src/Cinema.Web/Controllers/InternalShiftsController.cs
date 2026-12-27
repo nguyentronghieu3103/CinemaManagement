@@ -11,8 +11,18 @@ namespace Cinema.Web.ApiControllers;
 [Route("api/internal/pos/shifts")]
 [Authorize(Policy = InternalAuth.Policy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class InternalShiftsController(PosShiftService shifts) : ControllerBase
+public sealed class InternalShiftsController(PosShiftService shifts, ShiftOptionsService options) : ControllerBase
 {
+    /// <summary>Ca làm mẫu và quầy bán để chọn khi mở ca. Quản lý thấy cả mục đang tắt.</summary>
+    [HttpGet("options")]
+    public Task<IActionResult> Options(CancellationToken ct) =>
+        RunAsync(async _ => await options.OptionsAsync(User.IsInRole("Manager") || User.IsInRole("Admin"), ct));
+
+    [HttpPut("options")]
+    [Authorize(Roles = "Manager,Admin")]
+    public Task<IActionResult> SaveOptions(PosShiftOptions input, CancellationToken ct) =>
+        RunAsync(async _ => await options.SaveAsync(input, ct));
+
     [HttpGet("my")]
     [Authorize(Roles = "Employee")]
     public Task<IActionResult> Overview(CancellationToken ct) =>
@@ -33,6 +43,11 @@ public sealed class InternalShiftsController(PosShiftService shifts) : Controlle
     public Task<IActionResult> SubmitHandover(int id, PosShiftHandover input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.HandoverAsync(id, actor, input, ct));
 
+    [HttpPost("{id:int}/opening-cash")]
+    [Authorize(Roles = "Employee")]
+    public Task<IActionResult> UpdateOpeningCash(int id, PosOpeningCash input, CancellationToken ct) =>
+        RunAsync(async actor => await shifts.UpdateOpeningCashAsync(id, actor, input, ct));
+
     [HttpGet("reviews")]
     [Authorize(Roles = "Manager,Admin")]
     public Task<IActionResult> ReviewQueue(CancellationToken ct) =>
@@ -47,6 +62,12 @@ public sealed class InternalShiftsController(PosShiftService shifts) : Controlle
     [Authorize(Roles = "Manager,Admin")]
     public Task<IActionResult> Review(int id, PosShiftReview input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.ReviewAsync(id, actor, input, ct));
+
+    /// <summary>Quản lý đếm tiền và đóng ca thay nhân viên quên bàn giao.</summary>
+    [HttpPost("{id:int}/close-on-behalf")]
+    [Authorize(Roles = "Manager,Admin")]
+    public Task<IActionResult> CloseOnBehalf(int id, PosShiftCloseOnBehalf input, CancellationToken ct) =>
+        RunAsync(async actor => await shifts.CloseOnBehalfAsync(id, actor, input, ct));
 
     private async Task<IActionResult> RunAsync(Func<int, Task<object>> action)
     {

@@ -8,6 +8,7 @@ internal static class TicketScanStatusText
     {
         PosTicketScanStatus.Valid => "Vé hợp lệ",
         PosTicketScanStatus.Admitted => "Đã xác nhận qua cổng",
+        PosTicketScanStatus.Undone => "Đã hoàn tác",
         PosTicketScanStatus.NotFound => "Không tìm thấy vé",
         PosTicketScanStatus.WrongShowtime => "Vé sai suất chiếu",
         PosTicketScanStatus.AlreadyUsed => "Vé đã sử dụng",

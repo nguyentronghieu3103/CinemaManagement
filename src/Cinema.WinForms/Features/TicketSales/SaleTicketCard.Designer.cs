@@ -47,7 +47,7 @@ partial class SaleTicketCard
         layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
         layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 21F));
         layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 43F));
-        layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 49F));
+        layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 104F));
         layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
         layoutTicket.RowStyles.Add(new RowStyle(SizeType.Absolute, 31F));
         layoutTicket.Controls.Add(lblBrand, 0, 0);
@@ -135,7 +135,7 @@ partial class SaleTicketCard
         Controls.Add(layoutTicket);
         Name = "SaleTicketCard";
         Padding = new Padding(1);
-        Size = new Size(200, 277);
+        Size = new Size(260, 332);
         TabStop = false;
 
         layoutTicket.ResumeLayout(false);

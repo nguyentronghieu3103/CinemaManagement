@@ -11,16 +11,17 @@ public sealed record PosShowtimeSummary(
     int SeatsRemaining, int TotalSeats);
 
 public sealed record PosShowtimeSeatMap(
-    int ShowtimeId, int RowCount, int ColumnCount, IReadOnlyList<PosShowtimeSeat> Seats);
+    int ShowtimeId, int RowCount, int ColumnCount, IReadOnlyList<PosShowtimeSeat> Seats,
+    string? ScreenType = null, string? AuditoriumName = null);
 
 public sealed record PosShowtimeSeat(
     int SeatId, string Code, int Row, int Column, string SeatType, PosSeatAvailability Availability,
-    decimal? Price = null);
+    decimal? Price = null, int? ColumnSpan = null);
 
-public sealed record PosSeatChoice(int SeatId, decimal ExpectedPrice);
+public sealed record PosSeatChoice(int SeatId, decimal ExpectedPrice, string? ExpectedSeatType = null);
 
 public sealed record PosSeatHoldRequest(IReadOnlyList<PosSeatChoice> Seats,
-    IReadOnlyList<PosConcessionChoice>? Concessions = null);
+    IReadOnlyList<PosConcessionChoice>? Concessions = null, Guid? PreviousDraftKey = null);
 
 public sealed record PosSeatHold(int OrderId, string OrderCode, DateTimeOffset ExpiresAtUtc,
     IReadOnlyList<PosSeatChoice> Seats, decimal TicketSubtotal, IReadOnlyList<PosConcessionLine>? Concessions = null);

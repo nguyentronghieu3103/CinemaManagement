@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Features.Orders;
+using Cinema.WinForms.Features.TicketSales;
 
 namespace Cinema.WinForms.Forms;
 
@@ -13,16 +15,45 @@ public partial class MainForm
     {
         orderListView.SearchRequested += async () => await LoadOrdersAsync();
         orderListView.DetailsRequested += async id => await ReadOrderAsync(id, false);
+        orderListView.VnpayLookupRequested += search =>
+        {
+            if (posApi is null)
+                return;
+            using var dialog = new VnpayLookupDialog(posApi, search);
+            dialog.ShowDialog(this);
+        };
+        orderListView.PayoutRequested += async id => await ReadOrderAsync(id, true);
         orderDetailsView.BackRequested += async (_, _) => await ShowOrderListAsync();
         orderDetailsView.RefundRequested += async id => await ReadOrderAsync(id, true);
         orderDetailsView.DeliveredRequested += async id =>
             await WriteOrderAsync((api, ct) => api.MarkProductsDeliveredAsync(id, ct), false);
+        saleCompletionView.DeliveredRequested += async sale => await DeliverSaleAsync(sale);
         refundRequestView.BackRequested += async id => await ReadOrderAsync(id, false);
         refundRequestView.RefreshRequested += async id => await ReadOrderAsync(id, true);
         refundRequestView.RequestSubmitted += async (id, input) =>
             await WriteOrderAsync((api, ct) => api.RequestRefundAsync(id, input, ct), true);
         refundRequestView.PayoutSubmitted += async (id, input) =>
             await WriteOrderAsync((api, ct) => api.SettleRefundAsync(id, input, ct), true);
+    }
+
+    /// <summary>Ghi nhận giao bắp nước ngay ở màn hình bán xong, khỏi phải mở lại hóa đơn.</summary>
+    private async Task DeliverSaleAsync(CompletedSale sale)
+    {
+        if (posApi is null || sale.DeliveryOrderId is not int id)
+            return;
+        bool done = false;
+        try
+        {
+            await posApi.MarkProductsDeliveredAsync(id, CancellationToken.None);
+            done = true;
+        }
+        catch (Exception ex) when (ex is PosPaymentApiException or HttpRequestException or JsonException or OperationCanceledException)
+        {
+            if (!IsDisposed)
+                ShowOrderError(ex is PosPaymentApiException ? ex.Message : "Chưa ghi nhận được giao bắp nước. Vui lòng bấm lại.");
+        }
+        if (!IsDisposed)
+            saleCompletionView.FinishDelivery(sale, done);
     }
 
     private void HideOrderViews()

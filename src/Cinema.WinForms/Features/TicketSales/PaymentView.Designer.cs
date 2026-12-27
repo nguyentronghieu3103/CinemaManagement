@@ -157,9 +157,9 @@ partial class PaymentView
         // 
         layoutHeading.ColumnCount = 2;
         layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154F));
+        layoutHeading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 222F));
         layoutHeading.Controls.Add(lblTitle, 0, 0);
-        layoutHeading.Controls.Add(lblCountdown, 1, 0);
+        layoutHeading.Controls.Add(btnBack, 1, 0);
         layoutHeading.Dock = DockStyle.Fill;
         layoutHeading.Location = new Point(20, 65);
         layoutHeading.Margin = new Padding(0, 5, 0, 6);
@@ -185,13 +185,13 @@ partial class PaymentView
         // lblCountdown
         // 
         lblCountdown.BackColor = Color.FromArgb(219, 234, 254);
-        lblCountdown.Dock = DockStyle.Fill;
-        lblCountdown.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        lblCountdown.Anchor = AnchorStyles.Right;
+        lblCountdown.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
         lblCountdown.ForeColor = Color.FromArgb(37, 99, 235);
         lblCountdown.Location = new Point(942, 6);
-        lblCountdown.Margin = new Padding(0, 6, 0, 6);
+        lblCountdown.Margin = new Padding(0, 0, 12, 0);
         lblCountdown.Name = "lblCountdown";
-        lblCountdown.Size = new Size(154, 30);
+        lblCountdown.Size = new Size(190, 43);
         lblCountdown.TabIndex = 1;
         lblCountdown.Text = "Giữ ghế  —";
         lblCountdown.TextAlign = ContentAlignment.MiddleCenter;
@@ -1092,9 +1092,9 @@ partial class PaymentView
         // layoutActions
         // 
         layoutActions.ColumnCount = 2;
-        layoutActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        layoutActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        layoutActions.Controls.Add(btnBack, 0, 0);
+        layoutActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        layoutActions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290F));
+        layoutActions.Controls.Add(lblCountdown, 0, 0);
         layoutActions.Controls.Add(btnConfirm, 1, 0);
         layoutActions.Dock = DockStyle.Fill;
         layoutActions.Location = new Point(20, 658);
@@ -1107,7 +1107,7 @@ partial class PaymentView
         // 
         // btnBack
         // 
-        btnBack.Anchor = AnchorStyles.Left;
+        btnBack.Dock = DockStyle.Fill;
         btnBack.BackColor = Color.White;
         btnBack.CausesValidation = false;
         btnBack.FlatAppearance.BorderColor = Color.FromArgb(226, 232, 240);
@@ -1115,7 +1115,7 @@ partial class PaymentView
         btnBack.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         btnBack.ForeColor = Color.FromArgb(15, 23, 42);
         btnBack.Location = new Point(0, 3);
-        btnBack.Margin = new Padding(0);
+        btnBack.Margin = new Padding(0, 2, 0, 2);
         btnBack.Name = "btnBack";
         btnBack.Size = new Size(222, 43);
         btnBack.TabIndex = 0;

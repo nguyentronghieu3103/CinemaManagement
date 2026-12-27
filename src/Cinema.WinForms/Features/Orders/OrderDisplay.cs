@@ -21,6 +21,7 @@ internal static class OrderDisplay
         PosRefundStatus.Pending => "Chờ duyệt hoàn",
         PosRefundStatus.Approved => "Đã duyệt · chờ chi",
         PosRefundStatus.Rejected => "Đã từ chối hoàn",
+        PosRefundStatus.Expired => "Hết hạn hoàn",
         PosRefundStatus.Refunded => "Đã hoàn tiền",
         _ => order == PosRefundStatus.Refunded ? "Đã hoàn tiền" : "Đã thanh toán"
     };

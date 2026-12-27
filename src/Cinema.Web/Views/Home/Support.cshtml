@@ -1,0 +1,155 @@
+@{
+    ViewData["Title"] = "Hỗ Trợ, FAQ & Bản Đồ Rạp";
+    ViewData["MetaDescription"] = "Câu hỏi thường gặp (FAQ), bản đồ chỉ đường đến Storyline Cinema 123 Điện Biên Phủ, Bình Thạnh, TP.HCM và hotline hỗ trợ khách hàng.";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Hỗ Trợ &amp; Bản Đồ Rạp</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <h1 class="h3 fw-extrabold text-primary-theme mb-1" data-i18n="sup_title">Trung Tâm Hỗ Trợ &amp; Chỉ Đường Đến Rạp</h1>
+        <p class="small text-secondary-theme mb-0">Giải đáp nhanh quy định rạp, hướng dẫn đặt/hoàn vé và bản đồ chỉ đường trực tiếp tới Storyline Cinema.</p>
+    </div>
+
+    <!-- THÔNG TIN RẠP + BẢN ĐỒ GOOGLE MAPS -->
+    <div class="row g-4 mb-5" id="ban-do" style="scroll-margin-top: 96px;">
+        <div class="col-lg-5">
+            <div class="surface-box p-4 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge bg-galaxy mb-2">STORYLINE CINEMA · FLAGSHIP</span>
+                    <h4 class="fw-extrabold text-primary-theme mb-3">123 Điện Biên Phủ, Bình Thạnh</h4>
+                    <div class="d-flex flex-column gap-3 small text-secondary-theme mb-4">
+                        <div class="d-flex gap-2">
+                            <i class="bi bi-geo-alt-fill text-brand fs-6"></i>
+                            <div><strong class="text-primary-theme d-block">Địa chỉ cụm rạp</strong>123 Điện Biên Phủ, Phường 15, Quận Bình Thạnh, TP. Hồ Chí Minh</div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <i class="bi bi-clock-fill text-brand fs-6"></i>
+                            <div><strong class="text-primary-theme d-block" data-i18n="cinema_hours_label">Giờ mở cửa</strong><span data-cinema-hours>—</span> <span data-i18n="cinema_hours_daily">(hằng ngày, kể cả ngày lễ)</span></div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <i class="bi bi-p-circle-fill text-brand fs-6"></i>
+                            <div><strong class="text-primary-theme d-block">Bãi giữ xe</strong>Hầm gửi xe máy &amp; ô tô rộng rãi (miễn phí 3 giờ đầu khi có mã vé QR)</div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <i class="bi bi-telephone-fill text-brand fs-6"></i>
+                            <div><strong class="text-primary-theme d-block">Hotline CSKH</strong><span data-cinema-hotline>1900 8888</span> · Email: cskh&#64;storylinecinema.vn</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="https://maps.google.com/?q=123+Dien+Bien+Phu,+Binh+Thanh,+Ho+Chi+Minh" target="_blank" rel="noopener" class="btn-brand flex-fill">
+                        <i class="bi bi-map-fill"></i>Mở Google Maps
+                    </a>
+                    <a href="/Showtimes" class="btn-outline-theme flex-fill">Xem Lịch Chiếu</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="surface-box p-2 h-100 position-relative overflow-hidden" style="min-height: 360px; z-index: 1;">
+                <iframe title="Bản đồ Storyline Cinema"
+                        src="https://maps.google.com/maps?q=123%20%C4%90i%E1%BB%87n%20Bi%C3%AAn%20Ph%E1%BB%A7,%20B%C3%ACnh%20Th%E1%BA%A1nh,%20H%E1%BB%93%20Ch%C3%AD%20Minh&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                        class="w-100 h-100 rounded-4 border-0 d-block" style="min-height: 344px; position: relative; z-index: 1;" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- FAQ + HOTLINE -->
+    <div class="row g-4" id="faq" style="scroll-margin-top: 96px;">
+        <div class="col-lg-7">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3" data-i18n="sup_faq"><i class="bi bi-question-circle-fill me-2 text-brand"></i>Câu Hỏi Thường Gặp (FAQ)</h5>
+                <div class="accordion accordion-flush" id="cinemaFaqAcc">
+                    <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                1. Chính sách hoàn / hủy vé trực tuyến như thế nào?
+                            </button>
+                        </h2>
+                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#cinemaFaqAcc">
+                            <div class="accordion-body px-0 pt-0 small text-secondary-theme">
+                                <span data-i18n="faq_refund_intro">Gửi yêu cầu hoàn vé tại mục</span>
+                                <a href="/Tickets/Lookup" class="text-brand fw-semibold" data-i18n="nav_lookup">Tra Cứu Vé</a>.
+                                <span data-i18n="faq_refund_cutoff">Số phút tối thiểu trước giờ chiếu</span> <strong data-cinema-refund-cutoff>—</strong>.
+                                <span data-i18n="faq_refund_fee">Phí xử lý mỗi vé</span> <strong data-cinema-refund-fee>—</strong>.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                2. Đặt vé xong tôi có cần in vé giấy không?
+                            </button>
+                        </h2>
+                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#cinemaFaqAcc">
+                            <div class="accordion-body px-0 pt-0 small text-secondary-theme">
+                                Không cần! Bạn chỉ cần mở mã QR điện tử (hoặc file ảnh đã lưu về điện thoại) và đưa nhân viên quét trực tiếp tại cửa phòng chiếu.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                3. Quy định độ tuổi C13, C16, C18?
+                            </button>
+                        </h2>
+                        <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#cinemaFaqAcc">
+                            <div class="accordion-body px-0 pt-0 small text-secondary-theme">
+                                Phim phân loại <strong>C16 / C18</strong> yêu cầu xuất trình CCCD hoặc VNeID tại cổng soát vé.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                                4. Đã mua vé rồi có mua thêm Combo Bắp Nước được không?
+                            </button>
+                        </h2>
+                        <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#cinemaFaqAcc">
+                            <div class="accordion-body px-0 pt-0 small text-secondary-theme">
+                                Hoàn toàn được! Bạn chỉ cần vào trang <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a>, nhập mã vé và bấm <strong>Mua Thêm Bắp Nước</strong> — combo sẽ được gộp chung vào cùng mã QR hiện tại của bạn.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item bg-transparent border-bottom" style="border-color: var(--border-color) !important;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed bg-transparent text-primary-theme fw-semibold shadow-none px-0" type="button" data-bs-toggle="collapse" data-bs-target="#faq5">
+                                5. Vì sao hệ thống không cho để trống 1 ghế lẻ?
+                            </button>
+                        </h2>
+                        <div id="faq5" class="accordion-collapse collapse" data-bs-parent="#cinemaFaqAcc">
+                            <div class="accordion-body px-0 pt-0 small text-secondary-theme">
+                                Đây là quy chuẩn chung của các cụm rạp hiện đại nhằm tránh tạo ra các ghế đơn lẻ bị bỏ trống ở rìa hoặc giữa các nhóm khách, giúp mọi khán giả đều dễ dàng chọn được chỗ ngồi liền kề.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-1"><i class="bi bi-telephone-fill me-2 text-brand"></i>Hỗ Trợ / Đặt Vé Nhóm</h5>
+                <p class="small text-secondary-theme mb-3">Cần hỗ trợ sự cố vé, hóa đơn hoặc thuê phòng chiếu riêng, bạn hãy gọi cho rạp trong giờ mở cửa <span data-cinema-hours>—</span>.</p>
+                <div class="subtle-box p-4 text-center mb-3">
+                    <div class="small text-muted-theme mb-1">Hotline CSKH</div>
+                    <div class="h3 fw-extrabold text-brand tabular-nums mb-0" data-cinema-hotline>1900 8888</div>
+                </div>
+                <a href="tel:19008888" data-cinema-hotline-link class="btn-brand w-100 py-2 text-decoration-none">
+                    <i class="bi bi-telephone-outbound-fill"></i>Gọi Hotline
+                </a>
+                <p class="small text-muted-theme mt-3 mb-0">Khi gọi, bạn chuẩn bị sẵn mã vé hoặc mã đơn để nhân viên tra cứu nhanh.</p>
+            </div>
+        </div>
+    </div>
+</div>

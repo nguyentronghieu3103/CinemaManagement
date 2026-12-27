@@ -688,6 +688,7 @@ BEGIN TRY
         FixedRefundFee decimal(19,0) NOT NULL,
         GateOpensBeforeMinutes smallint NOT NULL,
         GateClosesAfterStartMinutes smallint NOT NULL,
+        CloseGateEarly bit NOT NULL CONSTRAINT DF_CinemaSettings_CloseGateEarly DEFAULT (0),
         CONSTRAINT CK_CinemaSettings_SingleRow CHECK (CinemaSettingsId = 1),
         CONSTRAINT CK_CinemaSettings_Values CHECK
         (

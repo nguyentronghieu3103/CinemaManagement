@@ -14,6 +14,7 @@ namespace Cinema.WinForms.Controls
         public static readonly Color CardBg = Color.White;
         public static readonly Color Border = ColorTranslator.FromHtml("#E2E8F0");
         public static readonly Color Primary = ColorTranslator.FromHtml("#2563EB");
+        public static readonly Color ScreenBg = Color.FromArgb(203, 213, 225);
         public static readonly Color Amber = ColorTranslator.FromHtml("#D97706");
         public static readonly Color TextMain = ColorTranslator.FromHtml("#0F172A");
         public static readonly Color TextMuted = ColorTranslator.FromHtml("#64748B");
@@ -25,6 +26,9 @@ namespace Cinema.WinForms.Controls
         public static Font H3 = new Font("Segoe UI", 10F, FontStyle.Bold);
         public static Font Body = new Font("Segoe UI", 9.5F, FontStyle.Regular);
         public static Font Small = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+
+        public static string ScreenCaption(string? screenType) =>
+            string.IsNullOrWhiteSpace(screenType) ? "MÀN HÌNH CHIẾU" : $"MÀN HÌNH CHIẾU · {screenType}";
 
         public static Button PrimaryButton(string text)
         {

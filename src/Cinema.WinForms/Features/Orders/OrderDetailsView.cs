@@ -62,10 +62,15 @@ public partial class OrderDetailsView : UserControl
         currentOrder = detail;
         var order = detail.Order;
         bool refunded = order.Status == PosRefundStatus.Refunded;
-        lblTitle.Text = $"Hóa đơn {order.Code}";
+        bool pendingRefund = !refunded && order.RefundStatus == PosRefundStatus.Pending;
+        lblTitle.Text = order.AddOnToCode is { } original ? $"Hóa đơn {order.Code} · mua thêm cho {original}" : $"Hóa đơn {order.Code}";
         lblStatus.Text = OrderDisplay.Status(order.Status, order.RefundStatus);
-        lblStatus.BackColor = refunded ? Color.FromArgb(254, 226, 226) : Color.FromArgb(220, 252, 231);
-        lblStatus.ForeColor = refunded ? Color.FromArgb(185, 28, 28) : Color.FromArgb(22, 101, 52);
+        lblStatus.BackColor = refunded ? Color.FromArgb(254, 226, 226)
+            : pendingRefund ? Color.FromArgb(254, 243, 199)
+            : Color.FromArgb(220, 252, 231);
+        lblStatus.ForeColor = refunded ? Color.FromArgb(185, 28, 28)
+            : pendingRefund ? Color.FromArgb(146, 64, 14)
+            : Color.FromArgb(22, 101, 52);
 
         tickets.Rows.Clear();
         foreach (var ticket in detail.Tickets)
@@ -83,10 +88,16 @@ public partial class OrderDetailsView : UserControl
         lblConcessionSummary.Text = "Hóa đơn không có bắp nước.";
         layoutShowtimeNote.Visible = detail.ShowtimeStartsAt is not null || detail.Refund is not null;
         lblShowtimeNote.Text = $"{order.Movie} · {detail.Auditorium} · {detail.ShowtimeStartsAt:dd/MM/yyyy HH:mm}";
-        lblTimeRemaining.Text = detail.Refund is { Status: PosRefundStatus.Refunded } refund
-            ? $"Đã hoàn {OrderDisplay.Money(refund.Amount)}"
-            : detail.Quote.RequestUntil is { } deadline ? $"Hạn gửi và duyệt hoàn {deadline:HH:mm dd/MM}" : string.Empty;
-        lblStaffValue.Text = detail.Cashier;
+        lblTimeRemaining.Text = detail.Refund?.Status switch
+        {
+            PosRefundStatus.Refunded => $"Đã hoàn {OrderDisplay.Money(detail.Refund.Amount + detail.Refund.PriorPaidAmount)}",
+            PosRefundStatus.Approved => "Đã duyệt, chờ ghi nhận hoàn tiền",
+            _ => detail.Quote.RequestUntil is { } deadline && detail.Quote.Allowed
+                ? $"Hạn gửi yêu cầu hoàn {deadline:HH:mm dd/MM}" : string.Empty
+        };
+        bool isWebOrder = order.Code.StartsWith("WEB-", StringComparison.OrdinalIgnoreCase)
+            || (order.Customer is not null && string.Equals(detail.Cashier, order.Customer, StringComparison.OrdinalIgnoreCase));
+        lblStaffValue.Text = isWebOrder ? "Đặt trực tuyến (Web)" : detail.Cashier;
         lblTerminalValue.Text = detail.Terminal ?? "—";
         lblCreatedValue.Text = (detail.PaidAt ?? order.CreatedAt).ToString("dd/MM/yyyy HH:mm");
         lblCustomerValue.Text = detail.Phone is null ? order.Customer ?? "Khách lẻ" : $"{order.Customer}\n{detail.Phone}";

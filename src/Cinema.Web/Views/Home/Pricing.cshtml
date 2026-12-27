@@ -1,0 +1,146 @@
+@{
+    ViewData["Title"] = "Bảng Giá Vé & Bắp Nước";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Bảng Giá Vé &amp; Bắp Nước</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+        <div>
+            <span class="badge bg-galaxy mb-2">NIÊM YẾT CÔNG KHAI</span>
+            <h1 class="h3 fw-extrabold text-primary-theme mb-1" data-i18n="price_title">Bảng Giá Vé &amp; Bắp Nước</h1>
+            <p class="small text-secondary-theme mb-0">Áp dụng tại <span data-cinema-name>Storyline Cinema</span> · <span data-cinema-address>—</span></p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="/Home/Promotions" class="btn-outline-theme py-2 px-3 text-decoration-none">
+                <i class="bi bi-gift me-1"></i>Xem Ưu Đãi &amp; Voucher
+            </a>
+            <a href="/Showtimes" class="btn-brand py-2 px-3 text-decoration-none">
+                <i class="bi bi-ticket-perforated-fill me-1"></i>Đặt Vé Ngay
+            </a>
+        </div>
+    </div>
+
+    <!-- BẢNG GIÁ VÉ LẤY TỪ CÁC SUẤT ĐANG MỞ BÁN -->
+    <div class="surface-box p-4 mb-4">
+        <div class="mb-3">
+            <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-film me-2 text-brand"></i>Giá Vé Theo Định Dạng Phòng Chiếu</h5>
+            <div class="small text-secondary-theme">Giá của các suất đang mở bán. Giá từng ghế hiển thị ở bước Chọn Ghế.</div>
+        </div>
+        <div class="table-responsive">
+            <table class="table-theme tabular-nums mb-0">
+                <thead>
+                    <tr><th>Định dạng</th><th>Loại ghế</th><th class="text-end">Thứ 2 – Thứ 6</th><th class="text-end">Thứ 7 – CN</th></tr>
+                </thead>
+                <tbody id="ticketPriceBody"><tr><td colspan="4" class="text-center text-muted-theme">Đang tải giá vé...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MENU COMBO BẮP NƯỚC TỪ SQL SERVER -->
+    <div class="surface-box p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-cup-straw me-2 text-brand"></i>Menu Bắp Nước &amp; Combo F&amp;B</h5>
+                <div class="small text-secondary-theme">Đồng bộ giá trực tiếp từ hệ thống kho rạp · Nhận nhanh tại quầy Fast-Track QR</div>
+            </div>
+        </div>
+        <div class="row g-3" id="pricingCombosGrid"></div>
+    </div>
+
+    <!-- QUY ĐỊNH ĐỘ TUỔI & CHÍNH SÁCH VÉ -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100">
+                <h5 class="fw-bold text-primary-theme mb-3"><i class="bi bi-person-badge me-2 text-brand"></i>Quy Định Phân Loại Độ Tuổi</h5>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-success" style="min-width: 44px;">P</span><span class="text-secondary-theme">Phổ biến cho khán giả ở mọi độ tuổi.</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-info text-dark" style="min-width: 44px;">K</span><span class="text-secondary-theme">Khán giả dưới 13 tuổi cần có phụ huynh đi kèm.</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-warning text-dark" style="min-width: 44px;">C13</span><span class="text-secondary-theme">Dành cho khán giả từ đủ 13 tuổi trở lên.</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-danger" style="min-width: 44px;">C16</span><span class="text-secondary-theme">Từ đủ 16 tuổi (kiểm tra CCCD/VNeID tại cổng soát vé).</span></div>
+                    <div class="subtle-box p-2 px-3 d-flex align-items-center gap-3"><span class="badge bg-dark" style="min-width: 44px;">C18</span><span class="text-secondary-theme">Từ đủ 18 tuổi (bắt buộc xuất trình CCCD hợp lệ).</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="surface-box p-4 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <h5 class="fw-bold text-primary-theme mb-3"><i class="bi bi-info-circle me-2 text-brand"></i>Lưu Ý Đặt Vé &amp; Hoàn Vé</h5>
+                    <ul class="small text-secondary-theme d-flex flex-column gap-2 mb-3">
+                        <li>Giữ ghế trực tuyến tự động trong <strong><span data-cinema-hold-minutes>—</span> phút</strong> (tối đa 8 ghế/đơn).</li>
+                        <li>Vé điện tử QR xuất ngay sau thanh toán — quét trực tiếp tại cổng soát vé WinForms POS trong 3 giây.</li>
+                        <li>Hỗ trợ gửi yêu cầu <strong>hoàn / hủy vé trước giờ chiếu tối thiểu <span data-cinema-refund-cutoff>—</span> phút</strong> tại mục <a href="/Tickets/Lookup" class="text-brand fw-semibold">Tra Cứu Vé</a> (phí xử lý <span data-cinema-refund-fee>—</span>/vé).</li>
+                        <li>Cần xem cách tích điểm &amp; đổi ưu đãi hội viên? Ghé ngay trang Ưu Đãi!</li>
+                    </ul>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="/Home/Promotions" class="btn-brand py-2 px-4 text-decoration-none">Khám Phá Ưu Đãi &amp; Voucher →</a>
+                    <a href="/Home/Terms" class="btn-outline-theme py-2 px-3 text-decoration-none">Điều Khoản Sử Dụng</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    async function loadTicketPrices() {
+        const body = document.getElementById("ticketPriceBody");
+        const message = text => { body.innerHTML = `<tr><td colspan="4" class="text-center text-muted-theme">${text}</td></tr>`; };
+        try {
+            const res = await fetch("/api/customer/ticket-prices", { cache: "no-store" });
+            if (!res.ok) throw new Error();
+            const prices = await res.json();
+            if (!prices.length) return message("Hiện chưa có suất nào mở bán.");
+
+            const seats = { Standard: "Ghế thường", VIP: "Ghế VIP", Sweetbox: "Ghế đôi Sweetbox (2 người)" };
+            const money = value => value.toLocaleString("vi-VN") + "đ";
+            const cell = row => `<td class="text-end fw-semibold">${!row ? "Chưa mở bán" : row.from === row.to ? money(row.from) : `${money(row.from)} – ${money(row.to)}`}</td>`;
+            body.innerHTML = [...new Set(prices.map(p => p.format))].flatMap(format => Object.keys(seats)
+                .map(type => prices.filter(p => p.format === format && p.seatType === type)).filter(rows => rows.length)
+                .map(rows => `<tr><td class="fw-semibold text-primary-theme">${format}</td><td>${seats[rows[0].seatType]}</td>
+                    ${cell(rows.find(r => !r.isWeekend))}${cell(rows.find(r => r.isWeekend))}</tr>`)).join("");
+        } catch {
+            message("Chưa tải được giá vé. Vui lòng xem giá ở bước Chọn Ghế.");
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", loadTicketPrices);
+    document.addEventListener("DOMContentLoaded", async function () {
+        const esc = window.StorylineValidator.escapeHtml;
+        const grid = document.getElementById("pricingCombosGrid");
+        if (!grid) return;
+
+        let list = null;
+        try {
+            const res = await fetch("/api/customer/tickets/combos");
+            if (res.ok) list = await res.json();
+        } catch {}
+        if (!list?.length) {
+            grid.innerHTML = `<div class="col-12"><div class="subtle-box p-4 text-center text-muted-theme">${list ? "Hiện chưa bán bắp nước" : "Chưa tải được menu bắp nước. Vui lòng thử lại."}</div></div>`;
+            return;
+        }
+
+        grid.innerHTML = list.map(c => `
+            <div class="col-lg-4 col-sm-6">
+                <div class="subtle-box p-2 d-flex align-items-center gap-3 h-100">
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="rounded-3 flex-shrink-0" style="width: 72px; height: 72px; object-fit: cover;" loading="lazy" />
+                    <div class="min-w-0">
+                        <div class="fw-bold text-primary-theme small">${esc(c.name)}</div>
+                        <div class="text-secondary-theme" style="font-size: 0.74rem;">${esc(c.desc)}</div>
+                        <div class="fw-bold text-brand small tabular-nums mt-1">
+                            ${c.price.toLocaleString("vi-VN")}đ
+                            ${c.listPrice && c.listPrice > c.price ? `<span class="text-muted-theme text-decoration-line-through ms-1" style="font-weight:500;">${c.listPrice.toLocaleString("vi-VN")}đ</span>` : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    });
+</script>
+}

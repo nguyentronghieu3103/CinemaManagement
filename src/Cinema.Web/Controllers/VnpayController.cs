@@ -10,7 +10,7 @@ namespace Cinema.Web.Controllers;
 [AllowAnonymous]
 [Route("payments/vnpay")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class VnpayController(VnpaySandbox vnpay, PosCheckoutService checkout) : Controller
+public sealed class VnpayController(VnpaySandbox vnpay, PosCheckoutService checkout, WebPaymentService webPayments) : Controller
 {
     [HttpGet("ipn")]
     public async Task<IActionResult> Ipn(CancellationToken ct)
@@ -21,7 +21,8 @@ public sealed class VnpayController(VnpaySandbox vnpay, PosCheckoutService check
 
         try
         {
-            return Acknowledge(await checkout.ApplyVnpayNotificationAsync(notification, ct));
+            var webResult = await webPayments.ApplyNotificationAsync(notification, ct);
+            return Acknowledge(webResult ?? await checkout.ApplyVnpayNotificationAsync(notification, ct));
         }
         catch (Exception ex) when (InternalPosController.IsWriteConflict(ex))
         {
@@ -30,9 +31,14 @@ public sealed class VnpayController(VnpaySandbox vnpay, PosCheckoutService check
     }
 
     [HttpGet("return")]
-    public IActionResult Return()
+    public async Task<IActionResult> Return(CancellationToken ct)
     {
         var notification = vnpay.ReadNotification(Request.Query);
+        if (notification is not null && await webPayments.IsWebAttemptAsync(notification.AttemptId, ct))
+        {
+            ViewData["WebAttemptId"] = notification.AttemptId;
+            return View("Return", "Đang kiểm tra trạng thái giao dịch.");
+        }
         string message = notification switch
         {
             { Outcome: PosVnpayOutcome.Paid } => "VNPAY báo thanh toán thử thành công. Vui lòng chờ POS xác nhận để nhận vé.",

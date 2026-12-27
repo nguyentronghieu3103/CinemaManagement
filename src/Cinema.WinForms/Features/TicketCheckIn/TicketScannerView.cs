@@ -7,11 +7,15 @@ public partial class TicketScannerView : UserControl
 {
     private const string CameraIdle = "Bật camera để quét QR hoặc nhập mã vé bên dưới.";
     private const string CameraUnavailable = "Không nhận được hình từ camera. Kiểm tra quyền camera hoặc nhập mã vé.";
+    private static readonly TimeSpan MessageTime = TimeSpan.FromSeconds(5);
     private readonly System.Windows.Forms.Timer cameraTimer = new() { Interval = 100 };
     private TicketQrCamera? camera;
     private CancellationTokenSource? cameraCancellation;
     private Bitmap? previewImage;
     private long lastPreviewAt;
+    private long messageShownAt;
+    private string? recentCode;
+    private bool cameraWanted;
     private bool checkingTicket;
 
     public TicketScannerView()
@@ -22,6 +26,7 @@ public partial class TicketScannerView : UserControl
         cameraTimer.Tick += CameraTimer_Tick;
         Disposed += (_, _) =>
         {
+            cameraWanted = false;
             StopCamera();
             cameraTimer.Dispose();
         };
@@ -31,23 +36,44 @@ public partial class TicketScannerView : UserControl
     internal event Action<string>? CheckRequested;
     internal event EventHandler? HistoryRequested;
 
+    /// <summary>Nhân viên đang quét bằng camera, kể cả lúc camera tạm tắt để kiểm tra vé.</summary>
+    internal bool UsesCamera => cameraWanted;
+
     internal bool HandleHistoryShortcut(Keys keyData) => checkInHeader.HandleHistoryShortcut(keyData);
 
     internal void ShowFor(PosCheckInSession session)
     {
         checkInHeader.SetSession(session);
         txtTicketCode.Clear();
+        messageShownAt = 0;
         lblCameraStatus.Text = CameraIdle;
         SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
     }
 
+    internal void UpdateSession(PosCheckInSession session) => checkInHeader.SetSession(session);
+
     internal void FocusInput() => txtTicketCode.Select();
 
     internal void ShowError(string message)
     {
-        lblCameraStatus.Text = message;
+        ShowNotice(message);
         txtTicketCode.SelectAll();
+    }
+
+    /// <summary>Camera cập nhật dòng trạng thái liên tục, nên giữ thông báo này vài giây để kịp đọc.</summary>
+    internal void ShowNotice(string message)
+    {
+        lblCameraStatus.Text = message;
+        messageShownAt = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>Rời màn hình soát vé: tắt camera và không tự bật lại.</summary>
+    internal void TurnOffCamera()
+    {
+        cameraWanted = false;
+        recentCode = null;
+        StopCamera();
     }
 
     internal void SetBusy(bool busy)
@@ -57,12 +83,15 @@ public partial class TicketScannerView : UserControl
         txtTicketCode.ReadOnly = busy;
         btnCheck.Text = busy ? "Đang kiểm tra…" : "Kiểm tra";
         UpdateCameraButton();
+        ResumeCamera();
     }
 
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (!Visible && cameraCancellation is not null)
+        if (Visible)
+            ResumeCamera();
+        else if (cameraCancellation is not null)
         {
             StopCamera();
             if (!Disposing && !IsDisposed)
@@ -89,21 +118,32 @@ public partial class TicketScannerView : UserControl
         pnlViewport.AutoScrollMinSize = minimumSize;
     }
 
-    private async void BtnCamera_Click(object? sender, EventArgs e)
+    private void BtnCamera_Click(object? sender, EventArgs e)
     {
         if (cameraCancellation is not null)
         {
-            StopCamera();
+            TurnOffCamera();
             lblCameraStatus.Text = CameraIdle;
             return;
         }
 
-        using var scan = new TicketQrCamera();
+        cameraWanted = true;
+        messageShownAt = 0;
+        ResumeCamera();
+    }
+
+    /// <summary>Camera tắt trong lúc kiểm tra một vé. Nhân viên đã bật thì xong vé đó camera tự bật lại.</summary>
+    private async void ResumeCamera()
+    {
+        if (!cameraWanted || checkingTicket || !Visible || cameraCancellation is not null || Disposing || IsDisposed)
+            return;
+
+        using var scan = new TicketQrCamera(recentCode);
         using var cancellation = new CancellationTokenSource();
         camera = scan;
         cameraCancellation = cancellation;
         lastPreviewAt = Stopwatch.GetTimestamp();
-        lblCameraStatus.Text = "Đang mở camera…";
+        ShowStatus("Đang mở camera…");
         UpdateCameraButton();
         cameraTimer.Start();
         try
@@ -116,8 +156,12 @@ public partial class TicketScannerView : UserControl
         catch (Exception ex)
         {
             Trace.TraceWarning("Ticket webcam failed: {0}", ex);
-            if (!cancellation.IsCancellationRequested && Visible && !Disposing && !IsDisposed)
-                ShowError(CameraUnavailable);
+            if (!cancellation.IsCancellationRequested)
+            {
+                cameraWanted = false;
+                if (Visible && !Disposing && !IsDisposed)
+                    ShowError(CameraUnavailable);
+            }
         }
         finally
         {
@@ -128,8 +172,15 @@ public partial class TicketScannerView : UserControl
                 cameraTimer.Stop();
                 SetPreview(null);
                 UpdateCameraButton();
+                ResumeCamera();
             }
         }
+    }
+
+    private void ShowStatus(string text)
+    {
+        if (messageShownAt == 0 || Stopwatch.GetElapsedTime(messageShownAt) >= MessageTime)
+            lblCameraStatus.Text = text;
     }
 
     private void CameraTimer_Tick(object? sender, EventArgs e)
@@ -138,7 +189,7 @@ public partial class TicketScannerView : UserControl
         {
             if (Stopwatch.GetElapsedTime(lastPreviewAt) >= TimeSpan.FromSeconds(6))
             {
-                StopCamera();
+                TurnOffCamera();
                 ShowError(CameraUnavailable);
             }
             return;
@@ -148,12 +199,14 @@ public partial class TicketScannerView : UserControl
         SetPreview(frame.Preview);
         if (frame.Code is null)
         {
-            lblCameraStatus.Text = "Đưa mã QR trên vé vào vùng camera.";
+            ShowStatus(frame.Repeated ? "Mã này vừa kiểm tra xong. Mời khách tiếp theo."
+                : "Đưa mã QR trên vé vào vùng camera.");
             return;
         }
 
         if (frame.Code.Length <= 200)
             txtTicketCode.Text = frame.Code;
+        recentCode = frame.Code;
         RequestCheck(frame.Code);
     }
 
@@ -205,6 +258,7 @@ public partial class TicketScannerView : UserControl
         {
             ShowError("Nhập hoặc quét mã vé có từ 1 đến 200 ký tự.");
             txtTicketCode.Select();
+            ResumeCamera();
             return;
         }
 

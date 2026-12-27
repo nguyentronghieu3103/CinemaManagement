@@ -1,0 +1,421 @@
+@{
+    ViewData["Title"] = "Chi Tiết Phim";
+    var movieId = ViewBag.MovieId as string ?? "dm4";
+}
+
+<div id="movieDetailsPage" class="container-xl py-4 d-none">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item"><a href="/Movies" class="text-decoration-none text-muted-theme">Phim</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold" id="bcTitle">Chi Tiết Phim</li>
+        </ol>
+    </nav>
+
+    <!-- THÔNG TIN CHI TIẾT PHIM -->
+    <div class="surface-box p-4 mb-4">
+        <div class="row g-4 align-items-start">
+            <div class="col-md-4 col-lg-3">
+                <div class="rounded-4 overflow-hidden shadow-sm">
+                    <img id="detPoster" src="" alt="Poster" class="w-100" style="aspect-ratio: 2/3; object-fit: cover;" />
+                </div>
+            </div>
+            <div class="col-md-8 col-lg-9">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-galaxy" id="detAge">C13</span>
+                    <span class="badge bg-secondary" id="detFormat">2D / 3D</span>
+                    <span class="small fw-bold text-warning tabular-nums" id="detRating"></span>
+                </div>
+                <h1 class="fw-extrabold text-primary-theme h2 mb-1" id="detTitle"></h1>
+                <div class="small text-muted-theme mb-3" id="detEngTitle"></div>
+
+                <p class="text-secondary-theme mb-4" id="detSynopsis"></p>
+
+                <div class="row g-2 small mb-4">
+                    <div class="col-sm-6"><span class="text-muted-theme">Thể loại:</span> <strong class="text-primary-theme" id="detGenre"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Thời lượng:</span> <strong class="text-primary-theme" id="detDuration"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Đạo diễn:</span> <strong class="text-primary-theme" id="detDirector"></strong></div>
+                    <div class="col-sm-6"><span class="text-muted-theme">Khởi chiếu:</span> <strong class="text-primary-theme" id="detRelease"></strong></div>
+                    <div class="col-12"><span class="text-muted-theme">Diễn viên:</span> <strong class="text-primary-theme" id="detCast"></strong></div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="#movieShowtimesBox" class="btn-brand" id="btnJumpShowtime">
+                        <i class="bi bi-ticket-perforated-fill"></i>Chọn Suất Chiếu
+                    </a>
+                    <button type="button" class="btn-outline-theme" id="btnDetTrailer" onclick="openDetailsTrailer()">
+                        <i class="bi bi-play-circle-fill text-brand"></i>Xem Trailer HD
+                    </button>
+                    <button type="button" class="fav-heart-btn" id="btnFavMovie" onclick="onToggleFav()" title="Lưu phim yêu thích">
+                        <i class="bi bi-heart"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LỊCH CHIẾU CỦA PHIM -->
+    <div class="surface-box p-4 mb-4" id="movieShowtimesBox">
+        <h4 class="galaxy-heading h5 mb-3 text-uppercase">Lịch chiếu tại <span data-cinema-name>Storyline Cinema</span></h4>
+        <div class="d-flex flex-wrap gap-2 mb-4" id="detDateStrip"></div>
+        <div id="detShowtimesList"></div>
+    </div>
+
+    <!-- ĐÁNH GIÁ & BÌNH LUẬN KHÁN GIẢ -->
+    <div class="surface-box p-4">
+        <h4 class="galaxy-heading h5 mb-4">ĐÁNH GIÁ &amp; BÌNH LUẬN KHÁN GIẢ</h4>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="subtle-box p-3" id="reviewFormCard">
+                    <div class="fw-bold text-primary-theme small mb-2">Viết đánh giá của bạn</div>
+                    <div id="reviewGuestNotice" class="d-none text-center py-2">
+                        <p class="small text-secondary-theme mb-2">Đăng nhập hội viên để chia sẻ cảm nhận và chấm điểm cho bộ phim này.</p>
+                        <a href="/Account/Login" class="btn-brand btn-sm text-decoration-none px-4">Đăng Nhập Để Đánh Giá</a>
+                    </div>
+                    <div id="reviewBlockedNotice" class="d-none small text-secondary-theme py-2"></div>
+                    <div id="reviewMemberForm">
+                        <div class="mb-2" id="starPicker">
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(1)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(2)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(3)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(4)"><i class="bi bi-star-fill"></i></button>
+                            <button type="button" class="star-pick-btn active" onclick="pickStars(5)"><i class="bi bi-star-fill"></i></button>
+                        </div>
+                        <textarea id="txtReviewContent" rows="3" class="form-control form-control-theme mb-2" placeholder="Chia sẻ cảm nhận của bạn về bộ phim..."></textarea>
+                        <button type="button" class="btn-brand btn-sm w-100" onclick="submitMovieReview()">Gửi Đánh Giá</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="d-flex flex-column gap-3" id="reviewsListBox"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Real YouTube Trailer Modal -->
+<div class="modal fade" id="trailerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-0 rounded-4 overflow-hidden">
+            <div class="modal-header border-secondary py-2 px-3">
+                <h6 class="modal-title fw-bold" id="trailerTitle">Trailer HD</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-0" style="aspect-ratio: 16/9; background: #000;">
+                <iframe id="detTrailerFrame" class="w-100 h-100 border-0" src="" title="Movie Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const rawMovieId = "@movieId";
+    let movie = null;
+    let detailDates = [];
+    let detailShowtimesByDate = {};
+    let selectedDateIso = "";
+    let pickedStars = 5;
+
+    function openDetailsTrailer() {
+        if (!movie) return;
+        document.getElementById("trailerTitle").innerText = "Trailer HD · " + movie.title;
+        document.getElementById("detTrailerFrame").src = `https://www.youtube.com/embed/${movie.trailerId}?autoplay=1&rel=0`;
+        const el = document.getElementById("trailerModal");
+        el.addEventListener("hidden.bs.modal", () => { document.getElementById("detTrailerFrame").src = ""; }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    let serverFavorites = [];
+
+    async function syncFavBtn() {
+        if (!movie) return;
+        const u = window.StorylineAuth.getUser();
+        if (u) {
+            try {
+                const res = await fetch("/api/customer/community/favorites");
+                if (res.ok) {
+                    const data = await res.json();
+                    serverFavorites = (data.favorites || []).map(String);
+                }
+            } catch {}
+        } else {
+            serverFavorites = [];
+        }
+        const isFav = serverFavorites.includes(String(movie.id));
+        const btn = document.getElementById("btnFavMovie");
+        btn.classList.toggle("active", isFav);
+        btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
+    }
+
+    async function onToggleFav() {
+        if (!movie) return;
+        const u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để lưu phim yêu thích!", "info");
+            window.StorylineAuth.goLogin();
+            return;
+        }
+        try {
+            const res = await fetch(`/api/customer/community/favorites/${movie.id}`, { method: "POST" });
+            if (res.status === 401) {
+                window.StorylineToast.show("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại!", "error");
+                window.StorylineAuth.goLogin();
+                return;
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể cập nhật phim yêu thích.", "error");
+                return;
+            }
+            serverFavorites = (data.favorites || []).map(String);
+            const isFav = Boolean(data.saved);
+            const btn = document.getElementById("btnFavMovie");
+            btn.classList.toggle("active", isFav);
+            btn.innerHTML = isFav ? '<i class="bi bi-heart-fill"></i>' : '<i class="bi bi-heart"></i>';
+            window.StorylineToast.show(isFav ? `Đã lưu "${movie.title}" vào danh sách yêu thích!` : `Đã bỏ lưu "${movie.title}".`, isFav ? "success" : "info");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
+    }
+
+    function pickStars(n) {
+        pickedStars = n;
+        document.querySelectorAll("#starPicker .star-pick-btn").forEach((b, i) => b.classList.toggle("active", i < n));
+    }
+
+    async function renderReviews() {
+        if (!movie) return;
+        const esc = window.StorylineValidator.escapeHtml;
+        const box = document.getElementById("reviewsListBox");
+        const curUser = window.StorylineAuth.getUser();
+        const guestBox = document.getElementById("reviewGuestNotice");
+        const memberForm = document.getElementById("reviewMemberForm");
+        if (guestBox && memberForm) {
+            guestBox.classList.toggle("d-none", !!curUser);
+            memberForm.classList.add("d-none");
+        }
+        let list = [];
+        let blocked = "";
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}`);
+            if (res.ok) {
+                const data = await res.json();
+                list = data.reviews || [];
+                blocked = data.blocked || "";
+                document.getElementById("detRating").innerHTML = window.StorylineRating.html(data.rating);
+            }
+        } catch {}
+        // Chỉ khách có vé đã qua cổng được viết, mỗi phim một lần. Máy chủ kiểm tra lại khi gửi.
+        memberForm.classList.toggle("d-none", !curUser || !!blocked);
+        const blockedBox = document.getElementById("reviewBlockedNotice");
+        blockedBox.classList.toggle("d-none", !curUser || !blocked);
+        blockedBox.innerText = blocked;
+
+        if (!list.length) {
+            box.innerHTML = `<div class="subtle-box p-3 text-center small text-muted-theme">Chưa có đánh giá nào cho bộ phim này.</div>`;
+            return;
+        }
+
+        box.innerHTML = list.map(r => {
+            const canDelete = curUser && Number(curUser.userAccountId) === Number(r.userAccountId);
+            return `
+                <div class="subtle-box p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                        <strong class="small text-primary-theme">${esc(r.author)}</strong>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small text-warning">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="text-muted-theme ms-1">${esc(r.createdAt)}</span></span>
+                            ${canDelete ? `<button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" title="Xóa đánh giá" onclick="deleteMovieReview('${esc(r.id)}')"><i class="bi bi-trash3"></i></button>` : ''}
+                        </div>
+                    </div>
+                    <div class="small text-secondary-theme">${esc(r.content)}</div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    async function submitMovieReview() {
+        if (!movie) return;
+        const u = window.StorylineAuth.getUser();
+        if (!u) {
+            window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để gửi đánh giá phim!", "error");
+            window.StorylineAuth.goLogin();
+            return;
+        }
+        const txt = document.getElementById("txtReviewContent").value.trim();
+        if (txt.length < 5) { window.StorylineToast.show("Nội dung đánh giá cần tối thiểu 5 ký tự.", "error"); return; }
+        if (txt.length > 500) { window.StorylineToast.show("Nội dung đánh giá tối đa 500 ký tự.", "error"); return; }
+
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rating: pickedStars, content: txt })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                window.StorylineToast.show("Vui lòng đăng nhập lại để gửi đánh giá.", "error");
+                return;
+            }
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể gửi đánh giá.", "error");
+                return;
+            }
+            document.getElementById("txtReviewContent").value = "";
+            await renderReviews();
+            window.StorylineToast.show("Cảm ơn bạn đã gửi đánh giá!", "success");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
+    }
+
+    async function deleteMovieReview(reviewId) {
+        if (!movie) return;
+        try {
+            const res = await fetch(`/api/customer/community/reviews/${movie.id}/${encodeURIComponent(reviewId)}`, { method: "DELETE" });
+            if (res.ok) {
+                await renderReviews();
+                window.StorylineToast.show("Đã xóa đánh giá của bạn.", "info");
+            }
+        } catch {}
+    }
+
+    function renderDetails() {
+        if (!movie) return;
+        window.StorylineCinema.setPageTitle(movie.title);
+        document.getElementById("bcTitle").innerText = movie.title;
+        document.getElementById("detPoster").src = movie.poster;
+        document.getElementById("detAge").innerText = movie.age;
+        document.getElementById("detFormat").innerText = movie.format;
+        document.getElementById("detRating").innerHTML = window.StorylineRating.html(movie.rating);
+        document.getElementById("btnDetTrailer").classList.toggle("d-none", !movie.trailerId);
+        document.getElementById("detTitle").innerText = movie.title;
+        document.getElementById("detEngTitle").innerText = movie.englishTitle;
+        document.getElementById("detSynopsis").innerText = movie.synopsis;
+        document.getElementById("detGenre").innerText = movie.genre;
+        document.getElementById("detDuration").innerText = movie.duration + " phút";
+        document.getElementById("detDirector").innerText = movie.director;
+        document.getElementById("detRelease").innerText = movie.releaseDate;
+        document.getElementById("detCast").innerText = movie.cast;
+
+        syncFavBtn();
+        renderDateStrip();
+        renderShowtimes();
+        renderReviews();
+    }
+
+    function renderDateStrip() {
+        const esc = window.StorylineValidator.escapeHtml;
+        document.getElementById("detDateStrip").innerHTML = detailDates.map(d => `
+            <button type="button" class="date-pill ${d.dateIso === selectedDateIso ? 'active' : ''}" onclick="selectedDateIso='${esc(d.dateIso)}'; renderDateStrip(); renderShowtimes();">
+                <div class="small text-muted-theme">${esc(d.dow)}</div>
+                <div class="fw-bold tabular-nums">${esc(d.key)}</div>
+            </button>
+        `).join("");
+    }
+
+    function renderShowtimes() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const box = document.getElementById("detShowtimesList");
+        const slots = detailShowtimesByDate[selectedDateIso] || [];
+        const pickedDateObj = detailDates.find(d => d.dateIso === selectedDateIso);
+        const dateLabel = pickedDateObj ? pickedDateObj.key : selectedDateIso;
+
+        if (!movie.showtimes || !movie.showtimes.length) {
+            const parts = String(movie.releaseDate || "").split("/");
+            const relDate = parts.length === 3 ? new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])) : null;
+            const isFuture = relDate && !Number.isNaN(relDate.getTime()) && relDate > new Date();
+            box.innerHTML = `
+                <div class="subtle-box p-4 text-center">
+                    <div class="fw-bold text-primary-theme mb-1">${movie.saleNotice ? esc(movie.saleNotice) : isFuture ? `Phim dự kiến khởi chiếu ngày ${esc(movie.releaseDate)}` : "Hiện chưa có suất chiếu mới cho bộ phim này"}</div>
+                    <div class="small text-secondary-theme mb-3">${movie.category === "ended" ? "Rạp không còn chiếu phim này." : isFuture ? "Suất chiếu sẽ được mở bán sớm trước ngày khởi chiếu." : "Rạp chưa mở bán suất nào cho phim này."}</div>
+                    <a href="/Movies" class="btn-outline-theme btn-sm px-4 text-decoration-none">Xem phim khác</a>
+                </div>`;
+            document.getElementById("btnJumpShowtime").classList.add("d-none");
+            document.getElementById("detDateStrip").classList.add("d-none");
+            return;
+        }
+
+        document.getElementById("btnJumpShowtime").classList.remove("d-none");
+        if (!slots.length) {
+            box.innerHTML = `<div class="subtle-box p-4 text-center text-muted-theme">Không có suất chiếu trong ngày ${esc(dateLabel)}. Vui lòng chọn ngày khác.</div>`;
+            return;
+        }
+
+        box.innerHTML = `
+            <div class="subtle-box p-3">
+                <div class="small fw-bold text-secondary-theme mb-3"><span data-cinema-name>${esc(window.StorylineCinema.name)}</span> · 123 Điện Biên Phủ (${esc(dateLabel)})</div>
+                <div class="d-flex flex-wrap gap-2">
+                    ${slots.map(s => `
+                        <a href="/Booking/SeatSelection?showtimeId=${s.showtimeId}&movieId=${movie.id}&time=${encodeURIComponent(s.time)}&room=${encodeURIComponent(s.room)}&date=${encodeURIComponent(s.dateDisplay)}" class="showtime-btn flex-column align-items-start px-3 py-2">
+                            <span class="fw-bold fs-6 tabular-nums">${esc(s.time)}</span>
+                            <span style="font-size: 0.72rem; opacity: 0.8;">${esc(s.format)} · ${esc(s.room)} · Còn ${s.seatsLeft}/${s.totalSeats} ghế</span>
+                        </a>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    async function loadMovieDetails() {
+        const page = document.getElementById("movieDetailsPage");
+        function showDetailsError(notFound) {
+            page.innerHTML = `
+                <div class="surface-box p-5 text-center my-4" role="alert">
+                    <i class="bi bi-film fs-1 text-muted-theme d-block mb-3"></i>
+                    <h4 class="fw-bold text-primary-theme mb-2">${notFound ? "Không tìm thấy bộ phim này" : "Chưa tải được chi tiết phim"}</h4>
+                    <a href="/Movies" class="btn-brand text-decoration-none">Xem Danh Sách Phim</a>
+                </div>`;
+            page.classList.remove("d-none");
+        }
+
+        if (/^\d+$/.test(rawMovieId)) {
+            try {
+                const res = await fetch(`/api/customer/movies/${rawMovieId}`);
+                if (!res.ok) {
+                    showDetailsError(res.status === 404);
+                    return;
+                }
+                const data = await res.json();
+                movie = data.movie;
+                detailDates = data.dates || [];
+                detailShowtimesByDate = data.showtimesByDate || {};
+                selectedDateIso = detailDates.length ? detailDates[0].dateIso : "";
+                renderDetails();
+                page.classList.remove("d-none");
+            } catch {
+                showDetailsError(false);
+            }
+            return;
+        }
+
+        // Keep legacy demo links without substituting a different movie for an unknown ID.
+        movie = window.StorylineData.movies.find(item => item.id === rawMovieId);
+        if (!movie) {
+            showDetailsError(true);
+            return;
+        }
+        detailDates = window.StorylineData.dates.map(d => ({ dateIso: d.key, key: d.key, dow: d.dow, showtimeCount: movie.showtimes.length }));
+        selectedDateIso = detailDates[0].dateIso;
+        detailShowtimesByDate = {};
+        detailDates.forEach(d => {
+            detailShowtimesByDate[d.dateIso] = (movie.showtimes || []).map((s, idx) => ({
+                showtimeId: idx + 1,
+                time: s.time,
+                dateIso: d.dateIso,
+                dateDisplay: d.key,
+                room: s.room,
+                format: s.format,
+                seatsLeft: s.seatsLeft,
+                totalSeats: 112
+            }));
+        });
+        renderDetails();
+        page.classList.remove("d-none");
+    }
+
+    document.addEventListener("DOMContentLoaded", loadMovieDetails);
+</script>
+}

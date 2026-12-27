@@ -1,6 +1,6 @@
 -- Dữ liệu phát triển/thử nghiệm cho màn hình chọn phim, suất chiếu và ghế.
 -- Chạy sau 01, 02 và 03, hoặc khi đã có một tài khoản Admin/Manager đang hoạt động.
--- Lịch từ 15/11 đến 15/12/2026 theo giờ Việt Nam (UTC+7). Các cột thời gian lưu UTC.
+-- Lịch từ hôm nay đến 30 ngày tiếp theo theo giờ Việt Nam (UTC+7). Các cột thời gian lưu UTC.
 -- Poster minh họa nằm trong Cinema.Web/wwwroot/images/posters/demo.
 USE [CinemaManagement];
 GO
@@ -18,9 +18,8 @@ SET NUMERIC_ROUNDABORT OFF;
 IF DB_NAME() <> N'CinemaManagement' OR OBJECT_ID(N'dbo.ShowtimeSeats', N'U') IS NULL
     THROW 51010, N'Hãy chạy script 01 và 02 trên database CinemaManagement trước.', 1;
 
-DECLARE @FirstLocalDate date = '20261115';
-DECLARE @LastLocalDate date = '20261215';
-DECLARE @FirstOnSaleLocalDate date = '20261127';
+DECLARE @FirstLocalDate date = CONVERT(date, DATEADD(hour, 7, SYSUTCDATETIME()));
+DECLARE @LastLocalDate date = DATEADD(day, 30, @FirstLocalDate);
 DECLARE @UtcOffsetMinutes int = 420;
 DECLARE @TurnoverMinutes int = 15;
 DECLARE @SlotsPerDay int = 40;
@@ -158,6 +157,13 @@ BEGIN TRY
     JOIN @MovieSeed AS seed ON movie.ContractNumber = seed.ContractNumber
     WHERE NULLIF(LTRIM(RTRIM(movie.PosterUrl)), N'') IS NULL;
 
+    UPDATE movie
+    SET LicenseEndDate = @LastLocalDate
+    FROM dbo.Movies AS movie
+    JOIN @MovieSeed AS seed ON movie.ContractNumber = seed.ContractNumber
+    WHERE movie.DistributorName = N'Storyline Demo' AND movie.LicenseStatus = 'Approved'
+      AND movie.LicenseEndDate < @LastLocalDate;
+
     DECLARE @MovieIds TABLE (MovieNumber int PRIMARY KEY, MovieId int UNIQUE, DurationMinutes smallint);
     INSERT @MovieIds (MovieNumber, MovieId, DurationMinutes)
     SELECT seed.MovieNumber, movie.MovieId, movie.DurationMinutes
@@ -176,7 +182,7 @@ BEGIN TRY
            CASE WHEN room.Supports3D = 1 AND (calendarDay.MovieNumber + slot.SlotNumber) % 3 = 0 THEN '3D' ELSE '2D' END,
            DATEADD(MINUTE, movie.DurationMinutes, startTime.StartsAtUtc),
            DATEADD(MINUTE, movie.DurationMinutes + @TurnoverMinutes, startTime.StartsAtUtc),
-           CASE WHEN localDate.ShowDate < @FirstOnSaleLocalDate THEN 'SalesClosed' ELSE 'OnSale' END
+           'OnSale'
     FROM @MovieSeed AS calendarDay
     CROSS JOIN @Rooms AS room
     CROSS JOIN (VALUES (1,510), (2,675), (3,840), (4,1005), (5,1170)) AS slot (SlotNumber, MinutesAfterMidnight)
@@ -195,7 +201,9 @@ BEGIN TRY
     (
         SELECT 1 FROM dbo.Showtimes AS existing
         WHERE existing.AuditoriumId = planning.AuditoriumId
-          AND existing.StartsAtUtc = planning.StartsAtUtc AND existing.MovieId = planning.MovieId
+          AND ((existing.StartsAtUtc = planning.StartsAtUtc AND existing.MovieId = planning.MovieId)
+               OR (existing.SalesStatus <> 'Cancelled' AND existing.StartsAtUtc < planning.RoomBusyUntilUtc
+                   AND planning.StartsAtUtc < existing.RoomBusyUntilUtc))
     );
 
     DECLARE @Showtimes TABLE (ShowtimeId int PRIMARY KEY, AuditoriumId int);

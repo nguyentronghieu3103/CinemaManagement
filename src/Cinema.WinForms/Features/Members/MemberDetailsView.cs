@@ -16,6 +16,13 @@ public partial class MemberDetailsView : UserControl
         btnNextPage.Click += (_, _) => RequestHistory(page + 1);
         lblPointTableChangeHeader.Text = "Điểm khả dụng";
         lblPointTableBalanceHeader.Text = "Điểm nâng hạng";
+        layoutBrand.ColumnStyles[2].Width = 140F;
+        lblMemberCode.AutoSize = true;
+        lblMemberCode.Padding = new Padding(6, 3, 6, 3);
+        lblTier.AutoSize = true;
+        lblTier.Padding = new Padding(8, 2, 8, 2);
+        lblStatusValue.AutoSize = true;
+        lblStatusValue.Padding = new Padding(8, 3, 8, 3);
         pnlBarcode.Hide();
         lblBarcodeHint.Hide();
     }
@@ -33,7 +40,13 @@ public partial class MemberDetailsView : UserControl
         lblPhoneValue.Text = profile.Phone;
         lblBirthDateValue.Text = profile.BirthDate?.ToString("dd/MM/yyyy") ?? "—";
         lblPoints.Text = profile.SpendablePoints.ToString("N0");
-        lblTier.Text = profile.Tier.ToUpperInvariant();
+        lblTier.Text = profile.Tier switch
+        {
+            "Diamond" => "KIM CƯƠNG",
+            "Gold" => "VÀNG",
+            "Silver" => "BẠC",
+            _ => profile.Tier.ToUpperInvariant()
+        };
         (lblTier.BackColor, lblTier.ForeColor) = profile.Tier switch
         {
             "Gold" => (Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14)),
@@ -84,9 +97,12 @@ public partial class MemberDetailsView : UserControl
         for (int row = 1; row < table.RowCount; row++)
         {
             var entry = result.Entries.ElementAtOrDefault(row - 1);
+            bool manualAdjust = entry is not null && entry.OrderCode is null && entry.Type == "Adjust";
             string[] values = entry is null ? [] :
-                [entry.OccurredAt.ToString("dd/MM/yyyy HH:mm"), entry.OrderCode ?? "—", ActivityCaption(entry.Type),
-                    entry.OrderTotal is decimal total ? $"{total:N0} đ" : "—",
+                [entry.OccurredAt.ToString("dd/MM/yyyy HH:mm"),
+                    entry.OrderCode ?? (manualAdjust ? "Không qua HĐ" : "—"),
+                    ActivityCaption(entry.Type),
+                    entry.OrderTotal is decimal total ? $"{total:N0} đ" : (manualAdjust ? "0 đ (điều chỉnh)" : "—"),
                     entry.SpendableDelta.ToString("+#,0;-#,0;0"), entry.TierDelta.ToString("+#,0;-#,0;0")];
             for (int column = 0; column < table.ColumnCount; column++)
                 if (table.GetControlFromPosition(column, row) is Label cell)
@@ -105,7 +121,7 @@ public partial class MemberDetailsView : UserControl
     private static string ActivityCaption(string type) => type switch
     {
         "Earn" => "Tích điểm", "Redeem" => "Dùng điểm", "Reverse" => "Đảo điểm thưởng",
-        "Restore" => "Hoàn điểm", "Adjust" => "Điều chỉnh điểm",
+        "Restore" => "Hoàn điểm", "Adjust" => "Điều chỉnh điểm (thủ công)",
         "Paid" => "Đã thanh toán", "Refunded" => "Đã hoàn tiền", _ => type
     };
 

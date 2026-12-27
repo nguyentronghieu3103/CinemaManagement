@@ -40,11 +40,18 @@ namespace Cinema.WinForms
             using Form workspace = user.RoleCode switch
             {
                 "Employee" => new MainForm(user, auth.CreatePosClient(), RequestLogout),
-                "Manager" or "Admin" => new ManagementForm(user, auth.CreatePosClient(), RequestLogout),
+                "Manager" => new ManagementForm(user, auth.CreatePosClient(), RequestLogout),
+                "Admin" => new AdminForm(user, auth.CreatePosClient(), RequestLogout),
                 _ => throw new InvalidOperationException("Vai trò nội bộ không hợp lệ.")
             };
 
+            SessionExpiredForm.Attach(auth, user, workspace, () =>
+            {
+                (workspace as MainForm)?.LeaveWithoutShiftQuestion();
+                RequestLogout(workspace);
+            });
             Application.Run(workspace);
+            auth.SetRelogin(null);
             auth.LogoutAsync().GetAwaiter().GetResult();
             return logoutRequested;
         }

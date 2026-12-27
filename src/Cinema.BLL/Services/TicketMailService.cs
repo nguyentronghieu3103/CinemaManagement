@@ -1,0 +1,129 @@
+using System.Globalization;
+using System.Net;
+using Cinema.DAL.Data;
+using Cinema.Shared;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cinema.BLL.Services;
+
+/// <summary>
+/// Xếp hàng email cho khách. Nơi gọi chỉ gọi sau khi đã lưu xong giao dịch, và không bao giờ nhận lỗi từ việc gửi email.
+/// </summary>
+public interface ITicketMailQueue
+{
+    void TicketsIssued(int orderId);
+    void ShowtimeCancelled(IReadOnlyCollection<int> orderIds, string reason);
+}
+
+/// <param name="QrPayload">Mã QR đặt trong thư tại vị trí <c>cid:ticket-qr</c>, hoặc null nếu thư không có mã.</param>
+public sealed record TicketMail(string Recipient, string Subject, string HtmlBody, string? QrPayload = null);
+
+/// <summary>Soạn email vé và email báo hủy suất từ dữ liệu đơn.</summary>
+public sealed class TicketMailService(CinemaDbContext db, CustomerSettingsService settingsService)
+{
+    /// <summary>Email vé của một đơn, hoặc null khi khách không có email hay đơn không còn vé.</summary>
+    public async Task<TicketMail?> TicketsAsync(int orderId, CancellationToken ct)
+    {
+        var order = await db.Orders.AsNoTracking().Where(o => o.OrderId == orderId && o.Status == "Paid" && o.ShowtimeId != null)
+            .Select(o => new
+            {
+                o.OrderCode,
+                Total = o.TotalAmount ?? (o.Subtotal - o.RewardDiscount),
+                AccountEmail = o.Member.UserAccount.Email, MemberEmail = o.Member.Email, o.Member.FullName,
+                Movie = o.Showtime.Movie.Title, o.Showtime.Movie.AgeRating, o.Showtime.FormatCode, o.Showtime.StartsAtUtc,
+                Room = o.Showtime.Auditorium.AuditoriumName,
+                Tickets = db.Tickets.Where(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null)
+                    .OrderBy(t => t.SeatCodeAtSale).Select(t => new { t.TicketCode, t.QrToken, t.SeatCodeAtSale }).ToList(),
+                Products = o.OrderProducts.Select(line => new { line.ProductNameAtSale, line.Quantity }).ToList()
+            }).SingleOrDefaultAsync(ct);
+        if (order is null || order.Tickets.Count == 0 || Recipient(order.AccountEmail, order.MemberEmail) is not { } recipient)
+            return null;
+
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        string body = $"""
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;">Chào {Html(order.FullName)}, bạn đã mua vé thành công. Hãy đưa mã QR này cho nhân viên quét tại cổng soát vé.</p>
+            <div style="text-align:center;margin-bottom:16px;">
+                <img src="cid:ticket-qr" alt="Mã QR vé" width="200" height="200" style="display:inline-block;" />
+                <div style="font-size:16px;font-weight:700;">{Html(order.Tickets[0].TicketCode)}</div>
+            </div>
+            {Table(
+                ("Phim", $"{order.Movie} ({order.FormatCode}{(string.IsNullOrWhiteSpace(order.AgeRating) ? "" : $", {order.AgeRating}")})"),
+                ("Suất chiếu", Time(order.StartsAtUtc)),
+                ("Phòng", order.Room),
+                ("Ghế", string.Join(", ", order.Tickets.Select(t => t.SeatCodeAtSale))),
+                ("Bắp nước", string.Join(", ", order.Products.Select(p => $"{p.ProductNameAtSale} ×{p.Quantity}"))),
+                ("Tổng tiền", Money(order.Total)),
+                ("Mã đơn", order.OrderCode))}
+            <p style="margin:0;font-size:13px;line-height:1.6;color:#4b5563;">Không chia sẻ mã QR cho người khác. Bạn cũng xem lại vé được ở mục Tra Cứu Vé trên web bằng mã {Html(order.Tickets[0].TicketCode)}.</p>
+            """;
+        return new(recipient, $"Vé xem phim {order.Movie} — {Time(order.StartsAtUtc)}", Layout("Vé điện tử của bạn", body, settings),
+            OrderTicketQr.Create(order.Tickets.Select(t => t.QrToken)));
+    }
+
+    /// <summary>Mỗi khách một email cho suất bị hủy, gộp mọi hóa đơn của khách ở suất đó.</summary>
+    public async Task<IReadOnlyList<TicketMail>> CancelledAsync(IReadOnlyCollection<int> orderIds, string reason, CancellationToken ct)
+    {
+        var orders = await db.Orders.AsNoTracking().Where(o => orderIds.Contains(o.OrderId) && o.MemberId != null)
+            .OrderBy(o => o.OrderId)
+            .Select(o => new
+            {
+                o.OrderCode, o.PaymentMethod,
+                AccountEmail = o.Member.UserAccount.Email, MemberEmail = o.Member.Email, o.Member.FullName,
+                Movie = o.Showtime.Movie.Title, o.Showtime.StartsAtUtc, Room = o.Showtime.Auditorium.AuditoriumName,
+                Seats = db.Tickets.Where(t => t.OrderId == o.OrderId && t.CancelledAtUtc == null)
+                    .OrderBy(t => t.SeatCodeAtSale).Select(t => t.SeatCodeAtSale).ToList(),
+                Refunds = o.RefundRequests.ToList()
+            }).ToListAsync(ct);
+        if (orders.Count == 0)
+            return [];
+
+        var settings = await settingsService.GetEffectiveSettingsAsync(ct);
+        return orders.Select(order => (Order: order, Recipient: Recipient(order.AccountEmail, order.MemberEmail)))
+            .Where(x => x.Recipient is not null)
+            .GroupBy(x => x.Recipient!, x => x.Order, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var first = group.First();
+                string refunds = string.Concat(group.Select(order => $"""
+                    <div style="padding:12px 14px;border-radius:10px;background:#f5f3ff;margin-bottom:10px;font-size:14px;line-height:1.6;">
+                        <strong>Đơn {Html(order.OrderCode)}</strong> · {(order.Seats.Count > 0 ? $"Ghế {Html(string.Join(", ", order.Seats))}" : "Bắp nước")}<br />
+                        {Html(RefundPolicy.CustomerNote(order.OrderCode, order.PaymentMethod, order.Refunds) ?? "Rạp sẽ hoàn lại toàn bộ tiền cho bạn.")}
+                    </div>
+                    """));
+                string body = $"""
+                    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;">Chào {Html(first.FullName)}, rạp rất tiếc phải hủy suất chiếu bạn đã mua vé. Bạn không cần gửi yêu cầu hoàn tiền.</p>
+                    {Table(("Phim", first.Movie), ("Suất chiếu", Time(first.StartsAtUtc)), ("Phòng", first.Room), ("Lý do", reason))}
+                    {refunds}
+                    <p style="margin:6px 0 0;font-size:13px;line-height:1.6;color:#4b5563;">Theo dõi khoản hoàn ở mục Vé Của Tôi hoặc Tra Cứu Vé trên web.</p>
+                    """;
+                return new TicketMail(group.Key, $"Suất chiếu {first.Movie} — {Time(first.StartsAtUtc)} đã bị hủy",
+                    Layout("Suất chiếu đã bị hủy", body, settings));
+            }).ToArray();
+    }
+
+    // Hồ sơ tạo từ Facebook không có email thì đang mang email giữ chỗ, gửi tới đó không ai nhận.
+    private static string? Recipient(string? accountEmail, string? memberEmail) =>
+        new[] { accountEmail?.Trim(), memberEmail?.Trim() }.FirstOrDefault(CustomerAuthService.CanReceiveMail);
+
+    private static string Html(string? text) => WebUtility.HtmlEncode(text ?? string.Empty);
+
+    private static string Money(decimal value) => value.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + "đ";
+
+    private static string Time(DateTime utc) =>
+        new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(CinemaLocalTime.Offset).ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+    private static string Table(params (string Label, string? Value)[] rows) =>
+        "<table style=\"width:100%;border-collapse:collapse;margin-bottom:16px;font-size:14px;\">" +
+        string.Concat(rows.Where(row => !string.IsNullOrWhiteSpace(row.Value)).Select(row =>
+            $"<tr><td style=\"padding:6px 12px 6px 0;color:#6b7280;white-space:nowrap;vertical-align:top;\">{row.Label}</td>" +
+            $"<td style=\"padding:6px 0;font-weight:600;\">{Html(row.Value)}</td></tr>")) + "</table>";
+
+    private static string Layout(string heading, string body, CustomerCinemaSettingsDto settings) => $"""
+        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:16px;background:#ffffff;color:#111827;">
+            <div style="font-size:13px;font-weight:700;color:#7c3aed;margin-bottom:8px;">{Html(settings.CinemaName)}</div>
+            <h2 style="margin:0 0 12px;font-size:20px;">{heading}</h2>
+            {body}
+            <p style="margin:16px 0 0;font-size:12px;color:#6b7280;">{Html(settings.Address)} · Hotline {Html(settings.Hotline)}</p>
+        </div>
+        """;
+}

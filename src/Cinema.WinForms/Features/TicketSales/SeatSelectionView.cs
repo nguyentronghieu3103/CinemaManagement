@@ -39,7 +39,7 @@ public partial class SeatSelectionView : UserControl
         ResetSelection();
         currentShowtime = selection;
         layoutSeats = map?.Seats ?? [];
-        string room = SeatSelectionContext.RoomCaption(selection.Showtime.Room);
+        string room = SeatSelectionContext.RoomCaption(map?.AuditoriumName ?? selection.Showtime.Room);
         lblShowtime.Text = $"{selection.MovieTitle}  ·  {room}  ·  {selection.Showtime.Format}";
         lblShowtimeDate.Text = $"{selection.Showtime.StartsAt:dd/MM/yyyy  ·  HH:mm}";
         var seats = map?.Seats.Select(seat => new AuditoriumSeat(seat.SeatId, seat.Row, seat.Column, seat.Code,
@@ -48,10 +48,10 @@ public partial class SeatSelectionView : UserControl
                 "VIP" => SeatType.Vip,
                 "Sweetbox" => SeatType.Couple,
                 _ => SeatType.Standard
-            }, seat.Price.GetValueOrDefault(), seat.Availability, seat.Price.HasValue)).ToArray() ?? [];
+            }, seat.Price.GetValueOrDefault(), seat.Availability, seat.Price.HasValue, seat.ColumnSpan)).ToArray() ?? [];
 
         seatMap.Visible = seats.Length > 0;
-        seatMap.SetSeats(seats, map?.RowCount ?? 0, map?.ColumnCount ?? 0);
+        seatMap.SetSeats(seats, map?.RowCount ?? 0, map?.ColumnCount ?? 0, map?.ScreenType);
         selectionId = Guid.NewGuid();
         if (restoreSeats is not null)
         {
@@ -196,6 +196,14 @@ internal sealed record SeatSelectionContext(
     Guid SelectionId,
     PosSeatHold? Hold = null)
 {
+    /// <summary>Đơn chỉ bán bắp nước: không có suất chiếu và ghế.</summary>
+    internal static SeatSelectionContext CounterSale { get; } = new(new ShowtimeSelectedEventArgs(0, "Chỉ bán bắp nước",
+        new ShowtimeOption(0, default, string.Empty, string.Empty, 0, 0)), [], Guid.Empty);
+
+    internal bool IsCounterSale => Seats.Count == 0;
+
+    internal int? ShowtimeId => IsCounterSale ? null : Showtime.Showtime.Id;
+
     internal decimal TicketSubtotal => Hold?.TicketSubtotal ?? Seats.Sum(seat => seat.Price);
 
     internal int PlaceCount => Seats.Sum(seat => seat.Places);

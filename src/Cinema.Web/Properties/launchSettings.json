@@ -22,7 +22,7 @@
     "desktop-api": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "launchBrowser": false,
+      "launchBrowser": true,
       "applicationUrl": "https://localhost:7280",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",

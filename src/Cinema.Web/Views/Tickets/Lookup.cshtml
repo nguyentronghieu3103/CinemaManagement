@@ -1,0 +1,377 @@
+@{
+    ViewData["Title"] = "Tra Cứu Vé Điện Tử";
+    var initCode = ViewBag.InitialCode as string ?? "";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Tra Cứu Vé</li>
+        </ol>
+    </nav>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <div class="surface-box p-4 mb-4">
+                <h1 class="h4 fw-extrabold text-primary-theme mb-1" data-i18n="lookup_title">Tra Cứu Vé Điện Tử</h1>
+                <p class="small text-secondary-theme mb-3">Nhập mã vé (VD: <code>VE-...</code>), mã đơn (<code>WEB-...</code>) hoặc số điện thoại đặt vé để kiểm tra trạng thái và mở mã QR vào rạp.</p>
+
+                <div class="d-flex gap-2 mb-2">
+                    <input type="text" id="lookupInput" aria-label="Mã vé, mã đơn hoặc số điện thoại" class="form-control form-control-theme" placeholder="Nhập mã vé, mã đơn hoặc số điện thoại..." value="@initCode" onkeydown="if(event.key==='Enter') runLookup()" />
+                    <button type="button" class="btn-brand px-4 flex-shrink-0" onclick="runLookup()">
+                        <i class="bi bi-search"></i>Tra Cứu
+                    </button>
+                </div>
+                <div class="small text-muted-theme">
+                    Bạn đã đăng nhập? Xem nhanh toàn bộ vé đã đặt tại <a href="/Account/Profile?tab=tickets" class="text-brand fw-semibold text-decoration-none">Vé Của Tôi →</a>
+                </div>
+            </div>
+
+            <div id="lookupPending" class="surface-box p-3 mb-4 d-none"></div>
+            <div id="lookupResult" style="overflow-wrap: anywhere; word-break: break-word;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL MUA THÊM COMBO BẮP NƯỚC GẮN VÀO MÃ VÉ -->
+<div class="modal fade" id="addComboModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0">
+                        <i class="bi bi-cup-straw me-2 text-brand"></i>Mua Thêm Combo Bắp Nước — <span id="addComboTicketCode">VE882194</span>
+                    </h5>
+                    <div class="small text-secondary-theme">Combo sẽ được gắn trực tiếp vào cùng mã QR vé của bạn để nhận nhanh tại quầy bắp nước.</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-4" id="addComboGrid"></div>
+                <div class="subtle-box p-3 d-flex flex-wrap justify-content-between align-items-center gap-2" id="addComboFooter">
+                    <div class="tabular-nums">
+                        <span class="small text-secondary-theme me-2">Tổng tiền combo thêm:</span>
+                        <strong class="fs-5 text-brand" id="addComboTotal">0đ</strong>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn-outline-theme" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn-brand px-4" onclick="confirmAddCombos()">
+                            <i class="bi bi-check2-circle"></i>Xác Nhận &amp; Gắn Vào Vé
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="refundConfirmModal" tabindex="-1" aria-labelledby="refundConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content surface-box">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-primary-theme" id="refundConfirmTitle">Gửi yêu cầu hoàn tiền?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body small text-primary-theme" id="refundConfirmBody"></div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn-outline-theme btn-sm" data-bs-dismiss="modal">Không hoàn</button>
+                <button type="button" class="btn-brand btn-sm" id="btnSendRefund" onclick="sendTicketRefund()">Gửi yêu cầu</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let currentFoundTicket = null;
+
+    function downloadCurrentLookupTicket() {
+        if (currentFoundTicket?.qrPayload && window.StorylineTicketExport) {
+            window.StorylineTicketExport.downloadPng({ ...currentFoundTicket, qrToken: currentFoundTicket.qrPayload });
+        }
+    }
+
+    function copyTicketCode(code) {
+        if (navigator.clipboard) navigator.clipboard.writeText(code);
+        window.StorylineToast.show(`Đã sao chép mã vé ${code}`, "success");
+    }
+
+    let lookupDbCombos = [];
+
+    async function runLookup() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const q = document.getElementById("lookupInput").value.trim();
+        const box = document.getElementById("lookupResult");
+        if (!q) { box.innerHTML = `<div class="surface-box p-4 text-center text-brand small">Vui lòng nhập mã vé hoặc số điện thoại.</div>`; return; }
+
+        box.innerHTML = `<div class="surface-box p-4 text-center text-muted-theme"><div class="spinner-border spinner-border-sm text-brand me-2"></div>Đang tra cứu vé trên hệ thống...</div>`;
+
+        let tk = null;
+        try {
+            const res = await fetch(`/api/customer/tickets/lookup?q=${encodeURIComponent(q)}`);
+            if (res.ok) {
+                tk = await res.json();
+            }
+        } catch {}
+
+        currentFoundTicket = tk ? { ...tk, isRealDb: true } : null;
+        if (!tk) {
+            document.getElementById("lookupPending").classList.add("d-none");
+            box.innerHTML = `<div class="surface-box p-4 text-center text-secondary-theme">Không tìm thấy vé khớp với <strong>${esc(q)}</strong> trên hệ thống. Hãy kiểm tra lại mã vé (VD: <code>VE-...</code>) hoặc đăng nhập để tra cứu đơn của bạn bằng số điện thoại.</div>`;
+            return;
+        }
+
+        renderFoundTicket(currentFoundTicket);
+        showPendingAddOn();
+    }
+
+    function showPendingAddOn() {
+        return window.StorylinePendingPayments.render(document.getElementById("lookupPending"), {
+            match: p => p.isAddOn && p.orderId === currentFoundTicket?.orderId
+        });
+    }
+
+    function renderFoundTicket(tk) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const box = document.getElementById("lookupResult");
+        const isCheckedIn = tk.status.includes("Đã vào rạp");
+        const isRefundPending = tk.status.includes("Chờ duyệt") || tk.status.includes("Chờ hoàn tiền");
+        const isRefunded = tk.status.includes("Đã hoàn");
+        const isPast = tk.status.includes("Đã qua giờ chiếu") || tk.status.includes("Đã hết giờ vào rạp");
+        const badgeCls = isCheckedIn || isPast ? "bg-secondary" : isRefundPending ? "bg-warning text-dark" : isRefunded ? "bg-danger" : "bg-success";
+        const canAdd = tk.isRealDb ? tk.canAddCombo : (!isCheckedIn && !isRefundPending && !isRefunded);
+        const canRefund = tk.isRealDb ? tk.canRequestRefund : (!isCheckedIn && !isRefundPending && !isRefunded);
+
+        box.innerHTML = `
+            <div class="surface-box p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <div>
+                        <div class="small text-muted-theme">MÃ VÉ ĐIỆN TỬ ${tk.orderCode ? `· ĐƠN ${esc(tk.orderCode)}` : ''}</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-bold fs-5 text-primary-theme tabular-nums">${esc(tk.code)}</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" style="font-size:0.72rem;" onclick="copyTicketCode('${esc(tk.code)}')" title="Sao chép mã vé">
+                                <i class="bi bi-copy me-1"></i>Copy
+                            </button>
+                        </div>
+                    </div>
+                    <span class="badge ${badgeCls} px-3 py-2">${esc(tk.status)}</span>
+                </div>
+
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-7">
+                        <h5 class="fw-bold text-primary-theme mb-1">${esc(tk.movie)}</h5>
+                        <div class="small text-secondary-theme mb-3">${esc(tk.format)} · Phân loại ${esc(tk.age)}</div>
+                        <div class="small d-flex flex-column gap-1 tabular-nums">
+                            <div><span class="text-muted-theme">Suất chiếu:</span> <strong class="text-primary-theme">${esc(tk.time)} · ${esc(tk.date)}</strong></div>
+                            <div><span class="text-muted-theme">Phòng chiếu:</span> <strong class="text-primary-theme">${esc(tk.room)}</strong></div>
+                            <div><span class="text-muted-theme">Ghế ngồi:</span> <strong class="text-brand">${esc(tk.seats.join(", "))}</strong></div>
+                            ${tk.combos && tk.combos.length ? `<div><span class="text-muted-theme">Bắp nước đi kèm:</span> <strong class="text-primary-theme">${tk.combos.map(c => `${esc(c.name)} ×${c.qty}`).join(", ")}</strong></div>` : ''}
+                            <div><span class="text-muted-theme">Tổng thanh toán:</span> <strong class="text-primary-theme">${(tk.total || 0).toLocaleString("vi-VN")}đ</strong></div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            ${tk.qrPayload ? `<button type="button" class="btn-brand btn-sm" onclick="downloadCurrentLookupTicket()">
+                                <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
+                            </button>` : ''}
+                            ${canAdd ? `<button type="button" class="btn-outline-theme btn-sm" onclick="openAddComboModal()"><i class="bi bi-cup-straw me-1 text-brand"></i>Mua Thêm Bắp Nước</button>` : ''}
+                            <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()">
+                                <i class="bi bi-printer me-1"></i>In Vé
+                            </button>
+                            ${canRefund ? `<button type="button" class="btn-outline-theme btn-sm" onclick="requestTicketRefund()"><i class="bi bi-arrow-counterclockwise me-1"></i>Yêu Cầu Hoàn Vé</button>` : ''}
+                            ${tk.canWithdrawRefund ? `<button type="button" class="btn-brand btn-sm" onclick="withdrawTicketRefund(${Number(tk.orderId)}, this)"><i class="bi bi-arrow-return-left me-1"></i>Rút yêu cầu</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="col-md-5 text-center">
+                        <div class="p-3 bg-white rounded-3 border d-inline-block">
+                            <img id="lookupTicketQr" alt="Mã QR vé ${esc(tk.code)}" width="150" height="150" class="rounded-2" />
+                            <div class="small text-muted mt-1">${tk.qrPayload ? "Quét tại cổng soát vé POS" : tk.canWithdrawRefund ? "Mã QR tạm ẩn trong lúc chờ duyệt hoàn. Rút yêu cầu để dùng lại vé." : "Vé không còn dùng để vào cổng."}</div>
+                        </div>
+                    </div>
+                </div>
+                ${(tk.addOns || []).map(addOn => `
+                    <div class="border-top mt-3 pt-2 small">
+                        <strong>Bắp nước mua thêm · ${esc(addOn.orderCode)}</strong>
+                        <div>${addOn.products.map(item => esc(item.name) + " ×" + item.qty).join(", ")}</div>
+                        <div>${addOn.total.toLocaleString("vi-VN")}đ · ${esc(addOn.status)}</div>
+                        ${addOn.refundNote ? `<div class="text-secondary-theme">${esc(addOn.refundNote)}</div>` : ''}
+                        ${addOn.canWithdrawRefund ? `<button type="button" class="btn-outline-theme btn-sm mt-1" onclick="withdrawTicketRefund(${Number(addOn.orderId)}, this)">Rút yêu cầu</button>` : ''}
+                        ${addOn.canRequestRefund ? '<button type="button" class="btn-outline-theme btn-sm mt-1" onclick="requestTicketRefund(' + Number(addOn.orderId) + ')">Yêu cầu hoàn combo</button>' : ''}
+                    </div>`).join("")}
+                ${isRefundPending && (tk.status.includes("Suất đã hủy") || tk.status.includes("Ghế bị khóa")) ? `<div class="small mt-3 text-warning fw-semibold"><i class="bi bi-hourglass-split me-1"></i>${tk.status.includes("Ghế bị khóa") ? "Ghế của bạn không dùng được nên rạp" : "Rạp đã hủy suất chiếu này và"} sẽ hoàn toàn bộ tiền cho bạn.${tk.disruptionReason ? ` Lý do: ${esc(tk.disruptionReason)}` : ""}${/[.!?]$/.test(tk.disruptionReason || ".") ? "" : "."} Bạn không cần gửi yêu cầu${tk.refundRequestCode ? ` (mã ${esc(tk.refundRequestCode)})` : ''}.</div>` : ''}
+                ${tk.refundNote ? `<div class="small mt-3 fw-semibold ${isRefunded ? "text-success" : "text-brand"}"><i class="bi bi-cash-coin me-1"></i>${isRefundPending && tk.refundRequestCode ? `Yêu cầu hoàn ${esc(tk.refundRequestCode)}. ` : ""}${esc(tk.refundNote)}</div>` : ''}
+            </div>
+        `;
+        const lookupQr = box.querySelector("#lookupTicketQr");
+        if (tk.qrPayload) window.StorylineQr.show(lookupQr, tk.qrPayload);
+        else lookupQr.hidden = true;
+    }
+
+    let refundOrderId = null;
+    let refundExpected = 0;
+
+    // Hỏi lại trước khi gửi: phí, số tiền nhận được và bắp nước mua thêm được hoàn cùng.
+    function requestTicketRefund(orderId = currentFoundTicket?.orderId) {
+        const tk = currentFoundTicket;
+        if (!tk) return;
+        const esc = window.StorylineValidator.escapeHtml;
+        const money = value => value.toLocaleString("vi-VN") + "đ";
+        const wholeTicket = orderId === tk.orderId;
+        const addOns = (tk.addOns || []).filter(a => a.canRequestRefund && (wholeTicket || a.orderId === orderId));
+        const kept = wholeTicket ? (tk.addOns || []).filter(a => a.status === "Đã giao") : [];
+        const row = (label, value) => `<div class="d-flex justify-content-between gap-3 py-1"><span>${label}</span><strong class="tabular-nums text-nowrap">${value}</strong></div>`;
+        refundOrderId = orderId;
+        refundExpected = (wholeTicket ? tk.refundNetAmount : 0) + addOns.reduce((sum, a) => sum + a.total, 0);
+        document.getElementById("refundConfirmBody").innerHTML = `
+            ${wholeTicket ? row(`Đơn vé ${esc(tk.orderCode)} (ghế ${esc(tk.seats.join(", "))})`, money(tk.total)) + row("Phí hoàn vé", "−" + money(tk.total - tk.refundNetAmount)) : ""}
+            ${addOns.map(a => row(`Bắp nước mua thêm ${esc(a.orderCode)}`, money(a.total))).join("")}
+            <div class="border-top mt-2 pt-2 fs-6 text-brand">${row("Bạn nhận được", money(refundExpected))}</div>
+            ${kept.length ? `<div class="text-muted-theme mt-2">Bắp nước đã giao thì không được hoàn: ${kept.map(a => esc(a.orderCode)).join(", ")}.</div>` : ""}
+            <div class="text-secondary-theme mt-2">${wholeTicket
+                ? "Trong lúc chờ duyệt, vé không qua cổng được. Bạn có thể rút yêu cầu khi rạp chưa duyệt."
+                : "Vé của bạn vẫn dùng bình thường. Bạn có thể rút yêu cầu khi rạp chưa duyệt."}</div>`;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("refundConfirmModal")).show();
+    }
+
+    async function sendTicketRefund() {
+        const button = document.getElementById("btnSendRefund");
+        button.disabled = true;
+        await postRefund("/api/customer/tickets/refund", "Đã gửi yêu cầu hoàn tiền.",
+            { orderId: refundOrderId, reason: "Khách hàng yêu cầu hoàn tiền trực tuyến", expectedAmount: refundExpected });
+        button.disabled = false;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("refundConfirmModal")).hide();
+    }
+
+    async function withdrawTicketRefund(orderId, button) {
+        button.disabled = true;
+        await postRefund(`/api/customer/tickets/refund/${orderId}/withdraw`, "Đã rút yêu cầu hoàn tiền.");
+        button.disabled = false;
+    }
+
+    async function postRefund(url, done, body) {
+        try {
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                window.StorylineToast.show("Vui lòng đăng nhập đúng tài khoản chủ vé.", "info");
+                window.StorylineAuth.goLogin();
+                return;
+            }
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Chưa thực hiện được. Vui lòng thử lại.", "error");
+                return;
+            }
+            currentFoundTicket = { ...data, isRealDb: true };
+            renderFoundTicket(currentFoundTicket);
+            window.StorylineToast.show(done, "success");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
+    }
+
+    const addComboQty = {};
+
+    async function openAddComboModal() {
+        if (!currentFoundTicket) return;
+        const esc = window.StorylineValidator.escapeHtml;
+        document.getElementById("addComboTicketCode").innerText = currentFoundTicket.code;
+
+        let loaded = false;
+        lookupDbCombos = [];
+        try {
+            const r = await fetch("/api/customer/tickets/combos");
+            if (r.ok) { lookupDbCombos = await r.json(); loaded = true; }
+        } catch {}
+
+        document.getElementById("addComboFooter").classList.toggle("d-none", !lookupDbCombos.length);
+        lookupDbCombos.forEach(c => addComboQty[String(c.productId)] = 0);
+        document.getElementById("addComboGrid").innerHTML = !lookupDbCombos.length
+            ? `<div class="col-12 text-center text-muted-theme py-4">${loaded ? "Hiện chưa bán bắp nước" : "Chưa tải được danh sách bắp nước. Vui lòng thử lại."}</div>`
+            : lookupDbCombos.map(c => {
+            const key = String(c.productId);
+            return `
+            <div class="col-md-4 col-sm-6">
+                <div class="combo-photo-card">
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="combo-photo-img" loading="lazy" />
+                    <div class="p-3 d-flex flex-column flex-grow-1">
+                        <div class="fw-bold text-primary-theme small mb-1">${esc(c.name)}</div>
+                        <div class="text-secondary-theme mb-2" style="font-size: 0.74rem;">${esc(c.desc)}</div>
+                        <div class="fw-bold text-brand small tabular-nums mb-2">${c.price.toLocaleString("vi-VN")}đ</div>
+                        <div class="d-flex align-items-center gap-2 mt-auto">
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${key}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums small" id="addQty_${key}">0</span>
+                            <button type="button" class="btn-outline-theme py-0 px-2" onclick="adjAddCombo('${key}', 1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+        updateAddComboTotal();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("addComboModal")).show();
+    }
+
+    function adjAddCombo(id, delta) {
+        const key = String(id);
+        addComboQty[key] = Math.max(0, Math.min(10, (addComboQty[key] || 0) + delta));
+        const el = document.getElementById(`addQty_${key}`);
+        if (el) el.innerText = addComboQty[key];
+        updateAddComboTotal();
+    }
+
+    function updateAddComboTotal() {
+        let sum = 0;
+        lookupDbCombos.forEach(c => sum += (addComboQty[String(c.productId)] || 0) * c.price);
+        document.getElementById("addComboTotal").innerText = sum.toLocaleString("vi-VN") + "đ";
+        return sum;
+    }
+
+    async function confirmAddCombos() {
+        if (!currentFoundTicket) return;
+        const payload = lookupDbCombos
+            .map(c => ({ productId: c.productId, quantity: addComboQty[String(c.productId)] || 0 }))
+            .filter(x => x.quantity > 0);
+        if (!payload.length) {
+            window.StorylineToast.show("Vui lòng chọn ít nhất 1 combo bắp nước.", "error");
+            return;
+        }
+        try {
+            const res = await fetch("/api/customer/tickets/add-combos", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ orderId: currentFoundTicket.orderId, combos: payload })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                window.StorylineToast.show("Vui lòng đăng nhập đúng tài khoản chủ vé để mua thêm bắp nước!", "info");
+                window.StorylineAuth.goLogin();
+                return;
+            }
+            if (!res.ok) {
+                window.StorylineToast.show(data.message || "Không thể mua thêm combo.", "error");
+                showPendingAddOn();
+                return;
+            }
+            if (res.status === 202 && data.checkoutUrl) {
+                window.location.assign(data.checkoutUrl);
+                return;
+            }
+            window.StorylineToast.show("Chưa nhận được phiên thanh toán.", "error");
+        } catch {
+            window.StorylineToast.show("Lỗi kết nối máy chủ.", "error");
+        }
+    }
+
+    // Quay lại từ trang VNPAY thì trình duyệt có thể hiện lại trang cũ: tải lại để thấy đơn đang chờ
+    window.addEventListener("pageshow", e => { if (e.persisted) window.location.reload(); });
+
+    document.addEventListener("DOMContentLoaded", function () {
+        if (document.getElementById("lookupInput").value.trim()) {
+            runLookup();
+        }
+    });
+</script>
+}

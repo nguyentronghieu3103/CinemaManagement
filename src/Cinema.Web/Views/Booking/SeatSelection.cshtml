@@ -1,0 +1,1449 @@
+@{
+    ViewData["Title"] = "Đặt Vé & Chọn Ghế";
+    var showtimeId = (int)(ViewBag.ShowtimeId ?? 0);
+    var requiresShowtime = Context.Request.Query.ContainsKey("showtimeId");
+    var movieId = ViewBag.MovieId as string ?? "1";
+    var showtime = ViewBag.Showtime as string;
+    if (string.IsNullOrWhiteSpace(showtime) || showtime.Equals("undefined", StringComparison.OrdinalIgnoreCase) || showtime.Equals("null", StringComparison.OrdinalIgnoreCase))
+        showtime = "19:30";
+    var room = ViewBag.Room as string;
+    if (string.IsNullOrWhiteSpace(room) || room.Equals("undefined", StringComparison.OrdinalIgnoreCase) || room.Equals("null", StringComparison.OrdinalIgnoreCase))
+        room = "Phòng 01";
+    var date = ViewBag.Date as string;
+    if (string.IsNullOrWhiteSpace(date) || date.Equals("undefined", StringComparison.OrdinalIgnoreCase) || date.Equals("null", StringComparison.OrdinalIgnoreCase))
+        date = DateTime.Today.ToString("dd/MM/yyyy");
+}
+
+<div class="container-xl"><div id="bookingPending" class="surface-box p-3 mt-4 d-none"></div></div>
+<div id="bookingLoadError" class="container-xl py-4 d-none">
+    <div class="surface-box p-5 text-center" role="alert">
+        <i class="bi bi-calendar-x fs-1 text-muted-theme d-block mb-3"></i>
+        <h5 id="bookingLoadErrorTitle" class="fw-bold text-primary-theme mb-3"></h5>
+        <a href="/Showtimes" class="btn-brand">Xem Lịch Chiếu</a>
+    </div>
+</div>
+<div id="bookingPage" class="container-xl py-4 pb-5 mb-4 @(requiresShowtime ? "d-none" : "")">
+    <!-- Stepper + Countdown -->
+    <div class="surface-box p-3 mb-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2">
+            <span class="step-chip active" id="st1" data-i18n="bk_step1">1. Chọn Ghế</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st2" data-i18n="bk_step2">2. Bắp Nước</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st3" data-i18n="bk_step3">3. Thanh Toán</span>
+            <i class="bi bi-chevron-right small text-muted-theme"></i>
+            <span class="step-chip" id="st4" data-i18n="bk_step4">4. Vé Điện Tử</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small text-secondary-theme" data-i18n="bk_hold">Thời gian giữ ghế:</span>
+            <span class="badge bg-secondary fs-6 tabular-nums px-3 py-2" id="bkCountdown" title="Thời gian giữ ghế được áp dụng theo cấu hình của rạp">--:--</span>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <!-- BƯỚC 1: SƠ ĐỒ GHẾ 3D/2D ĐẦY ĐỦ 6 LOẠI TRẠNG THÁI (GIỮ NGUYÊN BỐ CỤC ĐẸP) -->
+            <div id="bkStep1" class="surface-box p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <span class="small fw-bold text-secondary-theme"><i class="bi bi-grid-3x3-gap-fill me-1 text-brand"></i>Chọn ghế (tối đa 8 ghế)</span>
+                        <label class="form-check form-switch m-0 d-inline-flex align-items-center gap-2 small fw-semibold text-primary-theme" style="cursor:pointer;">
+                            <input class="form-check-input m-0" type="checkbox" id="chkAutoFpv" checked />
+                            <span>Vào 3D 360° khi bấm ghế</span>
+                        </label>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span class="small text-muted-theme d-none d-md-inline">Gợi ý ghế đẹp:</span>
+                        <button type="button" class="filter-pill py-1 px-2" onclick="autoPickBestSeats(2)" title="Tự chọn 2 ghế VIP liền kề gần tâm nhất">
+                            <i class="bi bi-stars me-1 text-brand"></i>2 ghế
+                        </button>
+                        <button type="button" class="filter-pill py-1 px-2" onclick="autoPickBestSeats(4)" title="Tự chọn 4 ghế VIP liền kề gần tâm nhất">
+                            <i class="bi bi-stars me-1 text-brand"></i>4 ghế
+                        </button>
+                        <button type="button" class="filter-pill" onclick="open3dSeatModal(activeSeat)" style="border-color: var(--brand-primary); color: var(--brand-primary);">
+                            <i class="bi bi-badge-3d-fill me-1"></i>Góc Nhìn 3D 360°
+                        </button>
+                        <button type="button" class="filter-pill active" id="btnToggle3dAuditorium" onclick="toggleAuditorium3D()">
+                            <i class="bi bi-box me-1"></i>Phòng Chiếu 3D: BẬT
+                        </button>
+                    </div>
+                </div>
+
+                <div class="auditorium-3d-wrap is-3d" id="auditorium3dWrap">
+                    <div class="auditorium-3d-inner">
+                        <div class="text-center mb-4">
+                            <div class="cinema-screen-bar"></div>
+                            <div class="small fw-bold text-muted-theme" style="letter-spacing: 0.2em;">MÀN HÌNH CHIẾU</div>
+                        </div>
+                        <div class="seat-grid" id="seatGrid"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-center flex-wrap gap-3 mt-4 pt-3 border-top small text-secondary-theme" style="border-color: var(--border-color) !important;">
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-std" style="width:18px;height:18px;cursor:default;"></span><span id="legStd">Thường 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-vip" style="width:18px;height:18px;cursor:default;"></span><span id="legVip">VIP 105k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-pair" style="width:28px;height:18px;cursor:default;"></span><span id="legPair">Sweetbox 220k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1" id="legAccWrap"><span class="seat-btn seat-access" style="width:18px;height:18px;cursor:default;"><i class="bi bi-person-wheelchair" style="font-size: 0.65rem;"></i></span><span id="legAcc">Xe lăn 85k</span></span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-picked" style="width:18px;height:18px;cursor:default;"></span>Đang chọn</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-held" style="width:18px;height:18px;cursor:default;"></span>Đang giữ</span>
+                    <span class="d-inline-flex align-items-center gap-1"><span class="seat-btn seat-taken" style="width:18px;height:18px;cursor:default;">×</span>Đã bán</span>
+                </div>
+            </div>
+
+            <!-- BƯỚC 2: COMBO BẮP NƯỚC & ĐỒ ĂN NHẸ -->
+            <div id="bkStep2" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-1">Chọn Bắp Nước &amp; Đồ Ăn Nhẹ</h5>
+                <p class="small text-secondary-theme mb-4">Đặt trước để nhận nhanh tại quầy bắp nước bằng mã QR vé của bạn.</p>
+                <div class="row g-3" id="combosGrid"></div>
+            </div>
+
+            <!-- BƯỚC 3: THANH TOÁN TRỰC TUYẾN + VOUCHER + ĐIỂM HỘI VIÊN -->
+            <div id="bkStep3" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-3">Thanh Toán Trực Tuyến &amp; Ưu Đãi</h5>
+                <div class="row g-4 align-items-start">
+                    <div class="col-md-6">
+                        <p class="small text-secondary-theme">Đơn có số tiền phải trả sẽ chuyển sang VNPAY Sandbox. Vé được xuất khi máy chủ xác nhận giao dịch.</p>
+
+                        <!-- Ô nhập mã ưu đãi / Voucher -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="voucherInput">Mã ưu đãi / Voucher</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" id="voucherInput" class="form-control form-control-theme text-uppercase" placeholder="Nhập mã giảm giá..." />
+                                <button type="button" class="btn-outline-theme px-3 flex-shrink-0" onclick="applyVoucherCode()">Áp Dụng</button>
+                            </div>
+                            <div class="small text-muted-theme mt-1">Mã đã đổi điểm nằm ở <a href="/Account/Profile?tab=rewards" target="_blank" class="text-brand">Ưu đãi của tôi</a>.</div>
+                            <div id="voucherStatus" class="small mt-1 d-none fw-semibold"></div>
+                        </div>
+
+                        <!-- Dùng điểm hội viên (chỉ bật khi đã đăng nhập & đủ điểm) -->
+                        <div class="form-check p-3 rounded-3 mb-3" id="memberPointsBox" style="background: var(--brand-primary-soft); border: 1px dashed var(--brand-primary);">
+                            <input class="form-check-input ms-0 me-2" type="checkbox" id="chkPoints" onchange="refreshPaymentQuote()" />
+                            <label class="form-check-label small fw-semibold text-primary-theme" for="chkPoints" id="lblMemberPoints">
+                                Dùng điểm giảm tiền vé theo bội số 100 điểm
+                            </label>
+                        </div>
+
+                        <label class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="chkFreeTicket" onchange="refreshPaymentQuote()" />
+                            <span class="form-check-label">Dùng một quyền vé 2D miễn phí do Quản lý đổi giúp</span>
+                        </label>
+
+                        <div id="ageAlert" class="alert alert-danger py-2 small d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Phim phân loại <strong id="ageAlertCode"></strong>: Vui lòng mang CCCD/VNeID khi vào rạp.
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- BƯỚC 4: VÉ ĐIỆN TỬ -->
+            <div id="bkStep4" class="surface-box p-4 d-none text-center">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 56px; height: 56px; background: var(--brand-green-soft); color: var(--brand-green);">
+                    <i class="bi bi-check-lg fs-2"></i>
+                </div>
+                <h4 class="fw-bold text-primary-theme mb-1">Đặt Vé Thành Công!</h4>
+                <p class="small text-secondary-theme mb-4">Vé đã được lưu vào mục Tra Cứu Vé &amp; Tài Khoản Hội Viên.</p>
+                <div class="subtle-box p-4 text-start mx-auto" style="max-width: 440px;">
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                        <strong class="text-primary-theme">STORYLINE E-TICKET</strong>
+                        <span class="badge bg-galaxy" id="doneCode">VE990128</span>
+                    </div>
+                    <div class="fw-bold fs-5 text-primary-theme mb-1" id="doneMovie"></div>
+                    <div class="small text-secondary-theme mb-3" id="doneInfo"></div>
+                    <div class="text-center p-3 bg-white rounded-3 mb-3">
+                        <img id="doneQrImg" alt="Mã QR vé điện tử" width="150" height="150" class="rounded-2" />
+                        <div class="small text-muted mt-1">Quét mã QR thật tại cổng soát vé POS</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn-outline-theme flex-fill" onclick="downloadBookedTicketPng()">
+                            <i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)
+                        </button>
+                        <a href="/Tickets/Lookup" id="btnViewLookup" class="btn-outline-theme flex-fill">Tra Cứu Vé</a>
+                        <a href="/" class="btn-brand flex-fill">Về Trang Chủ</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: TÓM TẮT + THẺ XEM GÓC NHÌN 3D 360° TỪ GHẾ ĐÃ CHỌN -->
+        <div class="col-lg-4">
+            <div class="surface-box p-4 booking-summary">
+                <div class="d-flex gap-3 pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <img id="sumPoster" src="" alt="Poster" class="rounded-3" style="width: 66px; height: 96px; object-fit: cover;" />
+                    <div>
+                        <span class="badge bg-galaxy mb-1" id="sumAge">C13</span>
+                        <div class="fw-bold text-primary-theme" id="sumTitle"></div>
+                        <div class="small text-secondary-theme" id="sumMeta">@room · @showtime @(string.IsNullOrEmpty(date) ? "" : $"({date})")</div>
+                    </div>
+                </div>
+
+                <!-- KHUNG PREVIEW GÓC NHÌN 3D 360° GHẾ BẠN CHỌN -->
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center small mb-2">
+                        <span class="fw-bold text-primary-theme"><i class="bi bi-badge-3d-fill me-1 text-brand"></i>Góc nhìn 3D 360° ghế chọn</span>
+                        <span class="badge bg-galaxy tabular-nums" id="viewSeatCode">Chưa chọn</span>
+                    </div>
+
+                    <div class="fpv-cinema-room mb-2" id="fpvSidebarCard" onclick="open3dSeatModal(activeSeat)" title="Bấm để vào Phòng Chiếu 3D 360°">
+                        <span class="fpv-expand-badge d-none" id="miniFpvExpandBadge"><i class="bi bi-badge-3d me-1"></i>Vào 3D 360°</span>
+                        <div class="fpv-photo-rig d-none" id="miniFpvRig">
+                            <img src="/images/fpv/fpv-center.jpg" alt="Góc nhìn ghế" class="fpv-photo-bg" id="miniFpvImg" />
+                            <div class="fpv-projected-screen" id="miniFpvScreen"></div>
+                        </div>
+                        <div class="d-flex flex-column align-items-center justify-content-center text-center h-100 px-3" id="miniFpvEmpty" style="background: radial-gradient(ellipse at center, #1e1b4b 0%, #070514 90%);">
+                            <i class="bi bi-badge-3d-fill fs-2 mb-2" style="color: #c084fc;"></i>
+                            <div class="small fw-bold text-white mb-1">Chưa chọn ghế</div>
+                            <div style="font-size: 0.74rem; color: rgba(226,232,240,0.78);">Bấm vào ghế trên sơ đồ để bay vào phòng chiếu 3D 360° thực tế.</div>
+                        </div>
+                        <div class="fpv-hud d-none" id="fpvHud">View from F07 · Chuẩn VIP</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-1 mb-2 d-none" id="pickedFpvChips"></div>
+                    <div class="small text-muted-theme mb-2" id="viewSeatDesc">Chọn 1 ghế trên sơ đồ để trải nghiệm góc nhìn 3D 360° từ ghế của bạn.</div>
+                    <button type="button" class="btn-outline-theme w-100 py-1 small" onclick="open3dSeatModal(activeSeat)">
+                        <i class="bi bi-badge-3d-fill me-1"></i>Đi Vào Phòng Chiếu 3D 360°
+                    </button>
+                </div>
+
+                <div class="small d-flex flex-column gap-2 pb-3 mb-3 border-bottom tabular-nums" style="border-color: var(--border-color) !important;">
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Ghế đã chọn</span><strong class="text-primary-theme text-end" id="sumSeats">Chưa chọn</strong></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Tiền vé</span><span class="text-primary-theme" id="sumTicket">0đ</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-secondary-theme">Bắp nước</span><span class="text-primary-theme" id="sumCombo">0đ</span></div>
+                    <div class="d-flex justify-content-between d-none" id="sumVoucherRow"><span class="text-success" id="sumVoucherLbl">Mã ưu đãi</span><span class="text-success" id="sumVoucherVal">-0đ</span></div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-baseline mb-4 tabular-nums">
+                    <span class="fw-bold text-primary-theme">Tổng cộng</span>
+                    <strong class="fs-4 text-brand" id="sumTotal">0đ</strong>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn-outline-theme" id="btnPrev" onclick="goStep(curStep - 1)" style="display: none;">Quay Lại</button>
+                    <button type="button" class="btn-brand flex-fill" id="btnNext" onclick="nextStep()">Tiếp Tục: Bắp Nước</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PHÒNG CHIẾU 3D 360° (BAY TỪ NGOÀI ZOOM VÀO GHẾ · SÁNG → TỐI ĐÈN · TRAILER CHIẾU 3D · XOAY 360°) -->
+<div class="modal fade" id="hall3dModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0">
+                        <i class="bi bi-badge-3d-fill me-2 text-brand"></i>Phòng Chiếu 3D 360° — <span id="modal3dTitle">Ghế F07</span>
+                    </h5>
+                    <div class="small text-secondary-theme">Camera tự động bay từ ngoài vào ghế (đèn sáng → tối dần) · Giữ chuột kéo để xoay 360° nhìn quanh rạp</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- REAL-TIME 3D 360° THREE.JS STAGE -->
+                <div class="hall-3d-viewport mb-3" id="modal3dViewport" style="height: 450px;">
+                    <div class="fpv-modal-hud-top">
+                        <div class="d-flex flex-wrap gap-2">
+                            <span class="fpv-modal-hud-pill" id="modal3dStatusPill">
+                                <i class="bi bi-eye-fill me-1 text-info"></i>Đang bay vào ghế...
+                            </span>
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalOverview" onclick="toggleModalCameraMode()" style="cursor:pointer; background: rgba(124,58,237,0.88);">
+                                <i class="bi bi-globe2 me-1"></i>Xem Toàn Cảnh 360°
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalLights" onclick="toggleModalLights()" style="cursor:pointer;">
+                                <i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng
+                            </button>
+                            <button type="button" class="fpv-modal-hud-pill" id="btnModalTrailer" onclick="toggleModalTrailer()" style="cursor:pointer;">
+                                <i class="bi bi-pause-circle-fill me-1 text-info"></i>Trailer: Đang chiếu
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="hall-3d-canvas-host" id="modal3dCanvasHost"></div>
+                    <div class="hall-3d-tooltip d-none" id="modal3dTooltip">F07 · Ghế VIP · 105.000đ</div>
+
+                    <div class="hall-3d-bottom-bar">
+                        <div class="d-flex flex-wrap gap-1 align-items-center" id="modal3dPickedBar" style="pointer-events:auto;"></div>
+                        <span class="fpv-modal-hud-pill small" id="modal3dHint" style="font-weight:500;">
+                            <i class="bi bi-arrows-move me-1"></i>Kéo chuột xoay 360° · Click trực tiếp ghế 3D để chọn thêm
+                        </span>
+                    </div>
+                </div>
+
+                <!-- MULTI-SEAT INFO & QUICK ACTIONS -->
+                <div class="subtle-box p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex flex-wrap gap-4 small tabular-nums">
+                        <div><span class="text-muted-theme d-block">Nhóm ghế đã chọn</span><strong class="text-brand" id="modal3dGroupStatus">1 ghế đơn</strong></div>
+                        <div><span class="text-muted-theme d-block">Khoảng cách màn hình</span><strong class="text-primary-theme" id="modal3dDist">11.4m</strong></div>
+                        <div><span class="text-muted-theme d-block">Góc nghiêng nhìn</span><strong class="text-primary-theme" id="modal3dAngle">2° (Chính diện)</strong></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn-outline-theme" id="btnModalAddNeighbor" onclick="addNeighborSeat()" style="display:none;">
+                            <i class="bi bi-plus-lg me-1"></i>Thêm ghế kế bên
+                        </button>
+                        <button type="button" class="btn-outline-theme text-danger" id="btnModalUnpick" onclick="unpickActiveSeat()">
+                            <i class="bi bi-x-circle me-1"></i>Bỏ chọn ghế này
+                        </button>
+                        <button type="button" class="btn-brand" data-bs-dismiss="modal">Xác Nhận Ghế</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="~/js/cinema-3d-hall.js" asp-append-version="true"></script>
+<script>
+    const SHOWTIME_ID = @showtimeId;
+    const isRealBooking = @Json.Serialize(requiresShowtime);
+    let bkMovie = isRealBooking ? {} : window.StorylineData.getMovie("@movieId");
+    let bkDate = "@date", bkTime = "@showtime", bkRoom = "@room";
+    let SOLD_SEATS = ["A01", "A02", "B03", "C10", "D05", "D06", "E08", "E09"];
+    let HELD_SEATS = ["F09", "F10"];
+    let ACCESS_SEATS = ["A13", "A14"];
+    let FPV_ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    let dbSeatsByCode = {};
+    let dbSeatRows = [];
+    let dbColumnCount = 0;
+    let dbCombos = [];
+    let activeOrderId = null;
+    let ownHold = null; // ghế chính khách đang giữ ở suất này, máy chủ báo khi tải trang
+
+    let curStep = 1;
+    let pickedSeats = [];
+    let activeSeat = null;
+    let configuredHoldMinutes = 10;
+    let holdSeconds = configuredHoldMinutes * 60;
+    let holdExpiresAtMs = null;
+    let holdTimerId = null;
+    let hall3d = null;
+    let lightsHudTimer = null;
+
+    const comboQty = {};
+    let newCode = "VE" + Math.floor(100000 + Math.random() * 899999);
+
+    const MINI_SCENES = {
+        front:  { img: "/images/fpv/fpv-front.jpg",  screen: { left: 18.2, top: 17.5, width: 63.6, height: 60.5 } },
+        center: { img: "/images/fpv/fpv-center.jpg", screen: { left: 27.3, top: 15.8, width: 45.4, height: 42.8 } },
+        back:   { img: "/images/fpv/fpv-back.jpg",   screen: { left: 33.7, top: 25.4, width: 32.6, height: 30.2 } }
+    };
+
+    function toggleAuditorium3D() {
+        const wrap = document.getElementById("auditorium3dWrap");
+        const btn = document.getElementById("btnToggle3dAuditorium");
+        const is3d = wrap.classList.toggle("is-3d");
+        btn.classList.toggle("active", is3d);
+        btn.innerHTML = is3d ? '<i class="bi bi-box me-1"></i>Phòng Chiếu 3D: BẬT' : '<i class="bi bi-square me-1"></i>Phòng Chiếu 2D: PHẲNG';
+    }
+
+    function getFormatTier() {
+        const fmt = (bkMovie.format || "").toUpperCase();
+        if (fmt.includes("3D")) return { std: 120000, vip: 145000, pair: 280000, tag: "3D" };
+        return { std: 85000, vip: 105000, pair: 220000, tag: "2D" };
+    }
+
+    // Seat facts for the previews. Real rooms use the row/column/type from the database: never build or
+    // split a seat code by hand there, because a room may name its seats "A2" or "A02".
+    function seatInfo(code) {
+        const s = isRealBooking ? dbSeatsByCode[code] : null;
+        const label = code.replace(/\d+$/, "");
+        const rowIdx = Math.max(0, FPV_ROWS.indexOf(label));
+        if (s) {
+            const span = s.seatType === "Sweetbox" ? 2 : 1;
+            return { label, rowIdx, col: s.column, span, type: s.seatType, offset: s.column + (span - 1) / 2 - (dbColumnCount + 1) / 2 };
+        }
+        const num = parseInt(code.substring(label.length), 10) || 7;
+        if (label === "H") return { label, rowIdx, col: num * 2 - 1, span: 2, type: "Sweetbox", offset: (num - 4) * 2 };
+        const vip = ["E", "F", "G"].includes(label) && num >= 4 && num <= 11;
+        return { label, rowIdx, col: num, span: 1, type: vip ? "VIP" : "Standard", offset: num - 7.5 };
+    }
+
+    const seatWeight = code => seatInfo(code).span;
+    const pickedWeight = () => pickedSeats.reduce((sum, c) => sum + seatWeight(c), 0);
+    // The aisle drawn on the map sits after this column (0 = room too narrow for an aisle)
+    const aisleColumn = () => dbColumnCount >= 6 ? Math.floor(dbColumnCount / 2) : 0;
+
+    function seatPrice(code) {
+        if (isRealBooking && dbSeatsByCode[code]) return dbSeatsByCode[code].price;
+        const p = getFormatTier();
+        if (code.startsWith("H")) return p.pair;
+        const c = parseInt(code.substring(1), 10);
+        return (["E", "F", "G"].includes(code[0]) && c >= 4 && c <= 11) ? p.vip : p.std;
+    }
+
+    function seatLabel(code) {
+        if (isRealBooking && dbSeatsByCode[code]) {
+            const s = dbSeatsByCode[code];
+            if (s.status === "Sold" || s.status === "Blocked") return `${code} · Đã bán / Không khả dụng`;
+            if (s.status === "Held") return `${code} · Đang được giữ`;
+            const typeText = s.seatType === "VIP" ? "Ghế VIP" : s.seatType === "Sweetbox" ? "Sweetbox Đôi" : "Ghế Thường";
+            return `${code} · ${typeText} (${bkMovie.format}) · ${s.price.toLocaleString("vi-VN")}đ`;
+        }
+        const p = getFormatTier();
+        if (SOLD_SEATS.includes(code)) return `${code} · Đã bán`;
+        if (HELD_SEATS.includes(code)) return `${code} · Đang được giữ`;
+        if (code.startsWith("H")) return `${code} · Sweetbox Đôi (${p.tag}) · ${p.pair.toLocaleString("vi-VN")}đ`;
+        if (ACCESS_SEATS.includes(code)) return `${code} · Ghế xe lăn (${p.tag}) · ${p.std.toLocaleString("vi-VN")}đ`;
+        const c = parseInt(code.substring(1), 10);
+        const isVip = ["E", "F", "G"].includes(code[0]) && c >= 4 && c <= 11;
+        return `${code} · ${isVip ? `Ghế VIP (${p.tag}) · ${p.vip.toLocaleString("vi-VN")}đ` : `Ghế Thường (${p.tag}) · ${p.std.toLocaleString("vi-VN")}đ`}`;
+    }
+
+    /* ==================== HOLD TIMER (ONLY STARTS WHEN A SEAT IS PICKED) ==================== */
+    function renderHoldBadge() {
+        const badge = document.getElementById("bkCountdown");
+        if (!badge) return;
+        if (curStep === 4) {
+            badge.className = "badge bg-success fs-6 tabular-nums px-3 py-2";
+            badge.innerText = "Đã xác nhận";
+            return;
+        }
+        if (curStep === 1 || !holdExpiresAtMs) {
+            badge.className = "badge bg-secondary fs-6 tabular-nums px-3 py-2";
+            const mm = String(configuredHoldMinutes).padStart(2, "0");
+            badge.innerText = pickedSeats.length ? `${mm}:00 · Chưa giữ` : "--:--";
+            return;
+        }
+        const m = String(Math.floor(holdSeconds / 60)).padStart(2, "0");
+        const s = String(holdSeconds % 60).padStart(2, "0");
+        badge.className = (holdSeconds <= 60 ? "badge bg-danger" : "badge bg-galaxy") + " fs-6 tabular-nums px-3 py-2";
+        badge.innerText = `${m}:${s}`;
+    }
+
+    function syncHoldTimer() {
+        if (curStep === 4 || curStep === 1 || !holdExpiresAtMs) {
+            if (holdTimerId) { clearInterval(holdTimerId); holdTimerId = null; }
+            if (curStep === 1) { holdExpiresAtMs = null; holdSeconds = configuredHoldMinutes * 60; }
+            renderHoldBadge();
+            return;
+        }
+
+        const tick = async () => {
+            const remaining = Math.max(0, Math.ceil((holdExpiresAtMs - Date.now()) / 1000));
+            holdSeconds = remaining;
+            if (remaining <= 0) {
+                clearInterval(holdTimerId);
+                holdTimerId = null;
+                holdExpiresAtMs = null;
+                holdSeconds = configuredHoldMinutes * 60;
+                await releaseActiveHoldIfAny();
+                pickedSeats = [];
+                activeSeat = null;
+                syncAllUI();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
+                goStep(1);
+                await loadRealBookingInit(false);
+                renderHoldBadge();
+                window.StorylineToast.show(`Hết thời gian giữ ghế (${String(configuredHoldMinutes).padStart(2, "0")}:00). Ghế đã được mở lại, vui lòng chọn lại!`, "error");
+                return;
+            }
+            renderHoldBadge();
+        };
+
+        tick();
+        if (!holdTimerId) {
+            holdTimerId = setInterval(tick, 1000);
+        }
+    }
+
+    /* ==================== SEAT MAP (2D/3D) — ROCK-SOLID BUTTONS & DELEGATION ==================== */
+    let seatGridBound = false;
+
+    function renderSeats() {
+        const g = document.getElementById("seatGrid");
+        if (!seatGridBound) {
+            g.addEventListener("click", (e) => {
+                const btn = e.target.closest("[data-seat]");
+                if (!btn) return;
+                onSeatClick(btn.getAttribute("data-seat"), false);
+            });
+            seatGridBound = true;
+        }
+        const scrollLeft = g.scrollLeft; // keep the position in wide rooms
+        g.innerHTML = "";
+        if (isRealBooking && dbSeatRows.length) {
+            dbSeatRows.forEach(rowGroup => {
+                const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+                const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = rowGroup.label;
+                rowEl.appendChild(lbl);
+                rowGroup.seats.forEach(s => {
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", s.code);
+                    if (s.status === "Sold" || s.status === "Blocked") {
+                        b.className = "seat-btn seat-taken"; b.innerText = "×";
+                    } else if (s.status === "Held" && !pickedSeats.includes(s.code)) {
+                        b.className = "seat-btn seat-held"; b.innerText = "•";
+                    } else {
+                        const baseCls = s.seatType === "Sweetbox" ? "seat-btn seat-pair"
+                            : s.seatType === "VIP" ? "seat-btn seat-vip" : "seat-btn seat-std";
+                        b.className = baseCls + (pickedSeats.includes(s.code) ? " seat-picked" : "");
+                        b.innerText = s.code;
+                    }
+                    b.title = seatLabel(s.code);
+                    rowEl.appendChild(b);
+                    if (aisleColumn() && s.column + seatWeight(s.code) - 1 === aisleColumn()) {
+                        const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp);
+                    }
+                });
+                g.appendChild(rowEl);
+            });
+            g.scrollLeft = scrollLeft;
+            return;
+        }
+        FPV_ROWS.forEach(r => {
+            const rowEl = document.createElement("div"); rowEl.className = "seat-row";
+            const lbl = document.createElement("div"); lbl.className = "seat-row-lbl"; lbl.innerText = r;
+            rowEl.appendChild(lbl);
+
+            if (r === "H") {
+                for (let c = 1; c <= 7; c++) {
+                    const code = `H0${c}`;
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
+                    b.className = "seat-btn seat-pair" + (pickedSeats.includes(code) ? " seat-picked" : "");
+                    b.innerText = code;
+                    b.title = seatLabel(code);
+                    rowEl.appendChild(b);
+                }
+            } else {
+                for (let c = 1; c <= 14; c++) {
+                    const col = c < 10 ? `0${c}` : `${c}`, code = `${r}${col}`;
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.setAttribute("data-seat", code);
+                    if (SOLD_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-taken"; b.innerText = "×"; b.title = seatLabel(code);
+                    } else if (HELD_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-held"; b.innerText = "•"; b.title = seatLabel(code);
+                    } else if (ACCESS_SEATS.includes(code)) {
+                        b.className = "seat-btn seat-access" + (pickedSeats.includes(code) ? " seat-picked" : "");
+                        b.innerHTML = '<i class="bi bi-person-wheelchair" style="font-size:0.75rem;pointer-events:none;"></i>';
+                        b.title = seatLabel(code);
+                    } else {
+                        const isVip = ["E", "F", "G"].includes(r) && c >= 4 && c <= 11;
+                        b.className = (isVip ? "seat-btn seat-vip" : "seat-btn seat-std") + (pickedSeats.includes(code) ? " seat-picked" : "");
+                        b.innerText = col;
+                        b.title = seatLabel(code);
+                    }
+                    rowEl.appendChild(b);
+                    if (c === 7) { const sp = document.createElement("div"); sp.style.width = "14px"; rowEl.appendChild(sp); }
+                }
+            }
+            g.appendChild(rowEl);
+        });
+    }
+
+    function onSeatClick(code, fromInside3dModal) {
+        // Always allow deselecting an already-picked seat, even if it was temporarily marked Held from ownHold
+        if (pickedSeats.includes(code)) {
+            pickedSeats = pickedSeats.filter(x => x !== code);
+            HELD_SEATS = HELD_SEATS.filter(x => x !== code);
+            if (dbSeatsByCode[code] && dbSeatsByCode[code].status === "Held") {
+                dbSeatsByCode[code].status = "Available";
+            }
+            activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
+            if (fromInside3dModal && hall3d) {
+                if (activeSeat) hall3d.flyToSeat(activeSeat, false);
+                else hall3d.flyToOverview();
+            }
+            syncAllUI();
+            return;
+        }
+
+        if (SOLD_SEATS.includes(code) || HELD_SEATS.includes(code)) {
+            window.StorylineToast.show(`${seatLabel(code)} — không thể chọn.`, "error");
+            return;
+        }
+        // Only seats that exist in this room can be added
+        if (isRealBooking && !dbSeatsByCode[code]) return;
+
+        let shouldOpenModal = false;
+        if (pickedWeight() + seatWeight(code) > 8) {
+            window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế (ghế đôi Sweetbox tính là 2 ghế).", "error");
+            return;
+        }
+        const wasEmpty = pickedSeats.length === 0;
+        pickedSeats.push(code);
+        activeSeat = code;
+
+        if (fromInside3dModal && hall3d) {
+            hall3d.flyToSeat(code, false);
+        } else if (document.getElementById("chkAutoFpv")?.checked) {
+            if (wasEmpty) {
+                shouldOpenModal = true;
+            } else {
+                window.StorylineToast.show(`Đã chọn thêm ghế ${code} (${pickedSeats.length} ghế). Bấm "Đi Vào Phòng Chiếu 3D 360°" để xem nhóm ghế!`, "info");
+            }
+        }
+
+        syncAllUI();
+        if (shouldOpenModal) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).show();
+        }
+    }
+
+    /* ==================== SIDEBAR MINI PREVIEW + MULTI-SEAT HELPERS ==================== */
+    function getAvailableNeighbor(code) {
+        if (!code) return null;
+        if (isRealBooking) {
+            const { label, col, span } = seatInfo(code);
+            const row = dbSeatRows.find(rg => rg.label === label)?.seats || [];
+            const aisle = aisleColumn();
+            const right = row.find(s => s.column === col + span && col + span - 1 !== aisle);
+            const left = row.find(s => s.column + seatWeight(s.code) === col && col - 1 !== aisle);
+            return [right, left].find(s => s && s.status === "Available" && !pickedSeats.includes(s.code))?.code || null;
+        }
+        const r = code[0], c = parseInt(code.substring(1), 10) || 1;
+        const maxCol = r === "H" ? 7 : 14;
+        for (const nextC of [c + 1, c - 1]) {
+            if (nextC < 1 || nextC > maxCol) continue;
+            if (r !== "H" && ((c === 7 && nextC === 8) || (c === 8 && nextC === 7))) continue;
+            const nCode = `${r}${nextC < 10 ? "0" + nextC : nextC}`;
+            if (!SOLD_SEATS.includes(nCode) && !HELD_SEATS.includes(nCode) && !pickedSeats.includes(nCode)) return nCode;
+        }
+        return null;
+    }
+
+    function describePickedGroup() {
+        if (!pickedSeats.length) return "Chưa chọn ghế";
+        if (pickedSeats.length === 1) return "1 ghế đơn";
+        const infos = pickedSeats.map(seatInfo).sort((a, b) => a.col - b.col);
+        const rows = [...new Set(infos.map(s => s.label))];
+        if (rows.length === 1) {
+            const contiguous = infos.every((s, i) => i === 0 || s.col === infos[i - 1].col + infos[i - 1].span);
+            return contiguous ? `${pickedSeats.length} ghế liền kề (Hàng ${rows[0]})` : `${pickedSeats.length} ghế cùng hàng ${rows[0]}`;
+        }
+        return `${pickedSeats.length} ghế (${rows.length} hàng khác nhau)`;
+    }
+
+    function updateSidebarPreview() {
+        const rig = document.getElementById("miniFpvRig");
+        const empty = document.getElementById("miniFpvEmpty");
+        const badge = document.getElementById("miniFpvExpandBadge");
+        const hud = document.getElementById("fpvHud");
+        const chipsBox = document.getElementById("pickedFpvChips");
+
+        if (!activeSeat) {
+            document.getElementById("viewSeatCode").innerText = "Chưa chọn";
+            rig.classList.add("d-none");
+            badge.classList.add("d-none");
+            hud.classList.add("d-none");
+            empty.classList.remove("d-none");
+            chipsBox.classList.add("d-none");
+            chipsBox.innerHTML = "";
+            document.getElementById("viewSeatDesc").innerText = "Chọn 1 ghế trên sơ đồ để trải nghiệm góc nhìn 3D 360° từ ghế của bạn.";
+            return;
+        }
+
+        rig.classList.remove("d-none");
+        badge.classList.remove("d-none");
+        hud.classList.remove("d-none");
+        empty.classList.add("d-none");
+        document.getElementById("viewSeatCode").innerText = activeSeat;
+
+        const info = seatInfo(activeSeat);
+        const depth = info.rowIdx / Math.max(1, FPV_ROWS.length - 1);
+        const key = depth < 0.2 ? "front" : depth < 0.8 ? "center" : "back";
+        const sc = MINI_SCENES[key];
+        const imgEl = document.getElementById("miniFpvImg");
+        if (imgEl.getAttribute("data-scene") !== key) {
+            imgEl.setAttribute("data-scene", key);
+            imgEl.src = sc.img;
+        }
+        const scr = document.getElementById("miniFpvScreen");
+        scr.style.left = `${sc.screen.left}%`;
+        scr.style.top = `${sc.screen.top}%`;
+        scr.style.width = `${sc.screen.width}%`;
+        scr.style.height = `${sc.screen.height}%`;
+        scr.style.backgroundImage = `url('${bkMovie.backdrop}')`;
+
+        const panX = Math.max(-5, Math.min(5, -info.offset * 0.8));
+        rig.style.transform = `scale(1.06) translateX(${panX.toFixed(2)}%)`;
+
+        const zone = info.type === "Sweetbox" ? "Sweetbox Đôi" : info.type === "VIP" ? "Chuẩn VIP" : key === "front" ? "Gần màn hình" : "Tầm nhìn cân bằng";
+        hud.innerText = `Ghế ${activeSeat} · ${zone}`;
+        document.getElementById("viewSeatDesc").innerText = `${describePickedGroup()} · Bấm vào khung trên để xoay 360° trong rạp 3D.`;
+
+        if (pickedSeats.length > 1) {
+            chipsBox.classList.remove("d-none");
+            chipsBox.innerHTML = '<span class="small text-muted-theme me-1 align-self-center">Ghế chọn:</span>' +
+                pickedSeats.map(s => `<button type="button" class="fpv-preset-btn py-0 px-2 ${s === activeSeat ? 'active' : ''}" onclick="selectAndOpen3d('${s}')">${s}</button>`).join("");
+        } else {
+            chipsBox.classList.add("d-none");
+            chipsBox.innerHTML = "";
+        }
+    }
+
+    function selectAndOpen3d(code) {
+        activeSeat = code;
+        syncAllUI();
+        open3dSeatModal(code);
+    }
+
+    /* ==================== 3D 360° MODAL CONTROLLER ==================== */
+    function open3dSeatModal(seatCode) {
+        const target = seatCode || activeSeat || (pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null);
+        if (!target) {
+            window.StorylineToast.show("Vui lòng chọn ít nhất 1 ghế trên sơ đồ để bay vào phòng chiếu 3D 360°.", "info");
+            return;
+        }
+        activeSeat = target;
+        syncAllUI();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).show();
+    }
+
+    function ensureHall3dReady() {
+        if (hall3d || typeof THREE === "undefined" || !window.Storyline3DHall) return;
+        const tooltip = document.getElementById("modal3dTooltip");
+        hall3d = new window.Storyline3DHall(document.getElementById("modal3dCanvasHost"), {
+            movie: bkMovie,
+            soldSeats: SOLD_SEATS,
+            heldSeats: HELD_SEATS,
+            accessibleSeats: ACCESS_SEATS,
+            pickedSeats: pickedSeats,
+            seats: isRealBooking ? Object.values(dbSeatsByCode) : null,
+            columnCount: isRealBooking ? dbColumnCount : 0,
+            onSeatClick: (code) => onSeatClick(code, true),
+            onSeatHover: (code, x, y) => {
+                if (!code) { tooltip.classList.add("d-none"); return; }
+                tooltip.innerText = seatLabel(code);
+                tooltip.style.left = `${x}px`;
+                tooltip.style.top = `${y}px`;
+                tooltip.classList.remove("d-none");
+            },
+            onModeChange: () => {
+                updateModal3dHud();
+                if (lightsHudTimer) clearTimeout(lightsHudTimer);
+                lightsHudTimer = setTimeout(updateModal3dHud, 1200);
+            }
+        });
+    }
+
+    function updateModal3dHud() {
+        document.getElementById("btnModalUnpick").style.display = activeSeat ? "" : "none";
+        if (!activeSeat) {
+            // Last seat was removed from inside the 3D hall: clear every trace of it
+            document.getElementById("modal3dTitle").innerText = `Chưa chọn ghế (${bkMovie.title})`;
+            document.getElementById("modal3dGroupStatus").innerText = describePickedGroup();
+            document.getElementById("modal3dDist").innerText = "--";
+            document.getElementById("modal3dAngle").innerText = "--";
+            document.getElementById("modal3dPickedBar").innerHTML = "";
+            document.getElementById("btnModalAddNeighbor").style.display = "none";
+            document.getElementById("btnModalOverview").innerHTML = '<i class="bi bi-globe2 me-1"></i>Toàn Cảnh 360°';
+            document.getElementById("modal3dStatusPill").innerHTML = '<i class="bi bi-globe2 me-1 text-info"></i>Bấm vào ghế 3D để chọn';
+            return;
+        }
+        const info = seatInfo(activeSeat);
+        const distM = (4.2 + info.rowIdx * 1.8).toFixed(1);
+        const angleDeg = Math.round(Math.abs(info.offset) * (info.span === 2 ? 3 : 4.2));
+
+        document.getElementById("modal3dTitle").innerText = `Ghế ${activeSeat} (${bkMovie.title})`;
+        document.getElementById("modal3dGroupStatus").innerText = describePickedGroup();
+        document.getElementById("modal3dDist").innerText = `${distM}m`;
+        document.getElementById("modal3dAngle").innerText = `${angleDeg}° (${angleDeg <= 10 ? "Chính diện" : angleDeg <= 20 ? "Nghiêng nhẹ" : "Góc rìa"})`;
+
+        const bar = document.getElementById("modal3dPickedBar");
+        bar.innerHTML = '<span class="fpv-modal-hud-pill" style="font-size:0.72rem;">Ghế bạn chọn:</span>' +
+            pickedSeats.map(s => `<button type="button" class="fpv-modal-hud-pill" onclick="flyInsideModalToSeat('${s}')" style="cursor:pointer; ${s === activeSeat ? 'background:var(--galaxy-grad); border-color:transparent;' : ''}">${s}</button>`).join("");
+
+        const nb = getAvailableNeighbor(activeSeat);
+        const nbBtn = document.getElementById("btnModalAddNeighbor");
+        if (nb && pickedWeight() + seatWeight(nb) <= 8) {
+            nbBtn.style.display = "inline-flex";
+            nbBtn.innerHTML = `<i class="bi bi-plus-lg me-1"></i>Thêm ghế kế bên (${nb})`;
+        } else {
+            nbBtn.style.display = "none";
+        }
+
+        if (!hall3d) return;
+        const dimmed = hall3d.isLightsDimmed();
+        document.getElementById("btnModalLights").innerHTML = dimmed
+            ? '<i class="bi bi-moon-stars-fill me-1 text-info"></i>Đèn Rạp: Tối (Bật đèn)'
+            : '<i class="bi bi-lightbulb-fill me-1 text-warning"></i>Đèn Rạp: Sáng (Tắt đèn)';
+
+        const modeBtn = document.getElementById("btnModalOverview");
+        const statusPill = document.getElementById("modal3dStatusPill");
+        if (hall3d.mode === "seat") {
+            modeBtn.innerHTML = '<i class="bi bi-globe2 me-1"></i>Ra Toàn Cảnh 360°';
+            statusPill.innerHTML = `<i class="bi bi-eye-fill me-1 text-info"></i>Đang ngồi ghế ${activeSeat} · ${dimmed ? "Đèn Tối" : "Đèn Sáng"}`;
+        } else {
+            modeBtn.innerHTML = `<i class="bi bi-camera-video-fill me-1"></i>Bay Vào Ghế ${activeSeat}`;
+            statusPill.innerHTML = `<i class="bi bi-globe2 me-1 text-info"></i>Toàn Cảnh 3D 360° · ${dimmed ? "Đèn Tối" : "Đèn Sáng"}`;
+        }
+    }
+
+    function flyInsideModalToSeat(code) {
+        activeSeat = code;
+        syncAllUI();
+        if (hall3d) hall3d.flyToSeat(code, false);
+    }
+
+    function toggleModalCameraMode() {
+        if (!hall3d) return;
+        if (hall3d.mode === "seat") hall3d.flyToOverview();
+        else if (activeSeat) hall3d.flyToSeat(activeSeat, true);
+    }
+
+    function toggleModalLights() {
+        if (!hall3d) return;
+        hall3d.setLights(!hall3d.isLightsDimmed());
+        updateModal3dHud();
+    }
+
+    function toggleModalTrailer() {
+        if (!hall3d) return;
+        const next = !hall3d.trailerPlaying;
+        hall3d.setTrailerPlaying(next);
+        document.getElementById("btnModalTrailer").innerHTML = next
+            ? '<i class="bi bi-pause-circle-fill me-1 text-info"></i>Trailer: Đang chiếu'
+            : '<i class="bi bi-play-circle-fill me-1 text-warning"></i>Trailer: Tạm dừng';
+    }
+
+    function addNeighborSeat() {
+        const nb = getAvailableNeighbor(activeSeat);
+        if (!nb) return;
+        onSeatClick(nb, true);
+        if (!pickedSeats.includes(nb)) return;
+        window.StorylineToast.show(`Đã chọn thêm ghế kế bên ${nb}!`, "success");
+    }
+
+    function unpickActiveSeat() {
+        if (!activeSeat || !pickedSeats.includes(activeSeat)) return;
+        const removed = activeSeat;
+        onSeatClick(removed, true);
+        window.StorylineToast.show(`Đã bỏ chọn ghế ${removed}.`, "info");
+        if (!pickedSeats.length) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("hall3dModal")).hide();
+        }
+    }
+
+    function syncAllUI() {
+        renderSeats();
+        if (hall3d) {
+            hall3d.syncSeatStatus(SOLD_SEATS, HELD_SEATS);
+            hall3d.syncPickedSeats(pickedSeats, activeSeat);
+        }
+        syncHoldTimer();
+        recalcTotals();
+        updateSidebarPreview();
+        updateModal3dHud();
+    }
+
+    /* ==================== COMBOS, TOTALS & STEPPER ==================== */
+    function renderCombos() {
+        const esc = window.StorylineValidator.escapeHtml;
+        if (!dbCombos.length) {
+            document.getElementById("combosGrid").innerHTML = `<div class="col-12"><div class="subtle-box p-4 text-center text-muted-theme">Hiện chưa bán bắp nước</div></div>`;
+            return;
+        }
+        document.getElementById("combosGrid").innerHTML = dbCombos.map(c => {
+            const key = String(c.productId ?? c.id);
+            const qty = comboQty[key] || 0;
+            return `
+            <div class="col-md-4 col-sm-6">
+                <div class="combo-photo-card">
+                    <img src="${esc(c.img)}" alt="${esc(c.name)}" class="combo-photo-img" loading="lazy" />
+                    <div class="p-3 d-flex flex-column flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-start gap-1 mb-1">
+                            <span class="fw-bold text-primary-theme small">${esc(c.name)}</span>
+                            ${c.badge ? `<span class="badge bg-galaxy" style="font-size: 0.62rem;">${esc(c.badge)}</span>` : ''}
+                        </div>
+                        <div class="small text-secondary-theme mb-2" style="font-size: 0.76rem;">${esc(c.desc)}</div>
+                        <div class="fw-bold text-brand tabular-nums mb-3">${c.price.toLocaleString("vi-VN")}đ</div>
+                        <div class="d-flex align-items-center gap-2 mt-auto">
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${key}', -1)">−</button>
+                            <span class="fw-bold px-2 tabular-nums" id="qty_${key}">${qty}</span>
+                            <button type="button" class="btn-outline-theme py-1 px-2" onclick="adjCombo('${key}', 1)">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+    }
+
+    function adjCombo(id, d) {
+        const key = String(id);
+        const next = Math.max(0, Math.min(10, (comboQty[key] || 0) + d));
+        if (d > 0 && (comboQty[key] || 0) >= 10) {
+            window.StorylineToast.show("Mỗi loại combo chỉ chọn tối đa 10 phần/đơn.", "info");
+            return;
+        }
+        comboQty[key] = next;
+        const el = document.getElementById(`qty_${key}`);
+        if (el) el.innerText = comboQty[key];
+        recalcTotals();
+    }
+
+    let appliedVoucher = null;
+    let serverQuote = null;
+    let quoteRevision = 0;
+
+    function bookingPayload(voucher = appliedVoucher?.code || null) {
+        return {
+            orderId: activeOrderId,
+            paymentMethod: "VNPAY",
+            usePoints: !!document.getElementById("chkPoints")?.checked,
+            useFreeTicket: !!document.getElementById("chkFreeTicket")?.checked,
+            combos: dbCombos.map(c => ({ productId: c.productId, quantity: comboQty[String(c.productId)] || 0 }))
+                .filter(x => x.quantity > 0),
+            voucherCode: voucher
+        };
+    }
+
+    async function refreshPaymentQuote(voucher = appliedVoucher?.code || null) {
+        if (!activeOrderId) return;
+        const revision = ++quoteRevision;
+        const status = document.getElementById("voucherStatus");
+        try {
+            const response = await fetch("/api/customer/booking/quote", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(bookingPayload(voucher))
+            });
+            const data = await response.json().catch(() => ({}));
+            if (revision !== quoteRevision) return;
+            status.classList.remove("d-none", "text-success", "text-danger");
+            if (!response.ok) {
+                serverQuote = null;
+                appliedVoucher = null;
+                status.classList.add("text-danger");
+                status.textContent = data.message || "Không kiểm tra được ưu đãi.";
+            } else {
+                serverQuote = data;
+                appliedVoucher = voucher ? { code: voucher } : null;
+                status.classList.toggle("d-none", !voucher);
+                status.classList.add("text-success");
+                status.textContent = voucher ? "Đã áp dụng ưu đãi." : "";
+            }
+        } catch {
+            if (revision !== quoteRevision) return;
+            serverQuote = null;
+            window.StorylineToast.show("Không tải được báo giá.", "error");
+        }
+        recalcTotals();
+    }
+
+    function applyVoucherCode() {
+        return refreshPaymentQuote(document.getElementById("voucherInput").value.trim().toUpperCase());
+    }
+
+    function recalcTotals() {
+        let t = 0; pickedSeats.forEach(c => t += seatPrice(c));
+        let cb = 0; dbCombos.forEach(c => cb += (comboQty[String(c.productId ?? c.id)] || 0) * c.price);
+        const vDisc = serverQuote?.discount || 0;
+        const fin = serverQuote?.total ?? t + cb;
+
+        document.getElementById("sumSeats").innerText = pickedSeats.length ? pickedSeats.join(", ") : "Chưa chọn";
+        document.getElementById("sumTicket").innerText = t.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumCombo").innerText = cb.toLocaleString("vi-VN") + "đ";
+        document.getElementById("sumVoucherRow").classList.toggle("d-none", !vDisc);
+        if (vDisc) {
+            document.getElementById("sumVoucherLbl").innerText = "Tổng ưu đãi";
+            document.getElementById("sumVoucherVal").innerText = `-${vDisc.toLocaleString("vi-VN")}đ`;
+        }
+        document.getElementById("sumTotal").innerText = fin.toLocaleString("vi-VN") + "đ";
+        return fin;
+    }
+
+    let isSubmittingOrder = false;
+
+    async function releaseActiveHoldIfAny() {
+        holdExpiresAtMs = null;
+        serverQuote = null;
+        appliedVoucher = null;
+        quoteRevision++;
+        if (!isRealBooking || !activeOrderId) return;
+        const oid = activeOrderId;
+        activeOrderId = null;
+        try { await fetch(`/api/customer/booking/release/${oid}`, { method: "POST" }); } catch {}
+    }
+
+    let lastStepChangeAt = 0;
+
+    function goStep(s) {
+        // Once E-Ticket (Step 4) is issued, prevent navigating backward to mutate an already-paid order
+        if (curStep === 4 && s < 4) return;
+        if (curStep > 1 && s === 1 && isRealBooking && activeOrderId) {
+            // Wait for the old hold to be released, otherwise our own seats come back as "held" and get dropped
+            const next = document.getElementById("btnNext");
+            next.disabled = true;
+            releaseActiveHoldIfAny().then(() => loadRealBookingInit(true)).finally(() => { next.disabled = false; });
+        }
+        curStep = s;
+        lastStepChangeAt = Date.now();
+        for (let i = 1; i <= 4; i++) {
+            document.getElementById(`bkStep${i}`).classList.toggle("d-none", i !== s);
+            const c = document.getElementById(`st${i}`);
+            c.classList.remove("active", "done");
+            if (i === s) c.classList.add("active");
+            else if (i < s) c.classList.add("done");
+        }
+        if (s === 2) renderCombos();
+        document.getElementById("btnPrev").style.display = (s > 1 && s < 4) ? "inline-flex" : "none";
+        const btnNext = document.getElementById("btnNext");
+        if (s === 1) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Bắp Nước"; }
+        else if (s === 2) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Tiếp Tục: Thanh Toán"; }
+        else if (s === 3) { btnNext.style.display = "inline-flex"; btnNext.innerText = "Xác Nhận Thanh Toán"; refreshPaymentQuote(); }
+        else { btnNext.style.display = "none"; }
+        syncHoldTimer();
+    }
+
+    let lastBookedTicket = null;
+
+    function downloadBookedTicketPng() {
+        if (lastBookedTicket && window.StorylineTicketExport) {
+            window.StorylineTicketExport.downloadPng(lastBookedTicket);
+        }
+    }
+
+    // No-Orphan-Seat Business Rule (checks each half-row 1..7 and 8..14 for isolated single empty seats)
+    function findOrphanSeat() {
+        const occupied = new Set([...SOLD_SEATS, ...HELD_SEATS, ...pickedSeats]);
+        for (const r of ["A", "B", "C", "D", "E", "F", "G"]) {
+            // Only enforce on rows where the user actually picked at least one seat
+            if (!pickedSeats.some(s => s[0] === r)) continue;
+            const segments = [[1, 7], [8, 14]];
+            for (const [start, end] of segments) {
+                for (let c = start; c <= end; c++) {
+                    const code = `${r}${c < 10 ? "0" + c : c}`;
+                    if (occupied.has(code)) continue;
+                    const leftBlocked = c === start || occupied.has(`${r}${(c - 1) < 10 ? "0" + (c - 1) : (c - 1)}`);
+                    const rightBlocked = c === end || occupied.has(`${r}${(c + 1) < 10 ? "0" + (c + 1) : (c + 1)}`);
+                    const leftIsMine = c > start && pickedSeats.includes(`${r}${(c - 1) < 10 ? "0" + (c - 1) : (c - 1)}`);
+                    const rightIsMine = c < end && pickedSeats.includes(`${r}${(c + 1) < 10 ? "0" + (c + 1) : (c + 1)}`);
+                    if (leftBlocked && rightBlocked && (leftIsMine || rightIsMine)) {
+                        return code;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    // Smart Auto-Pick Best Contiguous Seats (works dynamically on BOTH real SQL Server rooms and demo rooms)
+    function autoPickBestSeats(count) {
+        if (isRealBooking && dbSeatRows.length) {
+            // Prioritize VIP rows first, then Standard rows (skip Sweetbox for single-seat clusters)
+            const candidateRows = [...dbSeatRows]
+                .filter(rg => rg.seats.some(s => s.seatType !== "Sweetbox"))
+                .sort((a, b) => {
+                    const aVip = a.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    const bVip = b.seats.some(s => s.seatType === "VIP") ? 0 : 1;
+                    return aVip - bVip || b.label.localeCompare(a.label);
+                });
+
+            let bestBlock = null;
+            let bestScore = Infinity;
+            candidateRows.forEach((rg, rIdx) => {
+                const seats = rg.seats;
+                const aisle = aisleColumn();
+                const isFree = s => !!s && s.status === "Available" && s.seatType !== "Sweetbox";
+                for (let i = 0; i <= seats.length - count; i++) {
+                    const slice = seats.slice(i, i + count);
+                    if (!slice.every(isFree)) continue;
+                    const first = slice[0].column, last = slice[count - 1].column;
+                    if (last - first !== count - 1) continue;
+                    // Splitting over the aisle or leaving one lone seat beside the group is allowed, just less nice
+                    const crossesAisle = aisle && first <= aisle && last > aisle;
+                    const lonely = (near, far) => isFree(near) && !isFree(far);
+                    const leavesLone = lonely(seats[i - 1], seats[i - 2]) || lonely(seats[i + count], seats[i + count + 1]);
+                    const score = rIdx * 100 + Math.abs((first + last) / 2 - (dbColumnCount + 1) / 2)
+                        + (crossesAisle ? 40 : 0) + (leavesLone ? 20 : 0);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestBlock = slice.map(s => s.code);
+                    }
+                }
+            });
+
+            if (!bestBlock) {
+                window.StorylineToast.show(`Không tìm thấy cụm ${count} ghế liền kề trống trong phòng này.`, "error");
+                return;
+            }
+            pickedSeats = [...bestBlock];
+            activeSeat = bestBlock[Math.floor(bestBlock.length / 2)];
+            syncAllUI();
+            window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
+            return;
+        }
+
+        const blocked = new Set([...SOLD_SEATS, ...HELD_SEATS]);
+        const priorityRows = ["F", "E", "G", "D", "C", "B", "A"];
+        let bestBlock = null;
+        let bestScore = Infinity;
+
+        for (let rIdx = 0; rIdx < priorityRows.length; rIdx++) {
+            const r = priorityRows[rIdx];
+            const segments = [[1, 7], [8, 14]];
+            for (const [start, end] of segments) {
+                for (let c = start; c <= end - count + 1; c++) {
+                    const block = [];
+                    let ok = true;
+                    for (let k = 0; k < count; k++) {
+                        const col = c + k;
+                        const code = `${r}${col < 10 ? "0" + col : col}`;
+                        if (blocked.has(code)) { ok = false; break; }
+                        block.push(code);
+                    }
+                    if (!ok) continue;
+
+                    // Avoid creating an orphan seat at left or right edge
+                    const leftGap = c - start;
+                    const rightGap = end - (c + count - 1);
+                    if (leftGap === 1 || rightGap === 1) continue;
+
+                    const midCol = c + (count - 1) / 2;
+                    const score = rIdx * 10 + Math.abs(midCol - 7.5);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestBlock = block;
+                    }
+                }
+            }
+            if (bestBlock) break;
+        }
+
+        if (!bestBlock) {
+            window.StorylineToast.show(`Không tìm thấy cụm ${count} ghế liền kề trống.`, "error");
+            return;
+        }
+
+        pickedSeats = [...bestBlock];
+        activeSeat = bestBlock[Math.floor(bestBlock.length / 2)];
+        syncAllUI();
+        window.StorylineToast.show(`Đã chọn cụm ${count} ghế đẹp nhất: ${bestBlock.join(", ")}!`, "success");
+    }
+
+    async function nextStep() {
+        if (Date.now() - lastStepChangeAt < 500) return;
+        const btnNext = document.getElementById("btnNext");
+
+        if (curStep === 1) {
+            if (!pickedSeats.length) {
+                window.StorylineToast.show("Vui lòng chọn ít nhất 1 ghế trước khi tiếp tục.", "error");
+                return;
+            }
+            if (!isRealBooking) {
+                const orphan = findOrphanSeat();
+                if (orphan) {
+                    window.StorylineToast.show(`Quy định rạp: Không để trống 1 ghế lẻ (${orphan}). Vui lòng chọn liền kề!`, "error");
+                    return;
+                }
+                holdSeconds = 600;
+                holdExpiresAtMs = Date.now() + 600 * 1000;
+            } else {
+                const seatIds = pickedSeats.map(code => dbSeatsByCode[code]?.seatId).filter(Boolean);
+                if (seatIds.length !== pickedSeats.length) {
+                    window.StorylineToast.show("Vui lòng chọn lại ghế hợp lệ.", "error");
+                    return;
+                }
+                btnNext.disabled = true;
+                btnNext.innerText = "Đang giữ ghế...";
+                try {
+                    const res = await fetch("/api/customer/booking/hold", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ showtimeId: SHOWTIME_ID, seatIds, previousOrderId: activeOrderId })
+                    });
+                    if (res.status === 401) {
+                        window.StorylineToast.show("Vui lòng đăng nhập tài khoản hội viên để giữ ghế & đặt vé!", "info");
+                        window.StorylineAuth.goLogin();
+                        return;
+                    }
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        window.StorylineToast.show(data.message || "Không thể giữ ghế.", "error");
+                        await loadRealBookingInit(true);
+                        return;
+                    }
+                    activeOrderId = data.orderId;
+                    newCode = data.orderCode;
+                    holdSeconds = data.holdSeconds || configuredHoldMinutes * 60;
+                    holdExpiresAtMs = data.holdUntilUtc ? Date.parse(data.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
+                    const minsLabel = Math.max(1, Math.round(holdSeconds / 60));
+                    window.StorylineToast.show(`Đã giữ ${data.seatCodes.length} ghế (${data.seatCodes.join(", ")}) trong ${minsLabel} phút!`, "success");
+                } catch {
+                    window.StorylineToast.show("Lỗi kết nối máy chủ khi giữ ghế.", "error");
+                    return;
+                } finally {
+                    btnNext.disabled = false;
+                    btnNext.innerText = "Tiếp Tục: Bắp Nước";
+                }
+            }
+        }
+
+        if (curStep === 3) {
+            if (isSubmittingOrder) return;
+            isSubmittingOrder = true;
+            btnNext.disabled = true;
+            btnNext.innerText = "Đang xử lý đơn...";
+
+            if (isRealBooking) {
+                try {
+                    const res = await fetch("/api/customer/booking/confirm", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(bookingPayload())
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        isSubmittingOrder = false;
+                        btnNext.disabled = false;
+                        btnNext.innerText = "Xác Nhận Thanh Toán";
+                        window.StorylineToast.show(data.message || "Thanh toán thất bại.", "error");
+                        return;
+                    }
+                    if (res.status === 202 && data.checkoutUrl) {
+                        activeOrderId = null;
+                        window.location.assign(data.checkoutUrl);
+                        return;
+                    }
+                    lastBookedTicket = {
+                        code: data.primaryTicketCode,
+                        qrToken: data.qrPayload,
+                        orderCode: data.orderCode,
+                        movie: data.movie,
+                        room: data.room,
+                        format: data.format,
+                        date: data.date,
+                        time: data.time,
+                        seats: data.seats,
+                        combos: data.combos,
+                        total: data.total,
+                        age: bkMovie.age,
+                        status: data.status
+                    };
+                    document.getElementById("doneCode").innerText = data.primaryTicketCode;
+                    document.getElementById("doneMovie").innerText = data.movie;
+                    document.getElementById("doneInfo").innerText = `${data.room} · ${data.time} (${data.date}) · Ghế: ${data.seats.join(", ")}`;
+                    window.StorylineQr.show(document.getElementById("doneQrImg"), lastBookedTicket.qrToken || lastBookedTicket.code);
+                    document.getElementById("btnViewLookup").href = `/Tickets/Lookup?code=${encodeURIComponent(data.primaryTicketCode)}`;
+                    window.StorylineToast.show(`Đặt vé thành công! Mã vé ${data.primaryTicketCode} (+${data.earnedPoints} điểm)`, "success");
+                    // Refresh navbar points from SQL Server
+                    fetch("/api/customer/auth/me").then(r => r.ok ? r.json() : null).then(me => {
+                        if (me?.authenticated && me.user) window.StorylineAuth.login(me.user);
+                    }).catch(() => {});
+                } catch {
+                    isSubmittingOrder = false;
+                    btnNext.disabled = false;
+                    btnNext.innerText = "Xác Nhận Thanh Toán";
+                    window.StorylineToast.show("Lỗi kết nối máy chủ khi xác nhận đặt vé.", "error");
+                    return;
+                }
+            }
+        }
+        if (curStep < 4) goStep(curStep + 1);
+    }
+
+    function showBookingLoadError(notFound) {
+        document.getElementById("bookingPage").classList.add("d-none");
+        document.getElementById("bookingLoadErrorTitle").textContent = notFound
+            ? "Suất chiếu không tồn tại hoặc đã kết thúc"
+            : "Chưa tải được suất chiếu. Vui lòng thử lại.";
+        document.getElementById("bookingLoadError").classList.remove("d-none");
+    }
+
+    async function loadRealBookingInit(keepSelection) {
+        if (!isRealBooking) return;
+        try {
+            const res = await fetch(`/api/customer/booking/showtimes/${SHOWTIME_ID}`);
+            if (!res.ok) {
+                showBookingLoadError(res.status === 404);
+                return false;
+            }
+            const data = await res.json();
+            ownHold = data.ownHold;
+            if (data.seatHoldMinutes && data.seatHoldMinutes > 0) {
+                configuredHoldMinutes = data.seatHoldMinutes;
+                if (!holdExpiresAtMs) holdSeconds = configuredHoldMinutes * 60;
+            }
+            bkMovie = {
+                ...bkMovie,
+                id: String(data.movieId),
+                title: data.movieTitle,
+                poster: data.moviePoster,
+                backdrop: data.moviePoster,
+                age: data.movieAge,
+                format: data.format,
+                duration: data.movieDuration
+            };
+            bkRoom = data.room;
+            bkTime = data.time;
+            bkDate = data.dateDisplay;
+
+            dbSeatsByCode = {};
+            const rowMap = new Map();
+            const sold = [], held = [];
+            (data.seats || []).forEach(s => {
+                dbSeatsByCode[s.code] = s;
+                if (s.status === "Sold" || s.status === "Blocked") sold.push(s.code);
+                else if (s.status === "Held") held.push(s.code);
+                const rowLbl = s.code.replace(/\d+$/, "") || String.fromCharCode(64 + s.row);
+                if (!rowMap.has(rowLbl)) rowMap.set(rowLbl, []);
+                rowMap.get(rowLbl).push(s);
+            });
+            SOLD_SEATS = sold;
+            HELD_SEATS = held;
+            ACCESS_SEATS = [];
+            dbSeatRows = Array.from(rowMap.entries()).map(([label, seats]) => ({ label, seats }));
+            FPV_ROWS = dbSeatRows.map(r => r.label);
+            dbColumnCount = data.columnCount;
+
+            if (!keepSelection) {
+                pickedSeats = [];
+                activeSeat = null;
+            } else {
+                pickedSeats = pickedSeats.filter(c => dbSeatsByCode[c] && !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
+                activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
+            }
+
+            dbCombos = (data.combos || []).map(c => ({
+                ...c,
+                id: String(c.productId),
+                badge: c.category === "Combo" ? "Best Seller" : ""
+            }));
+            dbCombos.forEach(c => { if (comboQty[String(c.productId)] === undefined) comboQty[String(c.productId)] = 0; });
+
+            document.getElementById("sumPoster").src = bkMovie.poster;
+            document.getElementById("sumAge").innerText = bkMovie.age;
+            document.getElementById("sumTitle").innerText = bkMovie.title;
+            const sumMetaEl = document.getElementById("sumMeta");
+            if (sumMetaEl) sumMetaEl.innerText = `${bkRoom} · ${bkTime} (${bkDate})`;
+            const accWrap = document.getElementById("legAccWrap");
+            if (accWrap) accWrap.classList.add("d-none");
+            const stdP = data.seats.find(s => s.seatType === "Standard")?.price;
+            const vipP = data.seats.find(s => s.seatType === "VIP")?.price;
+            const pairP = data.seats.find(s => s.seatType === "Sweetbox")?.price;
+            if (stdP) document.getElementById("legStd").innerText = `Thường ${Math.round(stdP / 1000)}k`;
+            if (vipP) document.getElementById("legVip").innerText = `VIP ${Math.round(vipP / 1000)}k`;
+            if (pairP) document.getElementById("legPair").innerText = `Sweetbox ${Math.round(pairP / 1000)}k`;
+
+            renderCombos();
+            syncAllUI();
+            document.getElementById("bookingLoadError").classList.add("d-none");
+            document.getElementById("bookingPage").classList.remove("d-none");
+            return true;
+        } catch {
+            showBookingLoadError(false);
+            return false;
+        }
+    }
+
+    // Tải lại trang giữa chừng: mở lại đúng ghế đang giữ với thời gian còn lại
+    function restoreOwnHold() {
+        if (!ownHold) return;
+        activeOrderId = ownHold.orderId;
+        newCode = ownHold.orderCode;
+        pickedSeats = ownHold.seatCodes.filter(code => dbSeatsByCode[code]);
+        activeSeat = pickedSeats[pickedSeats.length - 1] || null;
+        holdSeconds = ownHold.holdSeconds;
+        holdExpiresAtMs = ownHold.holdUntilUtc ? Date.parse(ownHold.holdUntilUtc) : (Date.now() + holdSeconds * 1000);
+        goStep(2);
+        syncAllUI();
+        window.StorylineToast.show(`Bạn đang giữ ghế ${pickedSeats.join(", ")}. Hãy chọn lại bắp nước nếu cần rồi thanh toán.`, "info");
+    }
+
+    // Bị đòi đăng nhập giữa chừng: ghi lại ghế đang chọn, quay lại thì chọn lại đúng ghế đó
+    const PICKED_KEY = "storyline_picked_seats";
+    window.addEventListener("storyline:before-login", () => {
+        if (isRealBooking && pickedSeats.length)
+            sessionStorage.setItem(PICKED_KEY, JSON.stringify({ showtimeId: SHOWTIME_ID, seats: pickedSeats }));
+    });
+
+    function restorePickedSeats() {
+        let saved = null;
+        try { saved = JSON.parse(sessionStorage.getItem(PICKED_KEY)); } catch {}
+        if (!isRealBooking || saved?.showtimeId !== SHOWTIME_ID || !Array.isArray(saved.seats)) return false;
+        sessionStorage.removeItem(PICKED_KEY);
+
+        pickedSeats = saved.seats.filter(c => dbSeatsByCode[c] && !SOLD_SEATS.includes(c) && !HELD_SEATS.includes(c));
+        activeSeat = pickedSeats[pickedSeats.length - 1] || null;
+        // Lượt giữ cũ của khách ở suất này được thay bằng ghế vừa chọn khi bấm tiếp
+        if (pickedSeats.length && ownHold) activeOrderId = ownHold.orderId;
+        syncAllUI();
+        const lost = saved.seats.filter(c => !pickedSeats.includes(c));
+        window.StorylineToast.show(lost.length
+            ? `Ghế ${lost.join(", ")} vừa có người khác chọn. Vui lòng chọn ghế khác.`
+            : `Đã chọn lại ghế ${pickedSeats.join(", ")}. Bấm Tiếp Tục để giữ ghế.`, lost.length ? "error" : "success");
+        return pickedSeats.length > 0;
+    }
+
+    function showPendingPayments() {
+        return window.StorylinePendingPayments.render(document.getElementById("bookingPending"), {
+            match: p => !p.isAddOn && p.showtimeId === SHOWTIME_ID,
+            onChange: () => loadRealBookingInit(true)
+        });
+    }
+
+    // Quay lại từ trang VNPAY thì trình duyệt có thể hiện lại trang cũ: tải lại để thấy đơn đang chờ
+    window.addEventListener("pageshow", e => { if (e.persisted) window.location.reload(); });
+
+    document.addEventListener("DOMContentLoaded", async function () {
+        if (isRealBooking) showPendingPayments();
+        if (isRealBooking && !await loadRealBookingInit(false)) return;
+        if (!restorePickedSeats()) restoreOwnHold();
+        document.getElementById("sumPoster").src = bkMovie.poster;
+        document.getElementById("sumAge").innerText = bkMovie.age;
+        document.getElementById("sumTitle").innerText = bkMovie.title;
+        if (bkMovie.age === "C16" || bkMovie.age === "C18") {
+            document.getElementById("ageAlert").classList.remove("d-none");
+            document.getElementById("ageAlertCode").innerText = bkMovie.age;
+        }
+
+        const modalEl = document.getElementById("hall3dModal");
+        if (modalEl) {
+            modalEl.addEventListener("shown.bs.modal", function () {
+                ensureHall3dReady();
+                if (!hall3d) return;
+                hall3d.resize();
+                hall3d.syncPickedSeats(pickedSeats, activeSeat);
+                hall3d.flyToOverview();
+                setTimeout(() => {
+                    if (activeSeat && hall3d) {
+                        hall3d.flyToSeat(activeSeat, true);
+                    }
+                }, 120);
+            });
+        }
+
+        if (!isRealBooking) {
+            const p = getFormatTier();
+            document.getElementById("legStd").innerText = `Thường ${p.std / 1000}k`;
+            document.getElementById("legVip").innerText = `VIP ${p.vip / 1000}k`;
+            document.getElementById("legPair").innerText = `Sweetbox ${p.pair / 1000}k`;
+            document.getElementById("legAcc").innerText = `Xe lăn ${p.std / 1000}k`;
+            renderCombos();
+            syncAllUI();
+        }
+
+        // Sync member points checkbox from server session
+        let memberUser = window.StorylineAuth.getUser();
+        try {
+            const meRes = await fetch("/api/customer/auth/me");
+            if (meRes.ok) {
+                const me = await meRes.json();
+                memberUser = me.authenticated ? me.user : null;
+            }
+        } catch {}
+
+        const chkPts = document.getElementById("chkPoints");
+        const lblPts = document.getElementById("lblMemberPoints");
+        if (!memberUser) {
+            chkPts.disabled = true;
+            lblPts.innerHTML = `Đăng nhập hội viên để dùng điểm giảm tiền vé (<a href="/Account/Login" class="text-brand fw-bold">Đăng nhập</a>)`;
+        } else if ((memberUser.points || 0) < 100) {
+            chkPts.disabled = true;
+            lblPts.innerText = `Bạn hiện có ${memberUser.points || 0} điểm (cần tối thiểu 100 điểm để giảm giá vé).`;
+        } else {
+            lblPts.innerText = `Dùng điểm giảm tiền vé theo mức 100 điểm = 10.000đ (đang có ${memberUser.points} điểm)`;
+        }
+
+    });
+</script>
+}

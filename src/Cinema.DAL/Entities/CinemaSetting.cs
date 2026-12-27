@@ -30,4 +30,6 @@ public partial class CinemaSetting
     public short GateOpensBeforeMinutes { get; set; }
 
     public short GateClosesAfterStartMinutes { get; set; }
+
+    public bool CloseGateEarly { get; set; }
 }

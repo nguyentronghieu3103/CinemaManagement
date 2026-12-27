@@ -11,17 +11,18 @@ public partial class SaleTicketCard : UserControl
 
     internal event EventHandler? PrintRequested;
 
-    internal void ShowTicket(ShowtimeSelectedEventArgs selection, IssuedTicket ticket)
+    internal void ShowTicket(ShowtimeSelectedEventArgs selection, IReadOnlyList<IssuedTicket> tickets, int index, int pageSize)
     {
         ShowtimeOption showtime = selection.Showtime;
         lblFilm.Text = selection.MovieTitle;
         lblSession.Text = $"{showtime.StartsAt:dd/MM/yyyy  ·  HH:mm}";
-        lblRoomAndType.Text = $"{SeatSelectionContext.RoomCaption(showtime.Room)} · {ticket.Seat.TypeName} · {AuditoriumSeat.FormatPrice(ticket.Seat.Price)}";
-        lblSeat.Text = ticket.Seat.Code;
-        lblTicketCode.Text = ticket.Code;
-        ShowQr(ticket.QrToken);
-        btnPrintTicket.AccessibleName = $"In vé ghế {ticket.Seat.Code}";
-        AccessibleName = $"Vé xem phim ghế {ticket.Seat.Code}";
+        lblRoomAndType.Text = $"{SeatSelectionContext.RoomCaption(showtime.Room)} · {tickets.Count} vé";
+        lblSeat.Font = lblRoomAndType.Font;
+        lblSeat.Text = string.Join(", ", tickets.Skip(index).Take(pageSize).Select(t => t.Seat.Code));
+        lblTicketCode.Text = tickets.Count == 1 ? tickets[0].Code : $"1 mã QR cho {tickets.Count} vé";
+        ShowQr(Cinema.Shared.OrderTicketQr.Create(tickets.Select(t => t.QrToken)));
+        btnPrintTicket.Text = "In vé";
+        btnPrintTicket.AccessibleName = AccessibleName = $"In chung {tickets.Count} vé";
     }
 
     internal void ClearTicket()
@@ -40,12 +41,12 @@ public partial class SaleTicketCard : UserControl
         base.Dispose(disposing);
     }
 
-    private void ShowQr(Guid? token)
+    private void ShowQr(string? token)
     {
         var prior = lblQr.Image;
         lblQr.Text = string.Empty;
         lblQr.AccessibleName = "Mã QR soát vé";
-        lblQr.Image = token is Guid id ? QrBitmap.Create(id.ToString("N"), 1) : null;
+        lblQr.Image = token is null ? null : QrBitmap.Create(token, 2);
         prior?.Dispose();
     }
 }

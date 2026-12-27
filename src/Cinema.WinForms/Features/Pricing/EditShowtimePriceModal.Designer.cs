@@ -13,6 +13,8 @@ namespace Cinema.WinForms.Features.Pricing
         private System.Windows.Forms.NumericUpDown numCouple;
         private System.Windows.Forms.Label lblExtra;
         private System.Windows.Forms.NumericUpDown numExtra;
+        private System.Windows.Forms.Label lblSurchargeName;
+        private System.Windows.Forms.TextBox txtSurchargeName;
         private System.Windows.Forms.Button btnSave;
 
         protected override void Dispose(bool disposing)
@@ -31,6 +33,8 @@ namespace Cinema.WinForms.Features.Pricing
             this.numCouple = new System.Windows.Forms.NumericUpDown();
             this.lblExtra = new System.Windows.Forms.Label();
             this.numExtra = new System.Windows.Forms.NumericUpDown();
+            this.lblSurchargeName = new System.Windows.Forms.Label();
+            this.txtSurchargeName = new System.Windows.Forms.TextBox();
             this.btnSave = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.numStd)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.numVip)).BeginInit();
@@ -43,8 +47,10 @@ namespace Cinema.WinForms.Features.Pricing
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = UiTheme.CardBg;
-            this.ClientSize = new System.Drawing.Size(434, 361);
+            this.ClientSize = new System.Drawing.Size(434, 409);
             this.Controls.Add(this.btnSave);
+            this.Controls.Add(this.txtSurchargeName);
+            this.Controls.Add(this.lblSurchargeName);
             this.Controls.Add(this.numExtra);
             this.Controls.Add(this.lblExtra);
             this.Controls.Add(this.numCouple);
@@ -136,6 +142,23 @@ namespace Cinema.WinForms.Features.Pricing
             this.numExtra.TabIndex = 7;
             this.numExtra.ThousandsSeparator = true;
             this.numExtra.Value = new decimal(new int[] { 0, 0, 0, 0 });
+            //
+            // lblSurchargeName
+            //
+            this.lblSurchargeName.AutoSize = true;
+            this.lblSurchargeName.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
+            this.lblSurchargeName.ForeColor = UiTheme.TextMain;
+            this.lblSurchargeName.Location = new System.Drawing.Point(24, 260);
+            this.lblSurchargeName.Name = "lblSurchargeName";
+            this.lblSurchargeName.Text = "Tên phụ thu";
+            //
+            // txtSurchargeName
+            //
+            this.txtSurchargeName.Location = new System.Drawing.Point(24, 284);
+            this.txtSurchargeName.Name = "txtSurchargeName";
+            this.txtSurchargeName.PlaceholderText = "Ví dụ: Phụ thu 3D";
+            this.txtSurchargeName.Size = new System.Drawing.Size(380, 25);
+            this.txtSurchargeName.TabIndex = 8;
             // 
             // btnSave
             // 
@@ -144,10 +167,10 @@ namespace Cinema.WinForms.Features.Pricing
             this.btnSave.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnSave.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
             this.btnSave.ForeColor = UiTheme.CardBg;
-            this.btnSave.Location = new System.Drawing.Point(274, 300);
+            this.btnSave.Location = new System.Drawing.Point(274, 348);
             this.btnSave.Name = "btnSave";
             this.btnSave.Size = new System.Drawing.Size(130, 36);
-            this.btnSave.TabIndex = 8;
+            this.btnSave.TabIndex = 9;
             this.btnSave.Text = "L\u01B0u Bi\u1EC3u Gi\u00E1";
             this.btnSave.UseVisualStyleBackColor = false;
             // 

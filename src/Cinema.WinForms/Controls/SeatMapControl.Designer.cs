@@ -20,6 +20,7 @@ partial class SeatMapControl
         pnlViewport = new Panel();
         layoutMap = new TableLayoutPanel();
         pnlScreen = new Panel();
+        pnlScreenAccent = new Panel();
         lblScreen = new Label();
         seatGrid = new TableLayoutPanel();
         flowLegend = new FlowLayoutPanel();
@@ -68,21 +69,26 @@ partial class SeatMapControl
         // 
         // pnlScreen
         // 
+        pnlScreen.BackColor = UiTheme.ScreenBg;
         pnlScreen.Controls.Add(lblScreen);
+        pnlScreen.Controls.Add(pnlScreenAccent);
         pnlScreen.Dock = DockStyle.Fill;
         pnlScreen.Location = new Point(0, 9);
         pnlScreen.Margin = new Padding(0, 9, 0, 0);
         pnlScreen.Name = "pnlScreen";
         pnlScreen.Size = new Size(775, 62);
         pnlScreen.TabIndex = 0;
-        pnlScreen.Paint += PnlScreen_Paint;
+        pnlScreenAccent.BackColor = UiTheme.Primary;
+        pnlScreenAccent.Dock = DockStyle.Top;
+        pnlScreenAccent.Height = 5;
+        pnlScreenAccent.Name = "pnlScreenAccent";
         // 
         // lblScreen
         // 
         lblScreen.BackColor = Color.Transparent;
-        lblScreen.Dock = DockStyle.Top;
-        lblScreen.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblScreen.ForeColor = Color.FromArgb(71, 85, 105);
+        lblScreen.Dock = DockStyle.Fill;
+        lblScreen.Font = UiTheme.H3;
+        lblScreen.ForeColor = UiTheme.TextMain;
         lblScreen.Location = new Point(0, 0);
         lblScreen.Margin = new Padding(4, 0, 4, 0);
         lblScreen.Name = "lblScreen";
@@ -167,7 +173,7 @@ partial class SeatMapControl
         lblSold.Name = "lblSold";
         lblSold.Size = new Size(79, 30);
         lblSold.TabIndex = 5;
-        lblSold.Text = "×  Đã bán";
+        lblSold.Text = "Đã bán";
         lblSold.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // lblHeld
@@ -179,7 +185,7 @@ partial class SeatMapControl
         lblHeld.Name = "lblHeld";
         lblHeld.Size = new Size(94, 30);
         lblHeld.TabIndex = 6;
-        lblHeld.Text = "◷  Đang giữ";
+        lblHeld.Text = "Đang giữ";
         lblHeld.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // lblSelected
@@ -191,7 +197,7 @@ partial class SeatMapControl
         lblSelected.Name = "lblSelected";
         lblSelected.Size = new Size(106, 30);
         lblSelected.TabIndex = 4;
-        lblSelected.Text = "✓  Đang chọn";
+        lblSelected.Text = "Đang chọn";
         lblSelected.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // lblCouple
@@ -203,7 +209,7 @@ partial class SeatMapControl
         lblCouple.Name = "lblCouple";
         lblCouple.Size = new Size(59, 30);
         lblCouple.TabIndex = 3;
-        lblCouple.Text = "2  Đôi";
+        lblCouple.Text = "Ghế Đôi";
         lblCouple.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // lblVip
@@ -215,7 +221,7 @@ partial class SeatMapControl
         lblVip.Name = "lblVip";
         lblVip.Size = new Size(60, 30);
         lblVip.TabIndex = 2;
-        lblVip.Text = "V  VIP";
+        lblVip.Text = "VIP";
         lblVip.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // lblStandard
@@ -250,6 +256,7 @@ partial class SeatMapControl
     private Panel pnlViewport;
     private TableLayoutPanel layoutMap;
     private Panel pnlScreen;
+    private Panel pnlScreenAccent;
     private Label lblScreen;
     private TableLayoutPanel seatGrid;
     private FlowLayoutPanel flowLegend;

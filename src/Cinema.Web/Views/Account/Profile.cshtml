@@ -1,0 +1,1047 @@
+@{
+    ViewData["Title"] = "Tài Khoản Hội Viên";
+    var activeTab = ViewBag.ActiveTab as string ?? "overview";
+}
+
+<div class="container-xl py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted-theme">Trang Chủ</a></li>
+            <li class="breadcrumb-item active text-primary-theme fw-semibold">Dashboard Hội Viên</li>
+        </ol>
+    </nav>
+
+    <div class="row g-4">
+        <!-- Sidebar Hội Viên -->
+        <div class="col-lg-3">
+            <div class="surface-box p-3 sticky-lg-top" style="top: 84px; z-index: 10;">
+                <div class="text-center pb-3 mb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <div class="user-avatar mx-auto mb-2" style="width: 60px; height: 60px; font-size: 1.2rem;" id="pfAvatar">--</div>
+                    <div class="fw-bold text-primary-theme text-truncate" id="pfName">Đang tải...</div>
+                    <div class="small text-muted-theme mt-1" id="pfTier">—</div>
+                    <div class="mt-2">
+                        <button type="button" class="btn btn-outline-theme btn-sm py-0 px-2 small" onclick="copyMemberCode()" title="Sao chép mã hội viên">
+                            <i class="bi bi-copy me-1"></i><span id="pfSideCode" class="tabular-nums">SL-000000</span>
+                        </button>
+                    </div>
+                    <div class="small text-muted-theme mt-2" style="font-size: 0.75rem;" id="pfJoinedAt">Tham gia: —</div>
+                </div>
+
+                <div class="d-flex flex-column gap-1 mb-3">
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3 d-flex justify-content-between align-items-center" id="pfBtnOverview" onclick="switchPfTab('overview')">
+                        <span><i class="bi bi-speedometer2 me-2"></i>Tổng Quan</span>
+                    </button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3 d-flex justify-content-between align-items-center" id="pfBtnTickets" onclick="switchPfTab('tickets')">
+                        <span><i class="bi bi-ticket-perforated me-2"></i>Vé Của Tôi</span>
+                        <span class="badge rounded-pill bg-secondary bg-opacity-25 text-primary-theme tabular-nums" id="pfBadgeTickets">0</span>
+                    </button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3 d-flex justify-content-between align-items-center" id="pfBtnFavorites" onclick="switchPfTab('favorites')">
+                        <span><i class="bi bi-heart me-2"></i>Phim Yêu Thích</span>
+                        <span class="badge rounded-pill bg-secondary bg-opacity-25 text-primary-theme tabular-nums" id="pfBadgeFavs">0</span>
+                    </button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3 d-flex justify-content-between align-items-center" id="pfBtnRewards" onclick="switchPfTab('rewards')">
+                        <span><i class="bi bi-gift me-2"></i>Đổi Điểm &amp; Lịch Sử</span>
+                        <span class="badge rounded-pill bg-galaxy tabular-nums" id="pfBadgePts">0</span>
+                    </button>
+                    <button type="button" class="btn text-start fw-semibold small py-2 px-3 rounded-3 d-flex justify-content-between align-items-center" id="pfBtnSettings" onclick="switchPfTab('settings')">
+                        <span><i class="bi bi-gear me-2"></i>Cập Nhật Hồ Sơ</span>
+                    </button>
+                </div>
+
+                <div class="pt-3 border-top d-flex flex-column gap-2" style="border-color: var(--border-color) !important;">
+                    <a href="/Showtimes" class="btn-brand btn-sm text-center text-decoration-none py-2">
+                        <i class="bi bi-plus-circle me-1"></i>Đặt Vé Nhanh
+                    </a>
+                    <button type="button" class="btn btn-outline-theme btn-sm py-2 text-danger" onclick="logoutFromDashboard()">
+                        <i class="bi bi-box-arrow-right me-1"></i>Đăng Xuất
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Nội dung chính -->
+        <div class="col-lg-9">
+            <div id="pfInactiveNotice" class="alert alert-warning small fw-semibold d-none" role="alert">Hồ sơ hội viên đang ngừng, liên hệ rạp để mở lại.</div>
+
+            <!-- ==================== TAB 1: TỔNG QUAN DASHBOARD ==================== -->
+            <div id="pfTabOverview" class="d-flex flex-column gap-4">
+                <!-- 4 Thẻ KPI Tổng Quan -->
+                <div class="row g-3">
+                    <div class="col-6 col-md-3">
+                        <div class="surface-box p-3 h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small text-secondary-theme fw-semibold">Tổng Chi Tiêu</span>
+                                <span class="badge bg-primary bg-opacity-10 text-brand rounded-circle p-2"><i class="bi bi-wallet2"></i></span>
+                            </div>
+                            <div class="fw-extrabold fs-5 text-primary-theme tabular-nums" id="kpiTotalSpent">0đ</div>
+                            <div class="small text-muted-theme mt-1 tabular-nums" id="kpiTotalOrders">0 đơn hàng</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="surface-box p-3 h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small text-secondary-theme fw-semibold">Vé Đã Đặt</span>
+                                <span class="badge bg-info bg-opacity-10 text-info rounded-circle p-2"><i class="bi bi-ticket-detailed"></i></span>
+                            </div>
+                            <div class="fw-extrabold fs-5 text-primary-theme tabular-nums" id="kpiTotalTickets">0 vé</div>
+                            <div class="small text-success mt-1 tabular-nums" id="kpiUpcomingTickets">0 suất sắp chiếu</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="surface-box p-3 h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small text-secondary-theme fw-semibold">Điểm Khả Dụng</span>
+                                <span class="badge bg-warning bg-opacity-10 text-warning rounded-circle p-2"><i class="bi bi-stars"></i></span>
+                            </div>
+                            <div class="fw-extrabold fs-5 text-brand tabular-nums" id="kpiPoints">0 điểm</div>
+                            <div class="small text-muted-theme mt-1 tabular-nums" id="kpiTierRate">—</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="surface-box p-3 h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small text-secondary-theme fw-semibold">Combo &amp; Yêu Thích</span>
+                                <span class="badge bg-danger bg-opacity-10 text-danger rounded-circle p-2"><i class="bi bi-heart-fill"></i></span>
+                            </div>
+                            <div class="fw-extrabold fs-5 text-primary-theme tabular-nums" id="kpiCombos">0 combo</div>
+                            <div class="small text-muted-theme mt-1 tabular-nums" id="kpiFavCount">0 phim yêu thích</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Thẻ Thành Viên Điện Tử + Tiến Trình Hạng -->
+                <div class="surface-box p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <h5 class="fw-bold text-primary-theme mb-0"><i class="bi bi-person-vcard me-2 text-brand"></i>Thẻ Thành Viên Điện Tử</h5>
+                        <span class="small text-muted-theme">Đưa mã QR tại quầy POS để tích điểm trực tiếp</span>
+                    </div>
+                    <div class="row g-3 align-items-stretch">
+                        <div class="col-md-6">
+                            <div id="pfMemberCard" class="p-4 rounded-4 text-white position-relative overflow-hidden h-100 d-flex flex-column justify-content-between"
+                                 style="background: linear-gradient(135deg, #1e1b4b 0%, #6d28d9 52%, #ec4899 100%); box-shadow: 0 14px 34px rgba(124, 58, 237, 0.35);">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <span class="small text-white-50 fw-semibold d-block">STORYLINE GALAXY</span>
+                                        <div class="fw-extrabold fs-5 mt-1" id="pfCardTier">SILVER MEMBER</div>
+                                    </div>
+                                    <div class="bg-white p-1 rounded-3 shadow-sm flex-shrink-0" title="Mã QR hội viên quét tại quầy">
+                                        <img id="pfMemberQr" alt="Mã QR hội viên" width="60" height="60" style="display:block;" />
+                                    </div>
+                                </div>
+                                <div class="mt-3 pt-2 border-top border-white border-opacity-25">
+                                    <div class="fw-semibold" id="pfCardName">—</div>
+                                    <div class="d-flex justify-content-between small text-white-50 mt-1 tabular-nums">
+                                        <span id="pfCardCode">SL-000000</span>
+                                        <span class="text-warning fw-bold" id="pfCardPoints">0 điểm</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 d-flex flex-column justify-content-between gap-2">
+                            <div class="subtle-box p-3">
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-secondary-theme fw-semibold" id="pfNextTierLabel">Tiến trình lên hạng Gold</span>
+                                    <strong class="text-primary-theme tabular-nums" id="pfProgressText">—</strong>
+                                </div>
+                                <div class="progress mb-2" style="height: 8px; background: var(--bg-surface);">
+                                    <div class="progress-bar bg-galaxy" id="pfProgressBar" style="width: 0%;"></div>
+                                </div>
+                                <div class="small text-muted-theme" id="pfNextTierHint">—</div>
+                            </div>
+                            <div class="subtle-box p-3">
+                                <div class="d-flex justify-content-between small mb-2">
+                                    <span class="text-secondary-theme">Quyền lợi tích điểm hiện tại</span>
+                                    <strong class="text-success" id="pfEarnRateText">—</strong>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap" style="font-size: 0.74rem;">
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillSilver">Silver</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillGold">Gold · từ @PosMemberPolicy.GoldThreshold.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) điểm hạng</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1" id="tierPillDiamond">Diamond · từ @PosMemberPolicy.DiamondThreshold.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) điểm hạng</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Suất Chiếu Sắp Tới -->
+                <div class="surface-box p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold text-primary-theme mb-0"><i class="bi bi-calendar-event me-2 text-brand"></i>Suất Chiếu Sắp Tới</h6>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-brand fw-semibold text-decoration-none" onclick="switchPfTab('tickets')">Xem tất cả vé →</button>
+                    </div>
+                    <div id="pfUpcomingSpotlight"></div>
+                </div>
+
+                <!-- Biểu Đồ Chi Tiêu 6 Tháng + Hoạt Động Điểm Gần Đây -->
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="surface-box p-4 h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-bold text-primary-theme mb-0"><i class="bi bi-bar-chart-line me-2 text-brand"></i>Chi Tiêu 6 Tháng Gần Nhất</h6>
+                                <span class="small text-muted-theme">Đơn vị: VNĐ</span>
+                            </div>
+                            <div id="pfSpendingChart" class="d-flex align-items-end justify-content-between gap-2 pt-3" style="height: 175px;"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="surface-box p-4 h-100 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-bold text-primary-theme mb-0"><i class="bi bi-clock-history me-2 text-brand"></i>Biến Động Điểm Gần Đây</h6>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-brand fw-semibold text-decoration-none" onclick="switchPfTab('rewards')">Xem lịch sử →</button>
+                            </div>
+                            <div id="pfRecentPoints" class="d-flex flex-column gap-2 flex-grow-1"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 2: VÉ CỦA TÔI ==================== -->
+            <div id="pfTabTickets" class="surface-box p-4 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-primary-theme mb-0">Vé Đã Đặt Của Tôi</h5>
+                        <div class="small text-secondary-theme">Quản lý vé điện tử, xuất hóa đơn PNG và tra cứu hoàn vé</div>
+                    </div>
+                    <a href="/Showtimes" class="btn-brand btn-sm text-decoration-none"><i class="bi bi-plus-lg me-1"></i>Đặt Thêm Vé</a>
+                </div>
+
+                <!-- Đơn đã sang VNPAY nhưng chưa trả -->
+                <div id="pfPendingPayments" class="mb-3 d-none"></div>
+
+                <!-- Giao dịch VNPAY không thành vé: chờ đối soát, đã hoàn tiền hoặc chưa thu tiền -->
+                <div id="pfPaymentNotices" class="d-flex flex-column gap-2 mb-3 d-none"></div>
+
+                <!-- Bộ lọc & tìm kiếm vé -->
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-md-5">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text form-control-theme border-end-0"><i class="bi bi-search text-muted-theme"></i></span>
+                            <input type="text" id="pfTicketSearch" class="form-control form-control-theme border-start-0" placeholder="Tìm theo tên phim, mã vé, ghế..." oninput="renderTicketsList()" />
+                        </div>
+                    </div>
+                    <div class="col-md-7 d-flex gap-1 flex-wrap justify-content-md-end" id="pfTicketFilterPills">
+                        <button type="button" class="btn btn-sm btn-brand py-1 px-2" data-filter="all" onclick="setTicketFilter('all')">Tất cả</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="valid" onclick="setTicketFilter('valid')">Hợp lệ</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="used" onclick="setTicketFilter('used')">Đã vào rạp</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="past" onclick="setTicketFilter('past')">Đã hết giờ vào rạp</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="pending" onclick="setTicketFilter('pending')">Chờ hoàn</button>
+                        <button type="button" class="btn btn-sm btn-outline-theme py-1 px-2" data-filter="cancelled" onclick="setTicketFilter('cancelled')">Đã hủy</button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column gap-3" id="pfTicketsList"></div>
+            </div>
+
+            <!-- ==================== TAB 3: PHIM YÊU THÍCH ==================== -->
+            <div id="pfTabFavorites" class="surface-box p-4 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-primary-theme mb-0">Danh Sách Phim Yêu Thích</h5>
+                        <div class="small text-secondary-theme">Các bộ phim bạn đã lưu để đặt vé nhanh</div>
+                    </div>
+                    <a href="/Movies" class="btn-outline-theme btn-sm text-decoration-none">Khám Phá Phim</a>
+                </div>
+                <div class="row g-3" id="pfFavoritesGrid"></div>
+            </div>
+
+            <!-- ==================== TAB 4: ĐỔI ĐIỂM & LỊCH SỬ ==================== -->
+            <div id="pfTabRewards" class="d-flex flex-column gap-4 d-none">
+                <div class="surface-box p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold text-primary-theme mb-0">Kho Quà Đổi Điểm</h5>
+                            <div class="small text-secondary-theme">Đổi điểm lấy vé 2D, combo hoặc voucher giảm tiền vé</div>
+                        </div>
+                        <span class="badge bg-galaxy fs-6 tabular-nums px-3 py-2" id="pfRewardPts">0 điểm</span>
+                    </div>
+                    <div class="row g-3" id="pfRewardCatalog"></div>
+                    <div class="small text-muted-theme mt-3">Mã đổi trên web chỉ dùng khi đặt vé trên web.</div>
+                    <div id="pfRedeemMsg" class="small fw-semibold mt-3 d-none"></div>
+                </div>
+
+                <!-- Mã chưa dùng và quyền vé Quản lý đổi giúp -->
+                <div class="surface-box p-4">
+                    <h6 class="fw-bold text-primary-theme mb-3"><i class="bi bi-ticket-detailed me-2 text-brand"></i>Ưu đãi của tôi</h6>
+                    <div id="pfOffers" class="d-flex flex-column gap-2"></div>
+                </div>
+
+                <!-- Lịch Sử Tích & Đổi Điểm -->
+                <div class="surface-box p-4">
+                    <h6 class="fw-bold text-primary-theme mb-3"><i class="bi bi-journal-text me-2 text-brand"></i>Lịch Sử Tích &amp; Đổi Điểm</h6>
+                    <div class="table-responsive">
+                        <table class="table-theme tabular-nums mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Loại</th>
+                                    <th>Nội dung giao dịch</th>
+                                    <th class="text-end">Điểm</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pfPointHistoryBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 5: CẬP NHẬT HỒ SƠ ==================== -->
+            <div id="pfTabSettings" class="surface-box p-4 d-none">
+                <h5 class="fw-bold text-primary-theme mb-1">Cập Nhật Thông Tin Cá Nhân</h5>
+                <p class="small text-secondary-theme mb-3">Thông tin được đồng bộ trực tiếp với hệ thống hội viên Storyline Cinema</p>
+
+                <div class="subtle-box p-3 mb-4 d-flex flex-wrap gap-3 justify-content-between small">
+                    <div><span class="text-muted-theme">Mã hội viên:</span> <strong class="text-primary-theme tabular-nums" id="pfSetCode">—</strong></div>
+                    <div><span class="text-muted-theme">Hạng hiện tại:</span> <strong class="text-brand" id="pfSetTier">—</strong></div>
+                    <div><span class="text-muted-theme">Ngày tham gia:</span> <strong class="text-primary-theme tabular-nums" id="pfSetJoined">—</strong></div>
+                    <div><span id="pfSetStatus" class="badge"></span></div>
+                </div>
+
+                <form onsubmit="saveProfileSettings(event)" class="row g-3" novalidate>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditName">Họ và tên</label>
+                        <input type="text" id="pfEditName" maxlength="120" class="form-control form-control-theme" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditPhone">Số điện thoại</label>
+                        <input type="tel" id="pfEditPhone" class="form-control form-control-theme" placeholder="0912345678" required />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditEmail">Email nhận vé &amp; OTP</label>
+                        <input type="email" id="pfEditEmail" maxlength="254" class="form-control form-control-theme" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditBirthDate">Ngày sinh</label>
+                        <input type="date" id="pfEditBirthDate" class="form-control form-control-theme" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditPass">Đổi mật khẩu mới (để trống nếu giữ nguyên)</label>
+                        <div class="input-group">
+                            <input type="password" id="pfEditPass" class="form-control form-control-theme border-end-0" placeholder="≥ 8 ký tự (HOA, thường, số, ký tự đặc biệt)" />
+                            <button type="button" class="btn form-control-theme border-start-0" onclick="togglePfPass('pfEditPass', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div id="pfPassMeter" class="mt-2 d-none"></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary-theme" for="pfEditPassConfirm">Nhập lại mật khẩu mới</label>
+                        <div class="input-group">
+                            <input type="password" id="pfEditPassConfirm" class="form-control form-control-theme border-end-0" placeholder="Xác nhận mật khẩu mới" />
+                            <button type="button" class="btn form-control-theme border-start-0" onclick="togglePfPass('pfEditPassConfirm', this)" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+                    <div class="col-12 d-none" id="pfNewEmailBox">
+                        <div class="subtle-box p-3">
+                            <label class="form-label small fw-semibold text-secondary-theme" for="pfNewEmailOtp">Mã gửi tới email mới</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" id="pfNewEmailOtp" class="form-control form-control-theme tabular-nums" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 chữ số" />
+                                <button type="button" class="btn-outline-theme btn-sm flex-shrink-0" id="btnNewEmailOtp" onclick="sendProfileCode(true)">Gửi mã</button>
+                            </div>
+                            <div id="pfNewEmailOtpMsg" class="small fw-semibold mt-2 d-none"></div>
+                        </div>
+                    </div>
+                    <div class="col-12 d-none" id="pfConfirmBox">
+                        <div class="subtle-box p-3">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <span class="fw-bold small text-primary-theme">Xác nhận chủ tài khoản</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-brand fw-semibold text-decoration-none" id="btnConfirmMode" onclick="setConfirmMode(!confirmByCode)">Nhận mã qua email hiện tại</button>
+                            </div>
+                            <div id="pfConfirmByPass">
+                                <label class="form-label small fw-semibold text-secondary-theme" for="pfCurrentPass">Mật khẩu hiện tại</label>
+                                <input type="password" id="pfCurrentPass" class="form-control form-control-theme" autocomplete="current-password" />
+                                <div class="form-text">Đăng nhập bằng Google hoặc Facebook thì chọn nhận mã qua email.</div>
+                            </div>
+                            <div id="pfConfirmByCode" class="d-none">
+                                <label class="form-label small fw-semibold text-secondary-theme" for="pfConfirmOtp">Mã gửi tới email hiện tại</label>
+                                <div class="d-flex gap-2">
+                                    <input type="text" id="pfConfirmOtp" class="form-control form-control-theme tabular-nums" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 chữ số" />
+                                    <button type="button" class="btn-outline-theme btn-sm flex-shrink-0" id="btnConfirmOtp" onclick="sendProfileCode(false)">Gửi mã</button>
+                                </div>
+                                <div id="pfConfirmOtpMsg" class="small fw-semibold mt-2 d-none"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div id="pfSettingsMsg" class="small fw-semibold mb-2 d-none"></div>
+                        <button type="submit" class="btn-brand px-4" id="btnSaveProfile">Lưu Thay Đổi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CHI TIẾT HÓA ĐƠN ĐIỆN TỬ -->
+<div class="modal fade" id="invoiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content surface-box border-0 overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4" style="border-color: var(--border-color) !important;">
+                <div>
+                    <h5 class="modal-title fw-bold text-primary-theme mb-0"><i class="bi bi-receipt-cutoff me-2 text-brand"></i>Chi Tiết Hóa Đơn</h5>
+                    <div class="small text-muted-theme tabular-nums" id="invHeaderCode">INV-000000</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4" id="invModalBody"></div>
+            <div class="modal-footer border-top py-2 px-4" style="border-color: var(--border-color) !important;">
+                <button type="button" class="btn-outline-theme btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>In Hóa Đơn</button>
+                <button type="button" class="btn-brand btn-sm" id="btnInvoicePng" onclick="downloadInvoiceTicketPng()"><i class="bi bi-download me-1"></i>Lưu Ảnh Vé (.PNG)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let profileData = null;
+    let currentInvoiceTicket = null;
+    let currentTicketFilter = "all";
+    // Mốc hạng và hệ số tích điểm lấy từ PosMemberPolicy, cùng chỗ hệ thống dùng để tính điểm.
+    const TIERS = {
+        silver: { from: 0, rate: 1 },
+        gold: { from: @PosMemberPolicy.GoldThreshold, rate: @PosMemberPolicy.GoldMultiplier.ToString(CultureInfo.InvariantCulture) },
+        diamond: { from: @PosMemberPolicy.DiamondThreshold, rate: @PosMemberPolicy.DiamondMultiplier.ToString(CultureInfo.InvariantCulture) }
+    };
+    const POINT_AMOUNT = @PosMemberPolicy.AmountPerPoint.ToString(CultureInfo.InvariantCulture);
+    const num = value => (value || 0).toLocaleString("vi-VN");
+
+    function togglePfPass(id, btn) {
+        const el = document.getElementById(id);
+        const isP = el.type === "password";
+        el.type = isP ? "text" : "password";
+        btn.innerHTML = isP ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+    }
+
+    function copyMemberCode() {
+        const code = profileData?.user?.memberCode;
+        if (!code) return;
+        navigator.clipboard?.writeText(code);
+        window.StorylineToast.show(`Đã sao chép mã hội viên ${code}`, "success");
+    }
+
+    async function logoutFromDashboard() {
+        try { await fetch("/api/customer/auth/logout", { method: "POST" }); } catch {}
+        window.StorylineAuth.logout();
+        window.location.href = "/Account/Login";
+    }
+
+    function getTicketStatusClass(status) {
+        if (!status) return "bg-success";
+        if (status.includes("vào rạp") || status.includes("Đã qua giờ chiếu")) return "bg-secondary";
+        if (status.includes("Chờ duyệt") || status.includes("Chờ hoàn tiền")) return "bg-warning text-dark";
+        if (status.includes("hủy")) return "bg-danger";
+        return "bg-success";
+    }
+
+    function matchesTicketFilter(ticket, filter) {
+        const s = ticket.status || "";
+        if (filter === "all") return true;
+        if (filter === "valid") return ticket.isUpcoming;
+        if (filter === "used") return s.includes("Đã vào rạp");
+        if (filter === "past") return s.includes("Đã qua giờ chiếu") || s.includes("Đã hết giờ vào rạp");
+        if (filter === "pending") return s.includes("Chờ duyệt") || s.includes("Chờ hoàn tiền");
+        if (filter === "cancelled") return s.includes("hủy");
+        return true;
+    }
+
+    function setTicketFilter(filter) {
+        currentTicketFilter = filter;
+        document.querySelectorAll("#pfTicketFilterPills button").forEach(btn => {
+            const active = btn.getAttribute("data-filter") === filter;
+            btn.className = active ? "btn btn-sm btn-brand py-1 px-2" : "btn btn-sm btn-outline-theme py-1 px-2";
+        });
+        renderTicketsList();
+    }
+
+    function updateTicketFilterCounts() {
+        const all = profileData?.tickets || [];
+        const labels = {
+            all: `Tất cả (${all.length})`,
+            valid: `Hợp lệ (${all.filter(t => matchesTicketFilter(t, "valid")).length})`,
+            used: `Đã vào rạp (${all.filter(t => matchesTicketFilter(t, "used")).length})`,
+            past: `Đã hết giờ vào rạp (${all.filter(t => matchesTicketFilter(t, "past")).length})`,
+            pending: `Chờ hoàn (${all.filter(t => matchesTicketFilter(t, "pending")).length})`,
+            cancelled: `Đã hủy (${all.filter(t => matchesTicketFilter(t, "cancelled")).length})`
+        };
+        document.querySelectorAll("#pfTicketFilterPills button").forEach(btn => {
+            const f = btn.getAttribute("data-filter");
+            if (labels[f]) btn.innerText = labels[f];
+        });
+    }
+
+    function renderPaymentNotices() {
+        const esc = window.StorylineValidator.escapeHtml;
+        const notices = profileData?.paymentNotices || [];
+        const box = document.getElementById("pfPaymentNotices");
+        box.classList.toggle("d-none", !notices.length);
+        const colors = { Refunded: "--bs-success", NotCharged: "--bs-secondary" };
+        box.innerHTML = !notices.length ? "" : `<div class="fw-bold text-primary-theme">Giao dịch chưa ra vé</div>` + notices.map(n => `
+            <div class="subtle-box p-3" style="border-left: 4px solid var(${colors[n.state] || "--bs-warning"}) !important;">
+                <div class="fw-semibold text-primary-theme">${esc(n.title)}</div>
+                <div class="small text-secondary-theme">${esc(n.message)}</div>
+                <div class="small text-secondary-theme tabular-nums">
+                    ${n.isAddOn ? "Bắp nước mua thêm · " : ""}${n.movie ? `${esc(n.movie)} · ${esc(n.time)} · ` : ""}Đơn ${esc(n.orderCode)} · ${(n.amount || 0).toLocaleString("vi-VN")}đ
+                </div>
+            </div>`).join("");
+    }
+
+    function renderTicketsList() {
+        updateTicketFilterCounts();
+        const esc = window.StorylineValidator.escapeHtml;
+        const all = profileData?.tickets || [];
+        const q = (document.getElementById("pfTicketSearch")?.value || "").trim().toLowerCase();
+        const tickets = all.filter(t => {
+            if (!matchesTicketFilter(t, currentTicketFilter)) return false;
+            if (!q) return true;
+            return (t.movie || "").toLowerCase().includes(q)
+                || (t.code || "").toLowerCase().includes(q)
+                || (t.seats || []).join(" ").toLowerCase().includes(q)
+                || (t.room || "").toLowerCase().includes(q);
+        });
+
+        const ticketsBox = document.getElementById("pfTicketsList");
+        if (!tickets.length) {
+            ticketsBox.innerHTML = all.length === 0
+                ? `<div class="subtle-box p-4 text-center text-muted-theme small">Bạn chưa có đơn vé nào trên hệ thống. <a href="/Showtimes" class="text-brand fw-semibold text-decoration-none">Đặt vé ngay →</a></div>`
+                : `<div class="subtle-box p-4 text-center text-muted-theme small">Không có vé nào khớp với bộ lọc hiện tại.</div>`;
+            return;
+        }
+
+        ticketsBox.innerHTML = tickets.map(t => {
+            const comboSummary = (t.combos && t.combos.length)
+                ? `<div class="small text-muted-theme mt-1"><i class="bi bi-cup-straw me-1"></i>${t.combos.map(c => `${esc(c.name)} ×${c.qty}`).join(", ")}</div>`
+                : "";
+            const isValid = t.isUpcoming;
+            return `
+                <div class="subtle-box p-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                            <span class="badge ${getTicketStatusClass(t.status)}">${esc(t.status)}</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-primary-theme">${esc(t.format || "2D")}</span>
+                            <strong class="text-primary-theme">${esc(t.movie)}</strong>
+                        </div>
+                        <div class="small text-secondary-theme tabular-nums">
+                            <i class="bi bi-geo-alt me-1"></i>${esc(t.room)} · <i class="bi bi-clock ms-1 me-1"></i>${esc(t.time)} (${esc(t.date)}) · Ghế: <strong class="text-brand">${esc(t.seats.join(", "))}</strong>
+                        </div>
+                        <div class="small text-muted-theme tabular-nums mt-1">
+                            Mã vé: <strong class="text-primary-theme">${esc(t.code)}</strong> · Tổng tiền: <strong class="text-brand">${(t.total || 0).toLocaleString("vi-VN")}đ</strong>
+                        </div>
+                        ${comboSummary}
+                        ${t.refundNote ? `<div class="small text-brand fw-semibold mt-1"><i class="bi bi-cash-coin me-1"></i>${esc(t.refundNote)}</div>` : ""}
+                    </div>
+                    <div class="d-flex gap-2 flex-shrink-0 flex-wrap">
+                        <button type="button" class="btn-outline-theme btn-sm" onclick="openInvoiceModal('${esc(t.code)}')"><i class="bi bi-receipt me-1"></i>Hóa Đơn</button>
+                        <a href="/Tickets/Lookup?code=${encodeURIComponent(t.code)}" class="${isValid ? 'btn-brand' : 'btn-outline-theme'} btn-sm text-decoration-none">
+                            <i class="bi bi-qr-code me-1"></i>${isValid ? 'QR / Hoàn Vé' : 'Xem Chi Tiết'}
+                        </a>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    function renderSpendingChart(monthly) {
+        const container = document.getElementById("pfSpendingChart");
+        const items = monthly || [];
+        if (!items.length) {
+            container.innerHTML = `<div class="w-100 text-center text-muted-theme small my-auto">Chưa có dữ liệu chi tiêu.</div>`;
+            return;
+        }
+        const maxVal = Math.max(100000, ...items.map(i => i.amount || 0));
+        container.innerHTML = items.map(i => {
+            const amt = i.amount || 0;
+            const pct = amt > 0 ? Math.max(10, Math.round((amt * 100) / maxVal)) : 4;
+            const shortAmt = amt >= 1000000
+                ? `${(amt / 1000000).toFixed(1)}tr`
+                : amt >= 1000 ? `${Math.round(amt / 1000)}k` : "0";
+            return `
+                <div class="flex-fill d-flex flex-column align-items-center justify-content-end h-100" title="${i.label}: ${amt.toLocaleString('vi-VN')}đ (${i.orders} đơn)">
+                    <div class="small fw-semibold text-primary-theme tabular-nums mb-1" style="font-size:0.72rem;">${shortAmt}</div>
+                    <div class="w-100 rounded-top-3 ${amt > 0 ? 'bg-galaxy' : 'bg-secondary bg-opacity-25'}" style="height:${pct}%; max-width:36px; transition: height .4s ease;"></div>
+                    <div class="small text-muted-theme mt-2 tabular-nums" style="font-size:0.72rem;">${i.label}</div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    function renderPointHistories(history) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const recentBox = document.getElementById("pfRecentPoints");
+        const tableBody = document.getElementById("pfPointHistoryBody");
+
+        const entryMeta = (type) => {
+            if (type === "Earn") return { label: "Tích điểm", cls: "bg-success bg-opacity-10 text-success" };
+            if (type === "Redeem") return { label: "Đổi quà", cls: "bg-danger bg-opacity-10 text-danger" };
+            return { label: "Thưởng", cls: "bg-info bg-opacity-10 text-info" };
+        };
+
+        if (!history || !history.length) {
+            recentBox.innerHTML = `<div class="subtle-box p-3 text-center text-muted-theme small my-auto">Chưa có giao dịch điểm thưởng nào.</div>`;
+            tableBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted-theme py-4 small">Chưa có lịch sử tích &amp; đổi điểm.</td></tr>`;
+            return;
+        }
+
+        recentBox.innerHTML = history.slice(0, 5).map(h => {
+            const pos = h.pointsDelta >= 0;
+            return `
+                <div class="subtle-box p-2 px-3 d-flex justify-content-between align-items-center gap-2 small overflow-hidden">
+                    <div class="flex-grow-1 min-w-0" style="min-width:0; overflow:hidden;">
+                        <div class="fw-semibold text-primary-theme text-truncate" title="${esc(h.note)}">${esc(h.note)}</div>
+                        <div class="text-muted-theme tabular-nums" style="font-size:0.74rem;">${esc(h.createdAt)}</div>
+                    </div>
+                    <span class="fw-bold tabular-nums flex-shrink-0 ${pos ? 'text-success' : 'text-danger'}">${pos ? '+' : ''}${h.pointsDelta} điểm</span>
+                </div>
+            `;
+        }).join("");
+
+        tableBody.innerHTML = history.map(h => {
+            const meta = entryMeta(h.entryType);
+            const pos = h.pointsDelta >= 0;
+            const codeMatch = (h.note || "").match(/\b(SL|VCH|TKT|CMB|RW)-[A-Z0-9-]+\b/i);
+            const copyBtn = codeMatch
+                ? `<button type="button" class="btn btn-outline-theme btn-sm py-0 px-2 ms-2" style="font-size:0.72rem;" onclick="navigator.clipboard?.writeText('${esc(codeMatch[0])}'); window.StorylineToast.show('Đã sao chép mã ${esc(codeMatch[0])}', 'success')"><i class="bi bi-copy me-1"></i>${esc(codeMatch[0])}</button>`
+                : "";
+            return `
+                <tr>
+                    <td class="text-muted-theme small">${esc(h.createdAt)}</td>
+                    <td><span class="badge ${meta.cls}">${meta.label}</span></td>
+                    <td class="text-primary-theme small">${esc(h.note)}${copyBtn}</td>
+                    <td class="text-end fw-bold ${pos ? 'text-success' : 'text-danger'}">${pos ? '+' : ''}${h.pointsDelta} điểm</td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    function updateTierCardAndProgress(u) {
+        const tier = (u.tier || "Silver").toLowerCase();
+        const card = document.getElementById("pfMemberCard");
+        const nextLabel = document.getElementById("pfNextTierLabel");
+        const nextHint = document.getElementById("pfNextTierHint");
+        const rateText = document.getElementById("pfEarnRateText");
+        const kpiRate = document.getElementById("kpiTierRate");
+
+        const styles = {
+            silver: "linear-gradient(135deg, #1e293b 0%, #4338ca 55%, #6366f1 100%)",
+            gold: "linear-gradient(135deg, #1e1b4b 0%, #6d28d9 52%, #ec4899 100%)",
+            diamond: "linear-gradient(135deg, #0f172a 0%, #0284c7 48%, #9333ea 100%)"
+        };
+        const current = TIERS[tier] ? tier : "silver";
+        const next = { silver: "Gold", gold: "Diamond" }[current];
+        const target = next ? TIERS[next.toLowerCase()].from : TIERS.diamond.from;
+        const rate = `${num(TIERS[current].rate)} điểm / ${num(POINT_AMOUNT)}đ tiền vé`;
+
+        ["Silver", "Gold", "Diamond"].forEach(name => {
+            document.getElementById(`tierPill${name}`).className = name.toLowerCase() === current
+                ? "badge bg-galaxy px-2 py-1" : "badge bg-secondary bg-opacity-25 text-primary-theme px-2 py-1";
+        });
+        card.style.background = styles[current];
+        rateText.innerText = rate;
+        kpiRate.innerText = rate;
+        nextLabel.innerText = next ? `Tiến trình lên hạng ${next}` : "Đã đạt hạng cao nhất Diamond";
+        nextHint.innerText = next
+            ? `Còn ${num(Math.max(0, target - u.tierPoints))} điểm hạng nữa để thăng hạng ${next}`
+            : "Bạn đang hưởng mức tích điểm cao nhất.";
+        document.getElementById("pfProgressText").innerText = next ? `${num(u.tierPoints)} / ${num(target)} điểm hạng` : `${num(u.tierPoints)} điểm hạng`;
+        document.getElementById("pfProgressBar").style.width = `${next ? Math.min(100, Math.round(u.tierPoints * 100 / target)) : 100}%`;
+
+        const qrImg = document.getElementById("pfMemberQr");
+        if (qrImg) window.StorylineQr.show(qrImg, u.memberCode);
+    }
+
+    function renderRewards(points) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const catalog = document.getElementById("pfRewardCatalog");
+        catalog.innerHTML = (profileData.rewards || []).map(r => {
+            const missing = r.cost - points;
+            const label = r.unavailableReason || (missing > 0 ? `Thiếu ${num(missing)} điểm` : `Đổi ${num(r.cost)} điểm`);
+            const disabled = r.unavailableReason || missing > 0;
+            return `
+                <div class="col-md-4">
+                    <div class="subtle-box p-3 h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="fw-bold text-primary-theme">${esc(r.title)}</div>
+                            ${r.cost > 0 ? `<span class="badge bg-galaxy">${num(r.cost)} điểm</span>` : ""}
+                        </div>
+                        <div class="small text-secondary-theme mb-3">${esc(r.description)}</div>
+                        <button type="button" class="${disabled ? "btn btn-outline-theme opacity-75" : "btn-brand"} btn-sm mt-auto" data-reward="${esc(r.code)}" ${disabled ? "disabled" : ""}>${esc(label)}</button>
+                    </div>
+                </div>`;
+        }).join("");
+        catalog.querySelectorAll("button[data-reward]").forEach(btn => btn.addEventListener("click", () =>
+            doRedeem(profileData.rewards.find(r => r.code === btn.dataset.reward), btn)));
+
+        const offers = profileData.offers || [];
+        const box = document.getElementById("pfOffers");
+        box.innerHTML = offers.length ? offers.map(o => `
+            <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                <div>
+                    <div class="fw-bold text-primary-theme">${esc(o.title)}${o.code ? ` · <code class="text-brand">${esc(o.code)}</code>` : ""}</div>
+                    <div class="small text-secondary-theme">${esc(o.usage)}</div>
+                    <div class="small text-muted-theme">${esc(o.expiry)}${o.isHeld ? " · Đang giữ cho đơn chờ thanh toán" : ""}</div>
+                </div>
+                ${o.code ? `<button type="button" class="btn-outline-theme btn-sm flex-shrink-0" data-copy="${esc(o.code)}"><i class="bi bi-copy me-1"></i>Sao chép</button>` : ""}
+            </div>`).join("") : `<div class="subtle-box p-3 text-center text-muted-theme small">Bạn chưa có ưu đãi nào.</div>`;
+        box.querySelectorAll("button[data-copy]").forEach(btn => btn.addEventListener("click", () => {
+            navigator.clipboard?.writeText(btn.dataset.copy);
+            window.StorylineToast.show(`Đã sao chép mã ${btn.dataset.copy}`, "success");
+        }));
+    }
+
+    async function loadProfile() {
+        const esc = window.StorylineValidator.escapeHtml;
+        try {
+            const res = await fetch("/api/customer/auth/profile");
+            if (res.status === 401) {
+                window.StorylineAuth.logout();
+                window.StorylineAuth.goLogin(0);
+                return;
+            }
+            if (!res.ok) throw new Error("Profile API error");
+            profileData = await res.json();
+        } catch {
+            window.StorylineToast.show("Không thể tải hồ sơ hội viên. Vui lòng đăng nhập lại.", "error");
+            window.location.href = "/Account/Login";
+            return;
+        }
+
+        const u = profileData.user;
+        const stats = profileData.stats || { totalOrders: 0, totalTickets: 0, upcomingTickets: 0, totalSpent: 0, totalCombos: 0, monthlySpending: [] };
+        const tickets = profileData.tickets || [];
+        let favIds = [];
+        try {
+            const favRes = await fetch("/api/customer/community/favorites");
+            if (favRes.ok) {
+                const favData = await favRes.json();
+                favIds = (favData.favorites || []).map(String);
+            }
+        } catch {}
+        window.StorylineAuth.login(u);
+
+        // Sidebar & Header Card
+        document.getElementById("pfAvatar").innerText = window.StorylineAuth.initials(u.name);
+        document.getElementById("pfName").innerText = u.name;
+        document.getElementById("pfTier").innerText = `${u.tier} Member`;
+        document.getElementById("pfSideCode").innerText = u.memberCode;
+        document.getElementById("pfJoinedAt").innerText = `Tham gia: ${u.joinedAt || "—"}`;
+        document.getElementById("pfBadgeTickets").innerText = tickets.length;
+        document.getElementById("pfBadgeFavs").innerText = favIds.length;
+        document.getElementById("pfBadgePts").innerText = u.points;
+
+        document.getElementById("pfCardTier").innerText = `${u.tier.toUpperCase()} MEMBER`;
+        document.getElementById("pfCardName").innerText = u.name;
+        document.getElementById("pfCardCode").innerText = u.memberCode;
+        document.getElementById("pfCardPoints").innerText = `${u.points} điểm`;
+        document.getElementById("pfRewardPts").innerText = `${u.points} điểm`;
+
+        // KPIs
+        document.getElementById("kpiTotalSpent").innerText = `${(stats.totalSpent || 0).toLocaleString("vi-VN")}đ`;
+        document.getElementById("kpiTotalOrders").innerText = `${stats.totalOrders || 0} đơn đã thanh toán`;
+        document.getElementById("kpiTotalTickets").innerText = `${stats.totalTickets || 0} vé`;
+        document.getElementById("kpiUpcomingTickets").innerText = `${stats.upcomingTickets || 0} suất sắp chiếu`;
+        document.getElementById("kpiPoints").innerText = `${u.points} điểm`;
+        document.getElementById("kpiCombos").innerText = `${stats.totalCombos || 0} combo`;
+        document.getElementById("kpiFavCount").innerText = `${favIds.length} phim đã lưu`;
+
+        updateTierCardAndProgress(u);
+        renderRewards(u.points || 0);
+        renderSpendingChart(stats.monthlySpending);
+        renderPointHistories(profileData.pointHistory || []);
+
+        // Upcoming Ticket Spotlight
+        const upcoming = tickets.find(t => t.isUpcoming);
+        const spotlight = document.getElementById("pfUpcomingSpotlight");
+        if (!upcoming) {
+            spotlight.innerHTML = `
+                <div class="subtle-box p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 small">
+                    <span class="text-muted-theme"><i class="bi bi-film me-2 text-brand"></i>Bạn chưa có suất chiếu sắp tới nào.</span>
+                    <a href="/Showtimes" class="btn-brand btn-sm text-decoration-none">Chọn suất chiếu ngay →</a>
+                </div>`;
+        } else {
+            spotlight.innerHTML = `
+                <div class="subtle-box p-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3" style="border-left: 4px solid var(--brand-primary) !important;">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                            <span class="badge bg-success">Sẵn sàng vào rạp</span>
+                            ${/^\d/.test(upcoming.status) ? `<span class="badge bg-secondary">${esc(upcoming.status)}</span>` : ""}
+                            <span class="badge bg-galaxy">${esc(upcoming.format || "2D")}</span>
+                            <strong class="text-primary-theme fs-6">${esc(upcoming.movie)}</strong>
+                        </div>
+                        <div class="small text-secondary-theme tabular-nums">
+                            ${esc(upcoming.room)} · Suất <strong>${esc(upcoming.time)}</strong> (${esc(upcoming.date)}) · Ghế <strong class="text-brand">${esc(upcoming.seats.join(", "))}</strong> · Mã <strong>${esc(upcoming.code)}</strong>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 flex-shrink-0">
+                        <button type="button" class="btn-outline-theme btn-sm" onclick="openInvoiceModal('${esc(upcoming.code)}')"><i class="bi bi-receipt me-1"></i>Hóa Đơn</button>
+                        <a href="/Tickets/Lookup?code=${encodeURIComponent(upcoming.code)}" class="btn-brand btn-sm text-decoration-none"><i class="bi bi-qr-code me-1"></i>Mở Mã QR</a>
+                    </div>
+                </div>`;
+        }
+
+        // Settings summary & pre-fill
+        document.getElementById("pfSetCode").innerText = u.memberCode;
+        document.getElementById("pfSetTier").innerText = `${u.tier} Member`;
+        document.getElementById("pfSetJoined").innerText = u.joinedAt || "—";
+        const status = document.getElementById("pfSetStatus");
+        status.innerText = u.memberActive ? "Tài khoản đang hoạt động" : "Hồ sơ hội viên đang ngừng";
+        status.className = `badge bg-opacity-10 ${u.memberActive ? "bg-success text-success" : "bg-danger text-danger"}`;
+        document.getElementById("pfInactiveNotice").classList.toggle("d-none", u.memberActive);
+        document.getElementById("pfEditName").value = u.name || "";
+        document.getElementById("pfEditEmail").value = u.email || "";
+        document.getElementById("pfEditPhone").value = u.phone || "";
+        document.getElementById("pfEditBirthDate").value = u.birthDate || "";
+
+        // Tickets list
+        window.StorylinePendingPayments.render(document.getElementById("pfPendingPayments"), { onChange: loadProfile });
+        renderPaymentNotices();
+        renderTicketsList();
+
+        // Favorite Movies
+        const favGrid = document.getElementById("pfFavoritesGrid");
+        if (!favIds.length) {
+            favGrid.innerHTML = `<div class="col-12 text-center py-4 text-muted-theme small">Bạn chưa lưu phim yêu thích nào. Hãy bấm biểu tượng <i class="bi bi-heart text-brand"></i> ở trang Phim để lưu lại!</div>`;
+        } else {
+            const resolved = await Promise.all(favIds.map(async id => {
+                const num = parseInt(id, 10);
+                if (!Number.isNaN(num) && num > 0) {
+                    try {
+                        const r = await fetch(`/api/customer/movies/${num}`);
+                        if (r.ok) { const d = await r.json(); return d.movie; }
+                    } catch {}
+                }
+                return window.StorylineData.movies.find(m => String(m.id) === String(id)) || null;
+            }));
+            const favMovies = resolved.filter(Boolean);
+            if (!favMovies.length) {
+                favGrid.innerHTML = `<div class="col-12 text-center py-4 text-muted-theme small">Bạn chưa lưu phim yêu thích nào.</div>`;
+            } else {
+                favGrid.innerHTML = favMovies.map(m => `
+                    <div class="col-md-6">
+                        <div class="subtle-box p-2 d-flex align-items-center gap-3 h-100">
+                            <img src="${esc(m.poster)}" alt="${esc(m.title)}" class="rounded-3 flex-shrink-0" style="width: 58px; height: 84px; object-fit: cover;" />
+                            <div class="min-w-0 flex-grow-1">
+                                <a href="/Movies/Details/${m.id}" class="fw-bold text-primary-theme text-decoration-none d-block text-truncate">${esc(m.title)}</a>
+                                <div class="small text-muted-theme mb-2">${esc(m.genre)} · ${m.duration}p</div>
+                                <div class="d-flex gap-2">
+                                    <a href="/Movies/Details/${m.id}" class="btn-brand btn-sm py-0 px-2 text-decoration-none" style="font-size:0.75rem;">${m.saleNotice ? esc(m.saleNotice) : "Đặt Vé"}</a>
+                                    <button type="button" class="btn-outline-theme btn-sm py-0 px-2" style="font-size:0.75rem;" onclick="removeFavMovie('${esc(String(m.id))}')">Bỏ lưu</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `).join("");
+            }
+        }
+    }
+
+    function openInvoiceModal(code) {
+        const esc = window.StorylineValidator.escapeHtml;
+        const tk = (profileData?.tickets || []).find(t => t.code === code);
+        if (!tk) return;
+        currentInvoiceTicket = tk;
+        document.getElementById("btnInvoicePng").classList.toggle("d-none", !tk.qrPayload);
+        document.getElementById("invHeaderCode").innerText = `Hóa đơn #INV-${tk.code} · Mã vé ${tk.code}`;
+        const isCancelled = (tk.status || "").includes("hủy");
+        const matchedEarn = (profileData?.pointHistory || []).find(h =>
+            h.entryType === "Earn" && h.pointsDelta > 0 &&
+            ((tk.orderCode && (h.note || "").includes(tk.orderCode)) || (h.note || "").includes(tk.code)));
+        const earnedPtsText = isCancelled ? "0 điểm (đã hoàn vé)" : matchedEarn ? `+${num(matchedEarn.pointsDelta)} điểm` : "Xem ở Lịch sử tích điểm";
+        const comboRows = (tk.combos && tk.combos.length)
+            ? tk.combos.map(c => `<tr><td>${esc(c.name)} ×${c.qty}</td><td class="text-end fw-semibold text-primary-theme">${c.lineTotal > 0 ? Number(c.lineTotal).toLocaleString("vi-VN") + "đ" : "Đã gộp"}</td></tr>`).join("")
+            : `<tr><td class="text-muted-theme">Bắp nước đi kèm</td><td class="text-end text-muted-theme">Không có</td></tr>`;
+
+        document.getElementById("invModalBody").innerHTML = `
+            <div class="subtle-box p-3 mb-3 small">
+                <div class="fw-bold text-primary-theme fs-6 mb-1">${esc(tk.movie)}</div>
+                <div class="text-secondary-theme">${esc(tk.format)} · ${esc(tk.room)} · Suất ${esc(tk.time)} (${esc(tk.date)})</div>
+                <div class="mt-1"><span class="badge ${getTicketStatusClass(tk.status)}">${esc(tk.status)}</span></div>
+            </div>
+            <table class="table-theme tabular-nums mb-3">
+                <thead><tr><th>Hạng mục</th><th class="text-end">Chi tiết</th></tr></thead>
+                <tbody>
+                    <tr><td>Vé xem phim (${tk.seats.length} ghế)</td><td class="text-end fw-bold text-brand">${esc(tk.seats.join(", "))}</td></tr>
+                    ${comboRows}
+                    <tr><td>Điểm hội viên nhận được</td><td class="text-end fw-bold ${isCancelled ? 'text-muted-theme' : 'text-success'}">${earnedPtsText}</td></tr>
+                    <tr><td class="fw-bold text-primary-theme">Tổng thanh toán</td><td class="text-end fw-extrabold fs-5 text-brand">${(tk.total || 0).toLocaleString("vi-VN")}đ</td></tr>
+                </tbody>
+            </table>
+            <div class="small text-muted-theme"><i class="bi bi-shield-check me-1 text-success"></i>Thanh toán trực tuyến đã xác nhận · Storyline Cinema</div>
+        `;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("invoiceModal")).show();
+    }
+
+    function downloadInvoiceTicketPng() {
+        if (currentInvoiceTicket && window.StorylineTicketExport) {
+            window.StorylineTicketExport.downloadPng({ ...currentInvoiceTicket, qrToken: currentInvoiceTicket.qrPayload });
+        }
+    }
+
+    async function removeFavMovie(id) {
+        try {
+            await fetch(`/api/customer/community/favorites/${encodeURIComponent(id)}`, { method: "POST" });
+            window.StorylineToast.show("Đã bỏ lưu phim khỏi danh sách yêu thích.", "info");
+        } catch {}
+        await loadProfile();
+    }
+
+    // Đổi email cần mã gửi tới email mới. Đổi mật khẩu hoặc email còn phải xác nhận đúng chủ tài khoản.
+    let confirmByCode = false;
+    const hasPlaceholderEmail = () => (profileData?.user?.email || "").endsWith("@@oauth.storylinecinema.vn");
+    function profileChanges() {
+        const email = document.getElementById("pfEditEmail").value.trim().toLowerCase();
+        const emailChanged = !!profileData && email !== (profileData.user.email || "").toLowerCase();
+        const passwordChanged = !!document.getElementById("pfEditPass").value;
+        return { emailChanged, needsOwner: passwordChanged || (emailChanged && !hasPlaceholderEmail()) };
+    }
+    function syncConfirmBoxes() {
+        const { emailChanged, needsOwner } = profileChanges();
+        document.getElementById("pfNewEmailBox").classList.toggle("d-none", !emailChanged);
+        document.getElementById("pfConfirmBox").classList.toggle("d-none", !needsOwner);
+    }
+    function setConfirmMode(byCode) {
+        confirmByCode = byCode;
+        document.getElementById("pfConfirmByPass").classList.toggle("d-none", byCode);
+        document.getElementById("pfConfirmByCode").classList.toggle("d-none", !byCode);
+        document.getElementById("btnConfirmMode").innerText = byCode ? "Dùng mật khẩu hiện tại" : "Nhận mã qua email hiện tại";
+    }
+    async function sendProfileCode(toNewEmail) {
+        const btn = document.getElementById(toNewEmail ? "btnNewEmailOtp" : "btnConfirmOtp");
+        const msg = document.getElementById(toNewEmail ? "pfNewEmailOtpMsg" : "pfConfirmOtpMsg");
+        const show = (text, err) => { msg.className = `small fw-semibold mt-2 ${err ? "text-danger" : "text-success"}`; msg.innerText = text; };
+        const newEmail = document.getElementById("pfEditEmail").value.trim();
+        if (toNewEmail && !window.StorylineValidator.isValidEmail(newEmail)) { show("Email không đúng định dạng.", true); return; }
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/customer/auth/profile/send-otp", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ newEmail: toNewEmail ? newEmail : null })
+            });
+            const data = await res.json().catch(() => ({}));
+            show(data.message || (res.ok ? "Đã gửi mã." : "Chưa gửi được mã. Vui lòng thử lại sau."), !res.ok);
+        } catch {
+            show("Lỗi kết nối máy chủ.", true);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function saveProfileSettings(e) {
+        e.preventDefault();
+        const V = window.StorylineValidator;
+        const name = document.getElementById("pfEditName").value.trim();
+        const email = document.getElementById("pfEditEmail").value.trim();
+        const phone = V.cleanPhone(document.getElementById("pfEditPhone").value);
+        const birthInput = document.getElementById("pfEditBirthDate");
+        const birthDate = birthInput.value || null;
+        const newPassword = document.getElementById("pfEditPass").value;
+        const confirmPassword = document.getElementById("pfEditPassConfirm").value;
+        const msg = document.getElementById("pfSettingsMsg");
+        const showMsg = (t, err) => {
+            msg.classList.remove("d-none");
+            msg.className = `small fw-semibold mb-2 ${err ? 'text-danger' : 'text-success'}`;
+            msg.innerText = t;
+        };
+
+        if (!V.isValidName(name)) { showMsg(V.NAME_MSG, true); return; }
+        if (!V.isValidPhone(phone)) { showMsg("Số điện thoại không hợp lệ (10 số, đầu 03/05/07/08/09).", true); return; }
+        if (!V.isValidEmail(email)) { showMsg("Email không đúng định dạng.", true); return; }
+        // Ngày nhập dở có value rỗng, không chặn thì sẽ xóa mất ngày sinh đã lưu.
+        const birthError = V.birthDateError(birthInput);
+        if (birthError) { showMsg(birthError, true); return; }
+        if (newPassword && !V.isStrongPassword(newPassword)) { showMsg(V.STRONG_PW_MSG, true); return; }
+        if (newPassword && newPassword !== confirmPassword) { showMsg("Mật khẩu nhập lại không khớp.", true); return; }
+
+        const { emailChanged, needsOwner } = profileChanges();
+        const newEmailOtp = document.getElementById("pfNewEmailOtp").value.trim();
+        const currentPassword = document.getElementById("pfCurrentPass").value;
+        const confirmOtp = document.getElementById("pfConfirmOtp").value.trim();
+        if (emailChanged && !V.isValidOtp(newEmailOtp)) { showMsg("Bấm Gửi mã rồi nhập mã 6 chữ số gửi tới email mới.", true); return; }
+        if (needsOwner && !confirmByCode && !currentPassword) { showMsg("Nhập mật khẩu hiện tại để xác nhận.", true); return; }
+        if (needsOwner && confirmByCode && !V.isValidOtp(confirmOtp)) { showMsg("Bấm Gửi mã rồi nhập mã 6 chữ số gửi tới email hiện tại.", true); return; }
+
+        const btn = document.getElementById("btnSaveProfile");
+        btn.disabled = true;
+        btn.innerText = "Đang lưu...";
+        try {
+            const res = await fetch("/api/customer/auth/profile", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, email, phone, newPassword: newPassword || null, birthDate,
+                    newEmailOtp: emailChanged ? newEmailOtp : null,
+                    currentPassword: needsOwner && !confirmByCode ? currentPassword : null,
+                    confirmOtp: needsOwner && confirmByCode ? confirmOtp : null })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showMsg(data.message || "Không thể cập nhật thông tin.", true);
+                return;
+            }
+            document.getElementById("pfEditPass").value = "";
+            ["pfEditPassConfirm", "pfCurrentPass", "pfNewEmailOtp", "pfConfirmOtp"].forEach(id => { document.getElementById(id).value = ""; });
+            ["pfNewEmailOtpMsg", "pfConfirmOtpMsg"].forEach(id => document.getElementById(id).classList.add("d-none"));
+            await loadProfile();
+            syncConfirmBoxes();
+            showMsg("Đã cập nhật thông tin tài khoản thành công!", false);
+            window.StorylineToast.show("Đã cập nhật thông tin tài khoản thành công!", "success");
+        } catch {
+            showMsg("Lỗi kết nối máy chủ.", true);
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Lưu Thay Đổi";
+        }
+    }
+
+    function switchPfTab(tab) {
+        const map = {
+            overview: ["pfTabOverview", "pfBtnOverview"],
+            tickets: ["pfTabTickets", "pfBtnTickets"],
+            favorites: ["pfTabFavorites", "pfBtnFavorites"],
+            rewards: ["pfTabRewards", "pfBtnRewards"],
+            settings: ["pfTabSettings", "pfBtnSettings"]
+        };
+        if (!map[tab]) tab = "overview";
+        Object.keys(map).forEach(k => {
+            document.getElementById(map[k][0]).classList.toggle("d-none", k !== tab);
+            const btn = document.getElementById(map[k][1]);
+            btn.style.background = k === tab ? "var(--brand-primary-soft)" : "transparent";
+            btn.style.color = k === tab ? "var(--brand-primary)" : "var(--text-secondary)";
+        });
+    }
+
+    async function doRedeem(reward, btn) {
+        btn.disabled = true;
+        const msg = document.getElementById("pfRedeemMsg");
+        msg.classList.remove("d-none", "text-danger", "text-success");
+        try {
+            const res = await fetch("/api/customer/auth/redeem", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rewardCode: reward.code, expectedCost: reward.cost })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                msg.classList.add("text-danger");
+                msg.innerText = data.message || "Đổi điểm thất bại.";
+                btn.disabled = false;
+                return;
+            }
+            await loadProfile();
+            msg.classList.add("text-success");
+            msg.innerText = data.message;
+            window.StorylineToast.show(`Đổi thành công "${reward.title}"!`, "success");
+        } catch {
+            msg.classList.add("text-danger");
+            msg.innerText = "Lỗi kết nối máy chủ.";
+            btn.disabled = false;
+        }
+    }
+
+    // Quay lại từ trang VNPAY thì trình duyệt có thể hiện lại trang cũ: tải lại để thấy đơn đang chờ
+    window.addEventListener("pageshow", e => { if (e.persisted) window.location.reload(); });
+
+    document.addEventListener("DOMContentLoaded", function () {
+        window.StorylineValidator?.bindPasswordMeter("pfEditPass", "pfPassMeter");
+        ["pfEditEmail", "pfEditPass"].forEach(id => document.getElementById(id).addEventListener("input", syncConfirmBoxes));
+        loadProfile();
+        switchPfTab("@activeTab");
+    });
+</script>
+}

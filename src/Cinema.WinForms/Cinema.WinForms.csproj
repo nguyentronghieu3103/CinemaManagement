@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -16,10 +16,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Update="Forms\MainForm.Shifts.cs">
+    <Compile Update="Forms\MainForm.CheckIn.cs;Forms\MainForm.Members.cs;Forms\MainForm.Orders.cs;Forms\MainForm.Shifts.cs">
       <DependentUpon>MainForm.cs</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <!-- MainForm's partial code files share the resources in MainForm.resx. -->
+    <EmbeddedResource Remove="Forms\MainForm.CheckIn.resx;Forms\MainForm.Members.resx;Forms\MainForm.Orders.resx;Forms\MainForm.Shifts.resx" />
     <Compile Update="Forms\ForgotPasswordForm.cs;Forms\VerifyPasswordOtpForm.cs;Forms\ResetPasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -41,6 +43,12 @@
     <EmbeddedResource Update="Forms\ResetPasswordForm.resx">
       <DependentUpon>ResetPasswordForm.cs</DependentUpon>
     </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Resources\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

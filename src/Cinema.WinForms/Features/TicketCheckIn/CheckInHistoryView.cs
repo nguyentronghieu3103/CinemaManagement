@@ -6,10 +6,28 @@ public partial class CheckInHistoryView : UserControl
 {
     private PosScanHistoryFilter filter;
     private int page = 1;
+    private readonly Button btnUndo = new()
+    {
+        Text = "Hoàn tác", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, UseMnemonic = false,
+        AccessibleName = "Hoàn tác lượt qua cổng đang chọn"
+    };
 
     public CheckInHistoryView()
     {
         InitializeComponent();
+        btnUndo.Font = btnAll.Font;
+        btnUndo.Margin = btnRejectedFilter.Margin;
+        btnRejectedFilter.Margin = btnSuccess.Margin;
+        btnUndo.Click += (_, _) =>
+        {
+            if (SelectedEntry is { CanUndo: true } entry)
+                UndoRequested?.Invoke([entry.ScanId], entry.SeatCode ?? string.Empty);
+        };
+        layoutFilters.ColumnCount++;
+        layoutFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, layoutFilters.ColumnStyles[1].Width * 0.8F));
+        layoutFilters.Controls.Add(btnUndo, layoutFilters.ColumnCount - 1, 0);
+        gridHistory.SelectionChanged += (_, _) => UpdateUndoButton();
+        UpdateUndoButton();
         btnRejectedFilter.Text = "Bị từ chối";
         btnAll.Click += (_, _) => SelectFilter(PosScanHistoryFilter.All);
         btnSuccess.Click += (_, _) => SelectFilter(PosScanHistoryFilter.Admitted);
@@ -20,11 +38,15 @@ public partial class CheckInHistoryView : UserControl
     }
 
     internal event EventHandler? BackRequested;
+    internal event Action<IReadOnlyList<long>, string>? UndoRequested;
     internal event Action<int, PosScanHistoryFilter, string, bool>? PageRequested;
 
-    internal void ShowFrom(bool fromResult, PosCheckInSession session)
+    /// <summary>Lần tải lại tiếp theo giữ nguyên trang, bộ lọc và ô tìm.</summary>
+    internal void Reload() => PageRequested?.Invoke(page, filter, txtSearch.Text.Trim(), false);
+
+    internal void ShowFrom(string backText, PosCheckInSession session)
     {
-        btnBack.Text = fromResult ? "‹  Quay lại kết quả soát vé" : "‹  Quay lại màn hình quét vé";
+        btnBack.Text = "‹  " + backText;
         SetMetrics(session);
         lblRejectedValue.Text = "— lượt";
         ApplyFilter(PosScanHistoryFilter.All);
@@ -49,16 +71,29 @@ public partial class CheckInHistoryView : UserControl
         gridHistory.Rows.Clear();
         foreach (var entry in result.Entries)
         {
-            gridHistory.Rows.Add(entry.ScannedAt.ToString("HH:mm:ss dd/MM"), entry.TicketCode ?? "—",
+            int index = gridHistory.Rows.Add(entry.ScannedAt.ToString("HH:mm:ss dd/MM"), entry.TicketCode ?? "—",
                 entry.SeatCode ?? "—", entry.SeatType ?? "—", entry.EmployeeName,
                 TicketScanStatusText.Get(entry.Status), entry.Detail ?? string.Empty);
+            gridHistory.Rows[index].Tag = entry;
         }
+        UpdateUndoButton();
         UpdateRows("Không có lượt quét phù hợp.");
         page = result.Page;
         lblCount.Text = $"{result.TotalEntries} lượt quét";
         lblPageNumber.Text = $"{page}/{result.PageCount}";
         btnPrevious.Enabled = page > 1;
         btnNext.Enabled = page < result.PageCount;
+    }
+
+    private PosScanHistoryEntry? SelectedEntry =>
+        gridHistory.SelectedRows.Count == 0 ? null : gridHistory.SelectedRows[0].Tag as PosScanHistoryEntry;
+
+    private void UpdateUndoButton()
+    {
+        btnUndo.Enabled = SelectedEntry?.CanUndo == true;
+        btnUndo.BackColor = btnUndo.Enabled ? Color.White : Color.FromArgb(226, 232, 240);
+        btnUndo.ForeColor = Color.FromArgb(153, 27, 27);
+        btnUndo.FlatAppearance.BorderColor = btnUndo.Enabled ? btnUndo.ForeColor : btnUndo.BackColor;
     }
 
     private void SetMetrics(PosCheckInSession session)

@@ -9,7 +9,8 @@
       },
       {
         "Path": "src\\Cinema.WinForms\\Cinema.WinForms.csproj",
-        "Action": "Start"
+        "Action": "Start",
+        "DebugTarget": "Cinema.WinForms"
       }
     ]
   },
