@@ -659,6 +659,17 @@ body {
   .cinema-navbar .navbar-collapse {
     max-height: calc(100vh - 74px);
     overflow-y: auto;
+    padding-bottom: 16px;
+  }
+  .cinema-navbar #postLoginAuthArea {
+    width: 100%;
+  }
+  .cinema-navbar #postLoginAuthArea .dropdown-menu {
+    position: static !important;
+    transform: none !important;
+    float: none !important;
+    width: 100%;
+    margin-top: 8px !important;
   }
 }
 @media (min-width: 1200px) {

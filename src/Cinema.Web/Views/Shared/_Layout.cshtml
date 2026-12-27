@@ -296,21 +296,15 @@
         });
     </script>
     <!-- TRỢ LÝ GỢI Ý PHIM NHANH (100% FRONTEND) -->
-    <button type="button" class="cinema-bot-fab" id="cinemaBotFab" onclick="toggleCinemaBot()" title="Trợ lý gợi ý phim" aria-label="Mở trợ lý phim">
+    <button type="button" class="cinema-bot-fab" id="cinemaBotFab" onclick="toggleCinemaBot()" title="Chat với Bé Bắp" aria-label="Mở trợ lý Bé Bắp">
         <i class="bi bi-chat-dots-fill" id="cinemaBotFabIcon"></i>
     </button>
 
     <div class="cinema-bot-panel d-none" id="cinemaBotPanel">
-        <div class="cinema-bot-resize" id="cinemaBotResizeHandle" title="Kéo để thay đổi kích thước khung chat">
-            <i class="bi bi-arrows-angle-expand"></i>
-        </div>
         <div class="cinema-bot-head">
-            <div class="d-flex align-items-center gap-2 ps-2">
-                <i class="bi bi-stars fs-5 text-info"></i>
-                <div>
-                    <div class="fw-bold small">Trợ Lý <span data-cinema-name>Storyline Cinema</span></div>
-                    <div style="font-size: 0.7rem; opacity: 0.8;">Gợi ý phim · Giá vé · Chính sách rạp</div>
-                </div>
+            <div class="d-flex align-items-center gap-2">
+                <span style="font-size: 1.25rem; line-height: 1;">🍿</span>
+                <div class="fw-bold" style="font-size: 0.95rem; letter-spacing: 0.01em;">Bé Bắp</div>
             </div>
             <div class="d-flex align-items-center gap-1">
                 <button type="button" class="cinema-bot-head-btn" id="btnBotSpacing" onclick="toggleBotSpacing()" title="Đổi khoảng cách chữ (Gọn / Thoáng)">
@@ -325,13 +319,13 @@
 
         <div class="cinema-bot-body" id="cinemaBotBody">
             <div class="bot-msg ai">
-                Xin chào! Mình là trợ lý <strong data-cinema-name>Storyline Cinema</strong>. Bạn cần tìm phim hay hôm nay, xem giá vé hay kiểm tra hoàn vé?
+                Chào bạn! Mình là <strong>Bé Bắp</strong> — trợ lý điện ảnh của <strong data-cinema-name>Storyline Cinema</strong> 🍿 Bạn cần mình tìm phim hay hôm nay, xem giá vé hay hỗ trợ gì nào?
             </div>
             <div class="d-flex flex-wrap gap-1" id="botQuickChips">
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Hôm nay có phim gì hay?')">Phim gì hay?</button>
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim cho gia đình / trẻ em?')">Phim gia đình</button>
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Phim 3D hôm nay?')">Phim 3D</button>
-                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Làm sao hoàn vé?')">Hoàn vé</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Hôm nay có phim gì chiếu?')">Phim hôm nay</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Giá vé và combo bao nhiêu?')">Giá vé & Combo</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Tích điểm hội viên thế nào?')">Điểm hội viên</button>
+                <button type="button" class="bot-quick-btn" onclick="askCinemaBot('Làm sao để hoàn vé?')">Hoàn vé</button>
             </div>
         </div>
 
@@ -421,24 +415,39 @@
 
             const loadingDiv = document.createElement("div");
             loadingDiv.className = "bot-msg ai text-muted-theme";
-            loadingDiv.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang tra lịch chiếu thực tế...`;
+            loadingDiv.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang soạn câu trả lời...`;
             body.appendChild(loadingDiv);
             body.scrollTop = body.scrollHeight;
 
             try {
+                window._storylineChatHistory = window._storylineChatHistory || [];
                 const res = await fetch("/api/customer/assistant/chat", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ message: question })
+                    body: JSON.stringify({
+                        message: question,
+                        history: window._storylineChatHistory.slice(-6)
+                    })
                 });
                 if (!res.ok) throw new Error("API error");
                 const data = await res.json();
+                window._storylineChatHistory.push({ role: "user", text: question });
+                if (data.reply) window._storylineChatHistory.push({ role: "assistant", text: data.reply });
+                if (window._storylineChatHistory.length > 12) window._storylineChatHistory = window._storylineChatHistory.slice(-12);
+
                 const safeReply = esc(data.reply || "").replace(/\n/g, "<br>");
                 let chipsHtml = "";
                 if (Array.isArray(data.suggestions) && data.suggestions.length) {
-                    chipsHtml = `<div class="d-flex flex-wrap gap-1 mt-2">` +
+                    chipsHtml += `<div class="d-flex flex-wrap gap-1 mt-2">` +
                         data.suggestions.slice(0, 3).map(m =>
                             `<a href="/Movies/Details/${m.movieId}" class="bot-quick-btn text-decoration-none"><i class="bi bi-film me-1 text-brand"></i>${esc(m.title)}</a>`
+                        ).join("") +
+                        `</div>`;
+                }
+                if (Array.isArray(data.actions) && data.actions.length) {
+                    chipsHtml += `<div class="d-flex flex-wrap gap-1 mt-2">` +
+                        data.actions.slice(0, 3).map(a =>
+                            `<a href="${esc(a.url)}" class="btn btn-sm btn-cinema-outline py-1 px-2" style="font-size:0.74rem;border-radius:999px;"><i class="bi ${esc(a.icon || "bi-arrow-right-circle")} me-1"></i>${esc(a.label)}</a>`
                         ).join("") +
                         `</div>`;
                 }

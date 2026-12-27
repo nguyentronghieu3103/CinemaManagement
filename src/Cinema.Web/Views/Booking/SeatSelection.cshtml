@@ -476,7 +476,7 @@
                     b.setAttribute("data-seat", s.code);
                     if (s.status === "Sold" || s.status === "Blocked") {
                         b.className = "seat-btn seat-taken"; b.innerText = "×";
-                    } else if (s.status === "Held") {
+                    } else if (s.status === "Held" && !pickedSeats.includes(s.code)) {
                         b.className = "seat-btn seat-held"; b.innerText = "•";
                     } else {
                         const baseCls = s.seatType === "Sweetbox" ? "seat-btn seat-pair"
@@ -540,38 +540,45 @@
     }
 
     function onSeatClick(code, fromInside3dModal) {
-        if (SOLD_SEATS.includes(code) || HELD_SEATS.includes(code)) {
-            window.StorylineToast.show(`${seatLabel(code)} — không thể chọn.`, "error");
-            return;
-        }
-        // Only seats that exist in this room can be added (removing is always allowed)
-        if (isRealBooking && !dbSeatsByCode[code] && !pickedSeats.includes(code)) return;
-
-        let shouldOpenModal = false;
+        // Always allow deselecting an already-picked seat, even if it was temporarily marked Held from ownHold
         if (pickedSeats.includes(code)) {
             pickedSeats = pickedSeats.filter(x => x !== code);
+            HELD_SEATS = HELD_SEATS.filter(x => x !== code);
+            if (dbSeatsByCode[code] && dbSeatsByCode[code].status === "Held") {
+                dbSeatsByCode[code].status = "Available";
+            }
             activeSeat = pickedSeats.length ? pickedSeats[pickedSeats.length - 1] : null;
             if (fromInside3dModal && hall3d) {
                 if (activeSeat) hall3d.flyToSeat(activeSeat, false);
                 else hall3d.flyToOverview();
             }
-        } else {
-            if (pickedWeight() + seatWeight(code) > 8) {
-                window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế (ghế đôi Sweetbox tính là 2 ghế).", "error");
-                return;
-            }
-            const wasEmpty = pickedSeats.length === 0;
-            pickedSeats.push(code);
-            activeSeat = code;
+            syncAllUI();
+            return;
+        }
 
-            if (fromInside3dModal && hall3d) {
-                hall3d.flyToSeat(code, false);
-            } else if (document.getElementById("chkAutoFpv")?.checked) {
-                if (wasEmpty) {
-                    shouldOpenModal = true;
-                } else {
-                    window.StorylineToast.show(`Đã chọn thêm ghế ${code} (${pickedSeats.length} ghế). Bấm "Đi Vào Phòng Chiếu 3D 360°" để xem nhóm ghế!`, "info");
-                }
+        if (SOLD_SEATS.includes(code) || HELD_SEATS.includes(code)) {
+            window.StorylineToast.show(`${seatLabel(code)} — không thể chọn.`, "error");
+            return;
+        }
+        // Only seats that exist in this room can be added
+        if (isRealBooking && !dbSeatsByCode[code]) return;
+
+        let shouldOpenModal = false;
+        if (pickedWeight() + seatWeight(code) > 8) {
+            window.StorylineToast.show("Mỗi đơn đặt tối đa 8 ghế (ghế đôi Sweetbox tính là 2 ghế).", "error");
+            return;
+        }
+        const wasEmpty = pickedSeats.length === 0;
+        pickedSeats.push(code);
+        activeSeat = code;
+
+        if (fromInside3dModal && hall3d) {
+            hall3d.flyToSeat(code, false);
+        } else if (document.getElementById("chkAutoFpv")?.checked) {
+            if (wasEmpty) {
+                shouldOpenModal = true;
+            } else {
+                window.StorylineToast.show(`Đã chọn thêm ghế ${code} (${pickedSeats.length} ghế). Bấm "Đi Vào Phòng Chiếu 3D 360°" để xem nhóm ghế!`, "info");
             }
         }
 
