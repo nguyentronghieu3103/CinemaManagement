@@ -6,53 +6,23 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Forms;
 
 /// <summary>Đăng nhập lại ngay trên màn hình đang làm khi phiên hết hạn, giữ nguyên dữ liệu đang nhập dở.</summary>
-internal sealed class SessionExpiredForm : Form
+internal sealed partial class SessionExpiredForm : Form
 {
     private readonly InternalAuthApiClient auth;
     private readonly InternalUser user;
     private readonly string loginName;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly TextBox account = new() { MaxLength = 100 };
-    private readonly TextBox password = new() { UseSystemPasswordChar = true, MaxLength = 128 };
-    private readonly Label error = new() { ForeColor = UiTheme.Danger };
-    private readonly Button login = UiTheme.PrimaryButton("Đăng nhập");
-    private readonly Button logout = UiTheme.SecondaryButton("Đăng xuất");
 
     private SessionExpiredForm(InternalAuthApiClient auth, InternalUser user)
     {
+        InitializeComponent();
+        ControlBox = false;
         this.auth = auth;
         this.user = user;
         loginName = auth.LoginName;
-        Text = "Phiên đăng nhập đã hết";
-        Font = UiTheme.Body;
-        BackColor = UiTheme.CardBg;
-        AutoScaleDimensions = new SizeF(7F, 15F);
-        AutoScaleMode = AutoScaleMode.Font;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterParent;
-        ControlBox = false;
-        ShowInTaskbar = false;
-        ClientSize = new Size(420, 326);
-
-        var note = new Label
-        {
-            Bounds = new Rectangle(20, 16, 380, 104),
-            Text = "Phiên đăng nhập đã hết vì lâu không thao tác, hoặc tài khoản vừa được thay đổi. " +
-                   "Nhập mật khẩu để làm tiếp, dữ liệu đang nhập dở vẫn còn. Nếu Admin vừa đổi tên đăng nhập, hãy nhập tên mới."
-        };
-        var owner = new Label { Text = $"Tài khoản của {user.DisplayName}", UseMnemonic = false, AutoEllipsis = true, Bounds = new Rectangle(20, 124, 380, 24), Font = UiTheme.H3 };
-        account.SetBounds(20, 154, 380, 28);
-        account.PlaceholderText = "Tên đăng nhập";
+        owner.Text = $"Tài khoản của {user.DisplayName}";
         account.Text = loginName;
-        password.SetBounds(20, 190, 380, 28);
-        password.PlaceholderText = "Mật khẩu";
-        error.SetBounds(20, 224, 380, 40);
-        login.SetBounds(170, 272, 110, 36);
-        logout.SetBounds(290, 272, 110, 36);
-        logout.DialogResult = DialogResult.Cancel;
         login.Click += async (_, _) => await LoginAsync();
-        AcceptButton = login;
-        Controls.AddRange([note, owner, account, password, error, login, logout]);
         ActiveControl = password;
         FormClosed += (_, _) => lifetime.Cancel();
     }

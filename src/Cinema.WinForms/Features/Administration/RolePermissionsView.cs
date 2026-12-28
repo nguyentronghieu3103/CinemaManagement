@@ -10,7 +10,7 @@ namespace Cinema.WinForms.Features.Administration;
 /// Ma trận quyền theo vai trò (Quản lý, Nhân viên). Bỏ tick "Xem" thì các quyền còn lại của chức năng đó bị bỏ và khóa;
 /// ô xám là thao tác chức năng đó không có. Nhân viên được bán vé hoặc yêu cầu hoàn vé thì luôn có đủ quyền "Mở & bàn giao ca".
 /// </summary>
-internal sealed class RolePermissionsView : AdminView
+internal sealed partial class RolePermissionsView : AdminView
 {
     private static readonly (string Code, string Label)[] Actions =
     [
@@ -20,39 +20,28 @@ internal sealed class RolePermissionsView : AdminView
     ];
 
     private readonly InternalAdminApiClient api;
-    private readonly ComboBox role = ManagerUi.FilterBox(180, "Quản lý", "Nhân viên");
-    private readonly DataGridView grid = new();
-    private readonly Button save = AdminUi.SaveButton("LƯU PHÂN QUYỀN (F2)");
     private string loadedRole = "Manager";
     private bool updating;
 
-    internal RolePermissionsView(InternalAdminApiClient api) : base("Phân quyền")
+    internal RolePermissionsView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
         SaveShortcut = save;
+        AdminUi.DrawBorders(card);
+        AdminUi.SelectFirst(role);
 
-        var card = AdminUi.Card();
-        var toolbar = AdminUi.Toolbar();
-        toolbar.Controls.Add(new Label { Text = "Vai trò:", AutoSize = true, Margin = new Padding(0, 10, 8, 0) });
-        role.Margin = new Padding(0, 6, 8, 0);
-        toolbar.Controls.Add(role);
+        // Khi chạy, mỗi cột mang mã thao tác để các hàm bên dưới tìm ô bằng row.Cells[action].
+        colFeature.Name = "feature";
+        colView.Name = PermissionCatalog.View;
+        colCreate.Name = PermissionCatalog.Create;
+        colEdit.Name = PermissionCatalog.Edit;
+        colDelete.Name = PermissionCatalog.Delete;
+        colExport.Name = PermissionCatalog.Export;
+        colApprove.Name = PermissionCatalog.Approve;
+        foreach (var (action, _) in Actions)
+            grid.Columns[action]!.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
 
-        UiTheme.StyleGrid(grid);
-        grid.Dock = DockStyle.Fill;
-        grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.AllowUserToResizeRows = false;
-        grid.RowHeadersVisible = false;
-        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
-        grid.ColumnHeadersHeight = 38;
-        grid.RowTemplate.Height = 36;
-        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "feature", HeaderText = "Chức năng", ReadOnly = true, FillWeight = 220 });
-        foreach (var (code, label) in Actions)
-        {
-            var column = new DataGridViewCheckBoxColumn { Name = code, HeaderText = label, FillWeight = 70 };
-            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            grid.Columns.Add(column);
-        }
         grid.CurrentCellDirtyStateChanged += (_, _) =>
         {
             if (grid.IsCurrentCellDirty) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
@@ -65,20 +54,6 @@ internal sealed class RolePermissionsView : AdminView
                 ApplyViewRule(grid.Rows[e.RowIndex]);
             ApplyShiftRule(grant: true);
         };
-
-        var hint = AdminUi.Note("Admin luôn có toàn quyền. Các ô hiển thị dấu gạch ngang (—) là thao tác không tồn tại ở chức năng đó; bỏ tick \"Xem\" sẽ tự khóa các quyền còn lại của dòng. " +
-            "Nhân viên được bán vé hoặc yêu cầu hoàn vé thì tự có quyền \"Mở & bàn giao ca\".");
-        hint.UseMnemonic = false;
-        hint.Height = 48;
-        hint.Margin = new Padding(0, 0, 0, 8);
-
-        card.Controls.Add(grid);
-        card.Controls.Add(AdminUi.Gap(DockStyle.Top, 8));
-        card.Controls.Add(hint);
-        card.Controls.Add(toolbar);
-        card.Controls.Add(AdminUi.Gap(DockStyle.Bottom, 12));
-        card.Controls.Add(save);
-        Body.Controls.Add(card);
 
         role.SelectedIndexChanged += async (_, _) => await ReloadAsync();
         save.Click += async (_, _) => await SaveAsync();

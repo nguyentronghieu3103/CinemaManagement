@@ -8,36 +8,9 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>Cấu hình rạp: tên, địa chỉ, hotline in trên vé và giờ hoạt động, kèm xem trước mẫu vé in.</summary>
-internal sealed class CinemaSettingsView : AdminView
+internal sealed partial class CinemaSettingsView : AdminView
 {
     private readonly InternalAdminApiClient api;
-    private readonly TextBox cinemaName = AdminUi.Text("Tên rạp", 120);
-    private readonly TextBox hotline = AdminUi.Text("Hotline in trên vé", HotlineRules.MaxLength);
-    private readonly TextBox address = AdminUi.Text("Địa chỉ", 250);
-    private readonly DateTimePicker opens = AdminUi.TimePicker();
-    private readonly DateTimePicker closes = AdminUi.TimePicker();
-    private readonly Label errName = AdminUi.ErrorLabel();
-    private readonly Label errHotline = AdminUi.ErrorLabel();
-    private readonly Label errAddress = AdminUi.ErrorLabel();
-    private readonly Label errHours = AdminUi.ErrorLabel();
-    private readonly Label preview = new()
-    {
-        Dock = DockStyle.Top,
-        Height = 130,
-        TextAlign = ContentAlignment.MiddleCenter,
-        Font = UiTheme.Body,
-        BackColor = UiTheme.MainBg,
-        ForeColor = UiTheme.TextMain
-    };
-    private readonly Button save = AdminUi.SaveButton();
-    private readonly PictureBox logoPreview = new()
-    {
-        Dock = DockStyle.Top,
-        Height = 110,
-        SizeMode = PictureBoxSizeMode.Zoom,
-        BackColor = UiTheme.MainBg
-    };
-    private readonly Label logoFile = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0), Text = "Chưa có logo" };
     private string? savedHotline;
     private byte[]? pendingLogo;
     private string pendingLogoName = "";
@@ -45,46 +18,16 @@ internal sealed class CinemaSettingsView : AdminView
     /// <summary>Sau khi lưu: tên rạp và logo mới để khung Admin cập nhật thanh bên.</summary>
     internal event Action<string, Image?>? BrandingChanged;
 
-    internal CinemaSettingsView(InternalAdminApiClient api) : base("Cấu hình rạp")
+    internal CinemaSettingsView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
         SaveShortcut = save;
-
-        var info = AdminUi.Card("Thông tin rạp", DockStyle.Top, 285);
-        var infoFields = AdminUi.FieldGrid();
-        AdminUi.AddRow(infoFields, "Tên rạp *", WrapWithError(cinemaName, errName));
-        AdminUi.AddRow(infoFields, "Hotline in trên vé", WrapWithError(hotline, errHotline));
-        AdminUi.AddRow(infoFields, "Địa chỉ *", WrapWithError(address, errAddress));
-        var chooseLogo = AdminUi.Sized(UiTheme.SecondaryButton("Chọn logo…"), 120);
-        var logoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 4), BackColor = Color.Transparent };
-        logoRow.Controls.AddRange([chooseLogo, logoFile]);
-        infoFields.Controls.Add(new Label { Text = "Logo rạp", AutoSize = true, ForeColor = UiTheme.TextMain, Font = UiTheme.Body, Margin = new Padding(0, 14, 12, 4) });
-        infoFields.Controls.Add(logoRow);
-        info.Controls.Add(infoFields);
-
-        var hours = AdminUi.Card("Giờ hoạt động", DockStyle.Top, 175);
-        var hourFields = AdminUi.FieldGrid();
-        AdminUi.AddRow(hourFields, "Mở cửa", opens);
-        AdminUi.AddRow(hourFields, "Đóng cửa", WrapWithError(closes, errHours), "(đóng sau 0:00 thì chọn giờ của ngày hôm sau)");
-        hours.Controls.Add(hourFields);
-
-        var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
-        left.Controls.Add(hours);
-        left.Controls.Add(AdminUi.Gap(DockStyle.Top));
-        left.Controls.Add(info);
-
-        var right = AdminUi.Card("Mẫu vé in", DockStyle.Right, 340);
-        right.Controls.Add(preview);
-        right.Controls.Add(logoPreview);
-        right.Controls.Add(save);
-
-        Body.Controls.Add(left);
-        Body.Controls.Add(AdminUi.Splitter());
-        Body.Controls.Add(right);
+        AdminUi.DrawBorders(infoCard, hoursCard, ticketCard);
+        hotline.MaxLength = HotlineRules.MaxLength;
 
         cinemaName.TextChanged += (_, _) => { AdminUi.SetError(errName, null); UpdatePreview(); };
         hotline.TextChanged += (_, _) => { AdminUi.SetError(errHotline, null); UpdatePreview(); };
-        errHotline.MaximumSize = new Size(360, 0);
         address.TextChanged += (_, _) => { AdminUi.SetError(errAddress, null); UpdatePreview(); };
         opens.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
         closes.ValueChanged += (_, _) => AdminUi.SetError(errHours, null);
@@ -171,18 +114,6 @@ internal sealed class CinemaSettingsView : AdminView
 
     private void UpdatePreview() =>
         preview.Text = $"{cinemaName.Text}\n{address.Text}\nHotline: {(hotline.Text.Length > 0 ? hotline.Text : "—")}\nCảm ơn quý khách!";
-
-    private void InitializeComponent()
-    {
-        SuspendLayout();
-        // 
-        // CinemaSettingsView
-        // 
-        Name = "CinemaSettingsView";
-        Size = new Size(1490, 605);
-        ResumeLayout(false);
-
-    }
 
     private async Task SaveAsync()
     {

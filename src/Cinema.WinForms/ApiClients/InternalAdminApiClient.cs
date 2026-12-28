@@ -175,15 +175,8 @@ internal sealed class InternalAdminApiClient(HttpClient http)
         SendNoContentAsync<object?>(HttpMethod.Delete, $"{Root}/backups/{backupId}", null, ct);
 
     // ---- Logo rạp ----
-    /// <summary>Logo hiện tại (null nếu chưa tải lên). Mọi tài khoản nội bộ đều đọc được.</summary>
-    internal async Task<byte[]?> GetLogoAsync(CancellationToken ct)
-    {
-        using var response = await http.GetAsync("api/internal/branding/logo", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessAsync(response, ct);
-        return await response.Content.ReadAsByteArrayAsync(ct);
-    }
+    /// <summary>Logo hiện tại (null nếu chưa tải lên).</summary>
+    internal Task<byte[]?> GetLogoAsync(CancellationToken ct) => CinemaLogoApi.GetAsync(http, ct);
 
     internal async Task UploadLogoAsync(byte[] bytes, string fileName, CancellationToken ct)
     {

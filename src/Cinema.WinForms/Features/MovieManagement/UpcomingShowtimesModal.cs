@@ -5,50 +5,20 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.MovieManagement;
 
 /// <summary>Các suất sắp chiếu của một phim: chọn nhiều suất, nhập một lý do rồi hủy để có thể ngừng chiếu sớm.</summary>
-internal sealed class UpcomingShowtimesModal : Form
+internal sealed partial class UpcomingShowtimesModal : Form
 {
     private readonly InternalManagerApiClient api;
     private readonly ManagerMovieRow movie;
     private readonly CancellationTokenSource lifetime = new();
-    private readonly DataGridView grid = UiTheme.Grid();
-    private readonly DataGridViewCheckBoxColumn colPick = new() { HeaderText = "Chọn", FillWeight = 45 };
-    private readonly CheckBox pickAll = new() { Text = "Chọn tất cả", AutoSize = true };
-    private readonly TextBox reason = new() { MaxLength = 400, PlaceholderText = "Ví dụ: phim ít khách, ngừng chiếu sớm" };
-    private readonly Label summary = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Button cancelShows = UiTheme.DangerOutlineButton("Hủy suất đã chọn");
-    private readonly Button close = UiTheme.SecondaryButton("Đóng");
     private bool busy;
     private bool updating;
 
     internal UpcomingShowtimesModal(InternalManagerApiClient api, ManagerMovieRow movie)
     {
+        InitializeComponent();
         this.api = api;
         this.movie = movie;
         Text = $"Suất còn lại - {movie.Title}";
-        Font = UiTheme.Body;
-        BackColor = UiTheme.CardBg;
-        AutoScaleDimensions = new SizeF(7F, 15F);
-        AutoScaleMode = AutoScaleMode.Font;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterParent;
-        MaximizeBox = MinimizeBox = false;
-        ShowInTaskbar = false;
-        ClientSize = new Size(820, 560);
-
-        pickAll.Location = new Point(20, 16);
-        grid.SetBounds(20, 46, 780, 370);
-        grid.ReadOnly = false;
-        grid.Columns.Add(colPick);
-        foreach (var (header, weight) in new[] { ("Mã", 60), ("Ngày giờ", 105), ("Phòng", 135), ("Trạng thái", 70), ("Vé đã bán", 65), ("Hóa đơn", 60), ("Tiền hoàn", 75) })
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = header, FillWeight = weight, ReadOnly = true });
-        summary.SetBounds(20, 424, 780, 24);
-        var reasonLabel = new Label { Text = "Lý do hủy:", AutoSize = true, Location = new Point(20, 460) };
-        reason.SetBounds(110, 456, 690, 26);
-        close.SetBounds(700, 506, 100, 36);
-        cancelShows.SetBounds(530, 506, 160, 36);
-        CancelButton = close;
-        close.DialogResult = DialogResult.Cancel;
-        Controls.AddRange([pickAll, grid, summary, reasonLabel, reason, cancelShows, close]);
 
         grid.CurrentCellDirtyStateChanged += (_, _) =>
         {

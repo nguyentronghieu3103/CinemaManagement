@@ -2,6 +2,7 @@ using System.Text.Json;
 using Cinema.Shared;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
+using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Forms
 {
@@ -38,6 +39,7 @@ namespace Cinema.WinForms.Forms
         internal Form1(InternalAuthApiClient authApi) : this()
         {
             this.authApi = authApi;
+            CinemaBranding.RefreshLogoOnActivation(this, picLogo, authApi.GetLogoAsync);
         }
 
         private void CredentialFrame_Enter(object? sender, EventArgs e)

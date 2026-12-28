@@ -7,17 +7,8 @@ namespace Cinema.WinForms.Features.ShiftManagement;
 /// Mở ca bán. Nếu Quản lý đã tạo danh sách quầy và ca làm mẫu thì nhân viên chọn trong danh sách;
 /// chưa có danh sách thì nhập tay như trước.
 /// </summary>
-internal sealed class OpenShiftDialog : Form
+internal sealed partial class OpenShiftDialog : Form
 {
-    private readonly TextBox terminalText = new() { MaxLength = 24, Dock = DockStyle.Fill };
-    private readonly TextBox shiftText = new() { MaxLength = 50, Dock = DockStyle.Fill, Text = "Ca bán" };
-    private readonly ComboBox terminalPick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly ComboBox shiftPick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly NumericUpDown openingCash = new()
-    {
-        Maximum = 9_999_999_999_999_999_999m, ThousandsSeparator = true, Dock = DockStyle.Fill
-    };
-    private readonly TextBox note = new() { MaxLength = 400, Dock = DockStyle.Fill, Multiline = true };
     private readonly bool pickTerminal;
     private readonly bool pickShift;
 
@@ -33,11 +24,7 @@ internal sealed class OpenShiftDialog : Form
 
     internal OpenShiftDialog(string? lastTerminal, PosShiftOptions? options = null)
     {
-        Text = "Mở ca bán";
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        ClientSize = new Size(480, 265);
-        MinimizeBox = MaximizeBox = ShowInTaskbar = false;
+        InitializeComponent();
         terminalText.Text = lastTerminal ?? "";
 
         var terminals = options?.Terminals.Where(t => t.IsActive).ToList() ?? [];
@@ -53,29 +40,19 @@ internal sealed class OpenShiftDialog : Form
                 .FirstOrDefault(item => item.Terminal.Code == lastTerminal) ?? terminalPick.Items[0];
         if (templates.Count > 0)
             shiftPick.SelectedItem = shiftPick.Items.Cast<ShiftItem>().FirstOrDefault(item => IsNow(item.Template)) ?? shiftPick.Items[0];
+        // Có danh sách thì hiện ô chọn, chưa có thì hiện ô nhập tay (hai ô nằm chồng nhau trong cùng một khung).
+        terminalPick.Visible = pickTerminal;
+        terminalText.Visible = !pickTerminal;
+        shiftPick.Visible = pickShift;
+        shiftText.Visible = !pickShift;
 
-        var layout = new TableLayoutPanel { ColumnCount = 2, RowCount = 5, Padding = new Padding(12), Dock = DockStyle.Fill };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        AddField(layout, 0, "Quầy", pickTerminal ? terminalPick : terminalText);
-        AddField(layout, 1, "Ca làm", pickShift ? shiftPick : shiftText);
-        AddField(layout, 2, "Quỹ đầu ca (đ)", openingCash);
-        AddField(layout, 3, "Ghi chú", note);
-
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         bool noActiveOption = pickTerminal && terminals.Count == 0 || pickShift && templates.Count == 0;
-        var accept = new Button { Text = "Mở ca", AutoSize = true, Enabled = !noActiveOption };
+        accept.Enabled = !noActiveOption;
         if (noActiveOption)
         {
             note.PlaceholderText = "Chưa có quầy hoặc ca đang hoạt động. Liên hệ Quản lý.";
             note.ReadOnly = true;
         }
-        var cancel = new Button { Text = "Quay lại", AutoSize = true, DialogResult = DialogResult.Cancel };
         accept.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(TerminalCode) || string.IsNullOrWhiteSpace(ShiftLabel))
@@ -98,13 +75,6 @@ internal sealed class OpenShiftDialog : Form
 
             DialogResult = DialogResult.OK;
         };
-        actions.Controls.Add(accept);
-        actions.Controls.Add(cancel);
-        layout.Controls.Add(actions, 0, 4);
-        layout.SetColumnSpan(actions, 2);
-        Controls.Add(layout);
-        AcceptButton = accept;
-        CancelButton = cancel;
     }
 
     private string TerminalCode => pickTerminal
@@ -124,11 +94,5 @@ internal sealed class OpenShiftDialog : Form
         return template.StartLocal < template.EndLocal
             ? now >= template.StartLocal && now < template.EndLocal
             : now >= template.StartLocal || now < template.EndLocal;
-    }
-
-    private static void AddField(TableLayoutPanel layout, int row, string caption, Control input)
-    {
-        layout.Controls.Add(new Label { Text = caption, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, row);
-        layout.Controls.Add(input, 1, row);
     }
 }

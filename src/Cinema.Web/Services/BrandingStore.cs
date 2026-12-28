@@ -6,16 +6,21 @@ public sealed class BrandingStore(IWebHostEnvironment environment)
     public const long MaxBytes = 2 * 1024 * 1024;
     private readonly string directory = Path.Combine(environment.ContentRootPath, "App_Data", "branding");
 
-    public (byte[] Bytes, string ContentType)? ReadLogo()
+    public (string Path, string ContentType)? FindLogo()
     {
         foreach (var (extension, contentType) in new[] { (".png", "image/png"), (".jpg", "image/jpeg") })
         {
             string path = Path.Combine(directory, "cinema-logo" + extension);
             if (File.Exists(path))
-                return (File.ReadAllBytes(path), contentType);
+                return (path, contentType);
         }
         return null;
     }
+
+    /// <summary>Địa chỉ logo cho trang web; đổi theo lần tải lên để trình duyệt không dùng logo cũ. Null nếu chưa có logo.</summary>
+    public string? LogoUrl() => FindLogo() is { } logo
+        ? $"/api/customer/branding/logo?v={File.GetLastWriteTimeUtc(logo.Path).Ticks}"
+        : null;
 
     /// <summary>Trả về thông báo lỗi nếu file không hợp lệ, null nếu đã lưu.</summary>
     public async Task<string?> SaveLogoAsync(IFormFile? file, CancellationToken ct)

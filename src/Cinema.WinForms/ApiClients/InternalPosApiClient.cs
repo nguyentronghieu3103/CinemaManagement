@@ -22,6 +22,8 @@ internal sealed class InternalPosApiClient(HttpClient http)
     internal async Task<string?> GetCinemaNameAsync(CancellationToken ct) =>
         (await http.GetFromJsonAsync<CinemaIdentity>("api/customer/settings", ct))?.CinemaName;
 
+    internal Task<byte[]?> GetLogoAsync(CancellationToken ct) => CinemaLogoApi.GetAsync(http, ct);
+
     internal async Task<PosMemberPage> GetMembersAsync(string search, string? tier, bool? active, int page, int size,
         CancellationToken ct) =>
         await http.GetFromJsonAsync<PosMemberPage>(
