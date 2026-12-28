@@ -52,6 +52,7 @@ public partial class MainForm : Form
     {
         this.posApi = posApi;
         CinemaBranding.RefreshNameOnActivation(this, lblBrand, "Cinema POS", posApi);
+        CinemaBranding.RefreshLogoOnActivation(this, picBrand, posApi.GetLogoAsync);
         operatorDisplayName = user.DisplayName;
         lblOperator.Text = operatorDisplayName;
         btnLogout.Enabled = true;

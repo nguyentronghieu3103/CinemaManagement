@@ -29,6 +29,9 @@ internal sealed class InternalAuthApiClient : IDisposable
 
     internal InternalPosApiClient CreatePosClient() => new(http);
 
+    /// <summary>Logo rạp, đọc được cả khi chưa đăng nhập.</summary>
+    internal Task<byte[]?> GetLogoAsync(CancellationToken ct) => CinemaLogoApi.GetAsync(http, ct);
+
     public async Task<(InternalUser? User, bool MustChangePassword, string? Error)> LoginWithStatusAsync(
         InternalLoginRequest request, CancellationToken ct)
     {

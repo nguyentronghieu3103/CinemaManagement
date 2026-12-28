@@ -4,37 +4,30 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Administration;
 
-internal sealed class VnpayReconciliationView : AdminView
+internal sealed partial class VnpayReconciliationView : AdminView
 {
     private readonly InternalAdminApiClient api;
     private readonly bool legacy;
-    private readonly DataGridView grid = AdminUi.Grid(("channel", "Kênh", 45), ("order", "Đơn hàng", 125),
-        ("customer", "Khách", 110), ("phone", "Điện thoại", 80), ("showtime", "Suất chiếu", 190),
-        ("amount", "Số tiền", 70), ("state", "Trạng thái", 90), ("bank", "Mã VNPAY", 85));
-    private readonly TextBox reference = new() { Width = 175, MaxLength = PaymentReviewRules.MaxReferenceLength, PlaceholderText = "Mã giao dịch đối soát" };
-    private readonly TextBox note = new() { Width = 220, MaxLength = PaymentReviewRules.MaxNoteLength, PlaceholderText = "Ghi chú đối soát" };
     private object? editing;
 
     internal VnpayReconciliationView(InternalAdminApiClient api, bool legacy = false)
-        : base(legacy ? "Đối soát đơn Web cũ" : "Đối soát VNPAY")
     {
+        InitializeComponent();
         this.api = api;
         this.legacy = legacy;
-        if (legacy && grid.Columns["bank"] is { } referenceColumn)
-            referenceColumn.HeaderText = "Mã Web cũ";
-        foreach (string column in new[] { "customer", "phone", "showtime" })
-            grid.Columns[column]!.Visible = !legacy;
-        if (!legacy)
-            reference.PlaceholderText = "Mã hoàn (khi đã hoàn)";
-        var toolbar = AdminUi.Toolbar();
-        var reload = AdminUi.Sized(UiTheme.PrimaryButton("Tải lại"), 85);
-        var positive = AdminUi.Sized(UiTheme.PrimaryButton(legacy ? "Xác nhận đã thu" : "Ghi nhận đã hoàn"), 150);
-        var unpaid = AdminUi.Sized(UiTheme.PrimaryButton("Xác nhận chưa thu"), 150);
-        toolbar.Controls.AddRange([reload, reference, note, positive, unpaid]);
-        var card = AdminUi.Card();
-        card.Controls.Add(grid);
-        card.Controls.Add(toolbar);
-        Body.Controls.Add(card);
+        AdminUi.DrawBorders(card);
+        reference.MaxLength = PaymentReviewRules.MaxReferenceLength;
+        note.MaxLength = PaymentReviewRules.MaxNoteLength;
+        // Design hiện bản "Đối soát VNPAY"; màn hình đơn Web cũ dùng chung bố cục, chỉ đổi chữ và ẩn bớt cột.
+        if (legacy)
+        {
+            PageTitle = "Đối soát đơn Web cũ";
+            colBank.HeaderText = "Mã Web cũ";
+            reference.PlaceholderText = "Mã giao dịch đối soát";
+            positive.Text = "Xác nhận đã thu";
+        }
+        colCustomer.Visible = colPhone.Visible = colShowtime.Visible = !legacy;
+
         reload.Click += async (_, _) => await LoadDataAsync();
         positive.Click += async (_, _) => await ResolveAsync(true);
         unpaid.Click += async (_, _) => await ResolveAsync(false);
@@ -82,7 +75,7 @@ internal sealed class VnpayReconciliationView : AdminView
                 item.Amount.ToString("N0"), item.State == "Review" ? "Cần đối soát" : "Hết hạn chờ", item.GatewayReference ?? "—");
             grid.Rows[index].Tag = item;
             if (item.State == "Review")
-                grid.Rows[index].Cells["state"].Style.ForeColor = UiTheme.Danger;
+                grid.Rows[index].Cells[colState.Index].Style.ForeColor = UiTheme.Danger;
         }
         grid.ClearSelection();
     }

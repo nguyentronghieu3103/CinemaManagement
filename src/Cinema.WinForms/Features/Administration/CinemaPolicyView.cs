@@ -9,60 +9,16 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>Chính sách rạp: hoàn trả vé và quy định giờ giấc (giữ ghế, ngừng bán, soát vé).</summary>
-internal sealed class CinemaPolicyView : AdminView
+internal sealed partial class CinemaPolicyView : AdminView
 {
     private readonly InternalAdminApiClient api;
-    private readonly NumericUpDown refundCutoff = AdminUi.Number(0, 10080);
-    private readonly NumericUpDown refundFee = AdminUi.Number(0, 10_000_000, 1000);
-    private readonly NumericUpDown seatHold = AdminUi.Number(1, 120);
-    private readonly NumericUpDown salesCutoff = AdminUi.Number(0, 600);
-    private readonly NumericUpDown gateOpens = AdminUi.Number(0, 600);
-    private readonly NumericUpDown gateCloses = AdminUi.Number(0, 600);
-    private readonly CheckBox closeGateEarly = new()
-    {
-        Text = "Dùng giới hạn theo phút",
-        AutoSize = true,
-        Font = UiTheme.Body
-    };
-    private readonly Label summary = new()
-    {
-        Dock = DockStyle.Top, Height = 150, Padding = new Padding(10), Font = new Font("Consolas", 9F),
-        BackColor = UiTheme.MainBg, ForeColor = UiTheme.TextMain
-    };
-    private readonly Button save = AdminUi.SaveButton();
 
-    internal CinemaPolicyView(InternalAdminApiClient api) : base("Chính sách rạp")
+    internal CinemaPolicyView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
         SaveShortcut = save;
-
-        var refund = AdminUi.Card("Hoàn trả vé", DockStyle.Top, 150);
-        var refundFields = AdminUi.FieldGrid();
-        AdminUi.AddRow(refundFields, "Được hoàn trước giờ chiếu", refundCutoff, "phút");
-        AdminUi.AddRow(refundFields, "Phí hoàn vé cố định", refundFee, "đồng / vé");
-        refund.Controls.Add(refundFields);
-
-        var timing = AdminUi.Card("Quy định giờ giấc", DockStyle.Top, 275);
-        var timingFields = AdminUi.FieldGrid();
-        AdminUi.AddRow(timingFields, "Giữ ghế khi thanh toán", seatHold, "phút");
-        AdminUi.AddRow(timingFields, "Ngừng bán vé trước giờ chiếu", salesCutoff, "phút");
-        AdminUi.AddRow(timingFields, "Mở soát vé (check-in) sớm", gateOpens, "phút trước giờ chiếu");
-        AdminUi.AddRow(timingFields, "Đóng cổng sớm", closeGateEarly);
-        AdminUi.AddRow(timingFields, "Giới hạn vào rạp", gateCloses, "phút sau khi phim bắt đầu");
-        timing.Controls.Add(timingFields);
-
-        var left = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
-        left.Controls.Add(timing);
-        left.Controls.Add(AdminUi.Gap(DockStyle.Top));
-        left.Controls.Add(refund);
-
-        var right = AdminUi.Card("Chính sách hiển thị cho khách", DockStyle.Right, 340);
-        right.Controls.Add(summary);
-        right.Controls.Add(save);
-
-        Body.Controls.Add(left);
-        Body.Controls.Add(AdminUi.Splitter());
-        Body.Controls.Add(right);
+        AdminUi.DrawBorders(refundCard, timingCard, summaryCard);
 
         foreach (var box in new[] { refundCutoff, refundFee, seatHold, salesCutoff, gateOpens, gateCloses })
             box.ValueChanged += (_, _) => UpdateSummary();

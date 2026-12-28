@@ -39,6 +39,7 @@ namespace Cinema.WinForms.Forms
         {
             this.posApi = posApi;
             CinemaBranding.RefreshNameOnActivation(this, lblBrand, "Quản lý rạp", posApi);
+            CinemaBranding.RefreshLogoOnActivation(this, picBrand, posApi.GetLogoAsync);
             managerApi = posApi.CreateManagerClient();
             userId = user.UserAccountId;
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";

@@ -10,7 +10,7 @@ namespace Cinema.WinForms.Features.Administration;
 /// Danh mục phim cấp hệ thống: thêm/sửa thông tin gốc, cấp phép bản quyền (nhà phát hành, hợp đồng, thời hạn,
 /// Cho phép chiếu / Tạm khóa / Ngừng phát hành) và xóa phim chưa có suất chiếu. Trạng thái chiếu tự tính theo ngày.
 /// </summary>
-internal sealed class MovieCatalogView : AdminView
+internal sealed partial class MovieCatalogView : AdminView
 {
     private const int PageSize = 50;
 
@@ -24,99 +24,20 @@ internal sealed class MovieCatalogView : AdminView
 
     private readonly InternalAdminApiClient api;
 
-    // Danh sách
-    private readonly TextBox search = AdminUi.Text("Tìm tên phim, thể loại…", 100);
-    private readonly ComboBox licenseFilter = ManagerUi.FilterBox(195, ["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
-    private readonly DataGridView grid = AdminUi.Grid(("title", "Tên phim", 150), ("genre", "Thể loại", 75),
-        ("minutes", "Phút", 40), ("age", "Tuổi", 40), ("distributor", "Nhà phát hành", 100), ("license", "Bản quyền", 130),
-        ("licenseStatus", "Cấp phép", 85), ("release", "Trạng thái chiếu", 115), ("showtimes", "Suất (sắp/tổng)", 65));
-    private readonly Label pageLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 8, 0) };
-    private readonly Button prev = AdminUi.Sized(UiTheme.SecondaryButton("‹"), 40);
-    private readonly Button next = AdminUi.Sized(UiTheme.SecondaryButton("›"), 40);
-
-    // Chi tiết
-    private readonly Label detailTitle = new() { Font = UiTheme.H3, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new System.Drawing.Point(18, 18), UseMnemonic = false };
-    private readonly TextBox title = AdminUi.Text(maxLength: 200);
-    private readonly TextBox genre = AdminUi.Text("Hành động, Hoạt hình…", 80);
-    private readonly NumericUpDown duration = AdminUi.Number(1, 600);
-    private readonly ComboBox ageRating = ManagerUi.FilterBox(120, "P", "K", "C13", "C16", "C18");
-    private readonly DateTimePicker releaseDate = AdminUi.OptionalDate();
-    private readonly TextBox posterUrl = AdminUi.Text("/images/posters/… hoặc https://…", MovieMediaLinks.MaxLength);
-    private readonly TextBox trailerUrl = AdminUi.Text("https://youtu.be/…", MovieMediaLinks.MaxLength);
-    private readonly TextBox castText = new() { Multiline = true, Height = 48, MaxLength = 600, ScrollBars = ScrollBars.Vertical };
-    private readonly TextBox synopsis = new() { Multiline = true, Height = 80, ScrollBars = ScrollBars.Vertical };
-    private readonly Label errTitle;
-    private readonly Label errGenre;
-    private readonly Label errReleaseDate;
-    private readonly Label errPosterUrl;
-    private readonly Label errTrailerUrl;
-    private readonly Label errLicenseDates = AdminUi.ErrorLabel();
-    private readonly Button save = UiTheme.SuccessButton("LƯU PHIM VÀ BẢN QUYỀN (F2)");
-
-    private readonly Label licenseSection = AdminUi.Section("Cấp phép bản quyền");
-    private readonly ComboBox distributor = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 160 };
-    private readonly TextBox contractNumber = AdminUi.Text("Số hợp đồng phát hành", 80);
-    private readonly DateTimePicker licenseStart = AdminUi.OptionalDate();
-    private readonly DateTimePicker licenseEnd = AdminUi.OptionalDate();
-    private readonly ComboBox licenseStatus = ManagerUi.FilterBox(200, LicenseStatuses.Select(s => s.Label).ToArray());
-    private readonly Label licenseInfo = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, MaximumSize = new System.Drawing.Size(330, 0) };
-    private readonly Button deleteMovie = UiTheme.DangerOutlineButton("Xóa phim khỏi danh mục");
-    private readonly Button createMovie = UiTheme.SuccessButton("THÊM PHIM (F2)");
-
     private AdminMovieDetail? current;
     private int page = 1;
     private int totalPages = 1;
     private int detailRequest;
 
-    internal MovieCatalogView(InternalAdminApiClient api) : base("Quản lý danh mục phim")
+    internal MovieCatalogView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
-
-        // ---- Danh sách ----
-        var list = AdminUi.Card();
-        var toolbar = AdminUi.Toolbar();
-        search.Width = 220;
-        search.Margin = licenseFilter.Margin = new Padding(0, 4, 8, 0);
-        var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm phim"), 120);
-        toolbar.Controls.AddRange([search, licenseFilter, add]);
-        var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
-        pager.Controls.AddRange([next, pageLabel, prev]);
-        list.Controls.Add(grid);
-        list.Controls.Add(pager);
-        list.Controls.Add(toolbar);
-
-        // ---- Chi tiết + cấp phép ----
-        var detail = AdminUi.Card(dock: DockStyle.Right, size: 470);
-        detail.Padding = new Padding(18, 50, 8, 12);
-        detail.Controls.Add(detailTitle);
-        var stack = AdminUi.ScrollStack(detail);
-        errTitle = AdminUi.AddFieldWithError(stack, "Tên phim *", title);
-        errGenre = AdminUi.AddFieldWithError(stack, "Thể loại *", genre);
-        AdminUi.AddField(stack, "Thời lượng (phút) *", duration);
-        AdminUi.AddField(stack, "Phân loại độ tuổi", ageRating);
-        errReleaseDate = AdminUi.AddFieldWithError(stack, "Ngày khởi chiếu (bỏ tick nếu chưa có)", releaseDate);
-        errPosterUrl = AdminUi.AddFieldWithError(stack, "Poster (URL)", posterUrl);
-        errTrailerUrl = AdminUi.AddFieldWithError(stack, "Trailer (URL)", trailerUrl);
-        errPosterUrl.MaximumSize = errTrailerUrl.MaximumSize = new System.Drawing.Size(390, 0);
-        AdminUi.AddField(stack, "Diễn viên", castText);
-        AdminUi.AddField(stack, "Tóm tắt nội dung", synopsis);
-
-        stack.Controls.Add(licenseSection);
-        AdminUi.AddField(stack, "Nhà phát hành", distributor);
-        AdminUi.AddField(stack, "Số hợp đồng", contractNumber);
-        AdminUi.AddField(stack, "Bản quyền từ ngày", licenseStart);
-        AdminUi.AddField(stack, "Đến ngày", licenseEnd);
-        stack.Controls.Add(errLicenseDates);
-        AdminUi.AddField(stack, "Trạng thái cấp phép", licenseStatus);
-        licenseInfo.Margin = new Padding(0, 8, 0, 0);
-        stack.Controls.Add(licenseInfo);
-        AdminUi.AddButton(stack, save, 12);
-        AdminUi.AddButton(stack, deleteMovie, 18);
-        AdminUi.AddButton(stack, createMovie, 12);
-
-        Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Splitter());
-        Body.Controls.Add(detail);
+        AdminUi.DrawBorders(listCard, detailCard);
+        posterUrl.MaxLength = trailerUrl.MaxLength = MovieMediaLinks.MaxLength;
+        licenseFilter.Items.AddRange(["Mọi trạng thái cấp phép", .. LicenseStatuses.Select(s => s.Label)]);
+        licenseStatus.Items.AddRange([.. LicenseStatuses.Select(s => s.Label)]);
+        AdminUi.SelectFirst(licenseFilter, ageRating, licenseStatus);
 
         // ---- Sự kiện ----
         AdminUi.OnTypingPaused(search, async () => { page = 1; await ReloadAsync(); });
@@ -190,8 +111,8 @@ internal sealed class MovieCatalogView : AdminView
                 Period(m.LicenseStart, m.LicenseEnd), LicenseLabel(m.LicenseStatus), ReleaseLabel(m.ReleaseStatus, m.StoppedByManager),
                 $"{m.UpcomingShowtimes}/{m.Showtimes}");
             grid.Rows[index].Tag = m;
-            grid.Rows[index].Cells["release"].ToolTipText = ReleaseLabel(m.ReleaseStatus, m.StoppedByManager);
-            grid.Rows[index].Cells["licenseStatus"].Style.ForeColor = LicenseColor(m.LicenseStatus);
+            grid.Rows[index].Cells[colRelease.Index].ToolTipText = ReleaseLabel(m.ReleaseStatus, m.StoppedByManager);
+            grid.Rows[index].Cells[colLicenseStatus.Index].Style.ForeColor = LicenseColor(m.LicenseStatus);
         }
 
         grid.ClearSelection();

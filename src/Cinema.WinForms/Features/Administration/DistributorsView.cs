@@ -6,65 +6,18 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>Nhà phát hành / chủ bản quyền: thêm, sửa (đổi tên cập nhật luôn các phim), xóa khi chưa gắn phim.</summary>
-internal sealed class DistributorsView : AdminView
+internal sealed partial class DistributorsView : AdminView
 {
     private readonly InternalAdminApiClient api;
-    private readonly TextBox search = AdminUi.Text("Tìm nhà phát hành, người liên hệ…", 100);
-    private readonly DataGridView grid = AdminUi.Grid(("name", "Nhà phát hành", 150), ("contact", "Người liên hệ", 100),
-        ("phone", "Điện thoại", 70), ("email", "Email", 120), ("movies", "Số phim", 45), ("approved", "Đang chiếu được", 60),
-        ("latest", "Bản quyền xa nhất", 75));
-    private readonly DataGridView movies = AdminUi.Grid(("title", "Phim", 150), ("license", "Cấp phép", 80), ("period", "Bản quyền", 120));
-    private readonly Label detailTitle = new() { Font = UiTheme.H3, ForeColor = UiTheme.TextMain, AutoSize = true, Location = new System.Drawing.Point(18, 18), UseMnemonic = false };
-    private readonly TextBox name = AdminUi.Text(maxLength: 160);
-    private readonly TextBox contact = AdminUi.Text(maxLength: 120);
-    private readonly TextBox phone = AdminUi.Text("10 chữ số, bắt đầu bằng 0", 10);
-    private readonly TextBox email = AdminUi.Text(maxLength: 254);
-    private readonly TextBox note = new() { Multiline = true, Height = 56, MaxLength = 500, ScrollBars = ScrollBars.Vertical };
-    private readonly Label errName;
-    private readonly Label errPhone;
-    private readonly Label errEmail;
-    private readonly Button save = UiTheme.SuccessButton("LƯU (F2)");
-    private readonly Button delete = UiTheme.DangerOutlineButton("Xóa nhà phát hành");
     private AdminDistributorRow[] rows = [];
     private AdminDistributorRow? current;
 
-    internal DistributorsView(InternalAdminApiClient api) : base("Nhà phát hành")
+    internal DistributorsView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
         SaveShortcut = save;
-
-        var list = AdminUi.Card();
-        var toolbar = AdminUi.Toolbar();
-        search.Width = 260;
-        search.Margin = new Padding(0, 4, 8, 0);
-        var add = AdminUi.Sized(UiTheme.PrimaryButton("+ Thêm nhà phát hành"), 180);
-        toolbar.Controls.AddRange([search, add]);
-        list.Controls.Add(grid);
-        list.Controls.Add(toolbar);
-
-        var detail = AdminUi.Card(dock: DockStyle.Right, size: 460);
-        detail.Padding = new Padding(18, 50, 18, 16);
-        detail.Controls.Add(detailTitle);
-        var fields = AdminUi.FieldStack();
-        errName = AdminUi.AddFieldWithError(fields, "Tên nhà phát hành *", name);
-        AdminUi.AddField(fields, "Người liên hệ", contact);
-        errPhone = AdminUi.AddFieldWithError(fields, "Điện thoại", phone);
-        errEmail = AdminUi.AddFieldWithError(fields, "Email", email);
-        AdminUi.AddField(fields, "Ghi chú hợp đồng", note);
-        var actions = new TableLayoutPanel { Dock = DockStyle.Top, Height = 50, ColumnCount = 2, Padding = new Padding(0, 10, 0, 0) };
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-        save.Dock = delete.Dock = DockStyle.Fill;
-        actions.Controls.Add(save, 0, 0);
-        actions.Controls.Add(delete, 1, 0);
-        fields.Controls.Add(actions);
-        fields.Controls.Add(AdminUi.Section("Phim của nhà phát hành"));
-        detail.Controls.Add(movies);
-        detail.Controls.Add(fields);
-
-        Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Splitter());
-        Body.Controls.Add(detail);
+        AdminUi.DrawBorders(listCard, detailCard);
 
         AdminUi.OnTypingPaused(search, () => { Render(current?.Id); return Task.CompletedTask; }, 250);
         add.Click += (_, _) => StartCreate();
@@ -143,7 +96,7 @@ internal sealed class DistributorsView : AdminView
         {
             int index = movies.Rows.Add(m.Title, MovieCatalogView.LicenseLabel(m.LicenseStatus),
                 MovieCatalogView.Period(m.LicenseStart, m.LicenseEnd));
-            movies.Rows[index].Cells["license"].Style.ForeColor = MovieCatalogView.LicenseColor(m.LicenseStatus);
+            movies.Rows[index].Cells[colMoviesLicense.Index].Style.ForeColor = MovieCatalogView.LicenseColor(m.LicenseStatus);
         }
     }
 
