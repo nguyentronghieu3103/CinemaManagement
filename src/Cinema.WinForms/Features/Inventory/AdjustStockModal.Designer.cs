@@ -30,6 +30,11 @@ partial class AdjustStockModal
         lblActual = new Label();
         actual = new NumericUpDown();
         difference = new Label();
+        lblKind = new Label();
+        wrongReceipt = new RadioButton();
+        receipts = new ComboBox();
+        realLoss = new RadioButton();
+        money = new Label();
         lblReason = new Label();
         reason = new TextBox();
         note = new Label();
@@ -42,7 +47,7 @@ partial class AdjustStockModal
         // 
         current.Location = new Point(20, 16);
         current.Name = "current";
-        current.Size = new Size(380, 24);
+        current.Size = new Size(420, 24);
         current.TabIndex = 0;
         current.Text = "Tồn trên hệ thống: 0";
         // 
@@ -50,7 +55,7 @@ partial class AdjustStockModal
         // 
         lblActual.Location = new Point(20, 48);
         lblActual.Name = "lblActual";
-        lblActual.Size = new Size(380, 22);
+        lblActual.Size = new Size(420, 22);
         lblActual.TabIndex = 1;
         lblActual.Text = "Số đếm thực tế:";
         // 
@@ -59,7 +64,7 @@ partial class AdjustStockModal
         actual.Location = new Point(20, 72);
         actual.Maximum = new decimal(new int[] { 10000000, 0, 0, 0 });
         actual.Name = "actual";
-        actual.Size = new Size(380, 29);
+        actual.Size = new Size(420, 29);
         actual.TabIndex = 2;
         actual.ThousandsSeparator = true;
         // 
@@ -69,35 +74,80 @@ partial class AdjustStockModal
         difference.ForeColor = Color.FromArgb(100, 116, 139);
         difference.Location = new Point(20, 106);
         difference.Name = "difference";
-        difference.Size = new Size(380, 26);
+        difference.Size = new Size(420, 26);
         difference.TabIndex = 3;
         difference.Text = "Chưa có chênh lệch";
         // 
+        // lblKind
+        // 
+        lblKind.Location = new Point(20, 138);
+        lblKind.Name = "lblKind";
+        lblKind.Size = new Size(420, 22);
+        lblKind.TabIndex = 4;
+        lblKind.Text = "Vì sao số tồn bị sai?";
+        // 
+        // wrongReceipt
+        // 
+        wrongReceipt.Enabled = false;
+        wrongReceipt.Location = new Point(20, 162);
+        wrongReceipt.Name = "wrongReceipt";
+        wrongReceipt.Size = new Size(420, 26);
+        wrongReceipt.TabIndex = 5;
+        wrongReceipt.Text = "Nhập nhầm phiếu (sửa cả số lượng và tiền nhập)";
+        wrongReceipt.UseVisualStyleBackColor = true;
+        // 
+        // receipts
+        // 
+        receipts.DropDownStyle = ComboBoxStyle.DropDownList;
+        receipts.Enabled = false;
+        receipts.Location = new Point(40, 190);
+        receipts.Name = "receipts";
+        receipts.Size = new Size(400, 29);
+        receipts.TabIndex = 6;
+        // 
+        // realLoss
+        // 
+        realLoss.Location = new Point(20, 224);
+        realLoss.Name = "realLoss";
+        realLoss.Size = new Size(420, 26);
+        realLoss.TabIndex = 7;
+        realLoss.Text = "Hàng hỏng, mất hoặc đếm lại (tiền nhập giữ nguyên)";
+        realLoss.UseVisualStyleBackColor = true;
+        // 
+        // money
+        // 
+        money.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        money.Location = new Point(20, 256);
+        money.Name = "money";
+        money.Size = new Size(420, 60);
+        money.TabIndex = 8;
+        money.Text = "Chọn một lý do ở trên.";
+        // 
         // lblReason
         // 
-        lblReason.Location = new Point(20, 138);
+        lblReason.Location = new Point(20, 320);
         lblReason.Name = "lblReason";
-        lblReason.Size = new Size(380, 22);
-        lblReason.TabIndex = 4;
+        lblReason.Size = new Size(420, 22);
+        lblReason.TabIndex = 9;
         lblReason.Text = "Lý do:";
         // 
         // reason
         // 
-        reason.Location = new Point(20, 162);
-        reason.MaxLength = 400;
+        reason.Location = new Point(20, 344);
+        reason.MaxLength = 200;
         reason.Name = "reason";
         reason.PlaceholderText = "Ví dụ: nhập nhầm 1000 thay vì 100";
-        reason.Size = new Size(380, 29);
-        reason.TabIndex = 5;
+        reason.Size = new Size(420, 29);
+        reason.TabIndex = 10;
         // 
         // note
         // 
         note.ForeColor = Color.FromArgb(100, 116, 139);
-        note.Location = new Point(20, 196);
+        note.Location = new Point(20, 378);
         note.Name = "note";
-        note.Size = new Size(380, 44);
-        note.TabIndex = 6;
-        note.Text = "Số này áp dụng cho cả quầy và web. Lần điều chỉnh được lưu trong Lịch Sử Kho.";
+        note.Size = new Size(420, 44);
+        note.TabIndex = 11;
+        note.Text = "Số này áp dụng cho cả quầy và web. Lần sửa được lưu trong Lịch Sử Kho.";
         // 
         // save
         // 
@@ -107,10 +157,10 @@ partial class AdjustStockModal
         save.FlatStyle = FlatStyle.Flat;
         save.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         save.ForeColor = Color.White;
-        save.Location = new Point(150, 254);
+        save.Location = new Point(190, 432);
         save.Name = "save";
         save.Size = new Size(120, 36);
-        save.TabIndex = 7;
+        save.TabIndex = 12;
         save.Text = "Lưu số tồn";
         save.UseVisualStyleBackColor = false;
         // 
@@ -123,10 +173,10 @@ partial class AdjustStockModal
         back.FlatStyle = FlatStyle.Flat;
         back.Font = new Font("Segoe UI", 9F);
         back.ForeColor = Color.FromArgb(15, 23, 42);
-        back.Location = new Point(280, 254);
+        back.Location = new Point(320, 432);
         back.Name = "back";
         back.Size = new Size(120, 36);
-        back.TabIndex = 8;
+        back.TabIndex = 13;
         back.Text = "Hủy thao tác";
         back.UseVisualStyleBackColor = false;
         // 
@@ -135,11 +185,16 @@ partial class AdjustStockModal
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Color.White;
         CancelButton = back;
-        ClientSize = new Size(420, 306);
+        ClientSize = new Size(460, 484);
         Controls.Add(current);
         Controls.Add(lblActual);
         Controls.Add(actual);
         Controls.Add(difference);
+        Controls.Add(lblKind);
+        Controls.Add(wrongReceipt);
+        Controls.Add(receipts);
+        Controls.Add(realLoss);
+        Controls.Add(money);
         Controls.Add(lblReason);
         Controls.Add(reason);
         Controls.Add(note);
@@ -164,6 +219,11 @@ partial class AdjustStockModal
     private Label lblActual;
     private NumericUpDown actual;
     private Label difference;
+    private Label lblKind;
+    private RadioButton wrongReceipt;
+    private ComboBox receipts;
+    private RadioButton realLoss;
+    private Label money;
     private Label lblReason;
     private TextBox reason;
     private Label note;
