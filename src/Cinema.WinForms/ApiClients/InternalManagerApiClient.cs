@@ -87,8 +87,18 @@ internal sealed class InternalManagerApiClient(HttpClient http)
     internal Task<string[]> GetSuppliersAsync(CancellationToken ct) =>
         GetAsync<string[]>($"{Root}/inventory/suppliers", ct);
 
-    internal Task<ManagerReceiptRow[]> GetReceiptsAsync(int take, CancellationToken ct) =>
-        GetAsync<ManagerReceiptRow[]>($"{Root}/inventory/receipts?take={take}", ct);
+    internal Task<ManagerStockHistory> GetStockHistoryAsync(string? kind, DateOnly? from, DateOnly? to, CancellationToken ct) =>
+        GetAsync<ManagerStockHistory>($"{Root}/inventory/history?kind={Escape(kind)}&fromDate={from:yyyy-MM-dd}&toDate={to:yyyy-MM-dd}", ct);
+
+    /// <summary>Các lần nhập của một món, mới nhất trước.</summary>
+    internal Task<ManagerReceiptRow[]> GetProductReceiptsAsync(int productId, CancellationToken ct) =>
+        GetAsync<ManagerReceiptRow[]>($"{Root}/inventory/receipts?take=100&productId={productId}", ct);
+
+    internal Task<ManagerProductRow> CorrectReceiptAsync(int movementId, ManagerReceiptCorrectionInput input, CancellationToken ct) =>
+        SendAsync<ManagerProductRow, ManagerReceiptCorrectionInput>(HttpMethod.Put, $"{Root}/inventory/receipts/{movementId}", input, ct);
+
+    internal Task<ManagerConcessionTotals> GetConcessionTotalsAsync(CancellationToken ct) =>
+        GetAsync<ManagerConcessionTotals>($"{Root}/inventory/totals", ct);
 
     internal Task<ManagerImportResult> ImportStockAsync(ManagerImportInput input, CancellationToken ct) =>
         SendAsync<ManagerImportResult, ManagerImportInput>(HttpMethod.Post, $"{Root}/inventory/import", input, ct);

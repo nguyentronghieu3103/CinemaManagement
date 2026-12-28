@@ -57,6 +57,8 @@ internal sealed partial class AuditLogView : AdminView
         ("VnpayReconciled", "Đối soát VNPAY"),
         ("LegacyPaymentVerified", "Đơn Web cũ: xác nhận đã thu"),
         ("LegacyPaymentRejected", "Đơn Web cũ: xác nhận chưa thu"),
+        ("StockReceiptCorrected", "Sửa phiếu nhập bắp nước"),
+        ("StockReceiptCancelled", "Hủy dòng nhập bắp nước"),
         ("MemberUpdated", "Sửa hồ sơ thành viên"),
         ("MemberBirthDateUpdated", "Sửa ngày sinh thành viên"),
         ("MemberGenderUpdated", "Sửa giới tính thành viên"),
@@ -72,7 +74,7 @@ internal sealed partial class AuditLogView : AdminView
         ["Showtime"] = "Suất chiếu", ["Movie"] = "Phim", ["Distributor"] = "Nhà phát hành", ["Auditorium"] = "Phòng chiếu",
         ["UserAccount"] = "Tài khoản", ["Role"] = "Vai trò", ["CinemaSettings"] = "Cấu hình rạp", ["Shift"] = "Ca",
         ["Member"] = "Thành viên", ["Order"] = "Đơn hàng", ["Ticket"] = "Vé", ["VnpayPayment"] = "Giao dịch VNPAY",
-        ["RefundRequest"] = "Khoản hoàn", ["Database"] = "Dữ liệu"
+        ["RefundRequest"] = "Khoản hoàn", ["Database"] = "Dữ liệu", ["StockReceipt"] = "Phiếu nhập"
     };
 
     // Tên các trường trong phần chi tiết của những thao tác không ghi dạng trước/sau.
@@ -88,7 +90,7 @@ internal sealed partial class AuditLogView : AdminView
         ["closingNote"] = "Ghi chú bàn giao", ["reviewNote"] = "Ghi chú duyệt", ["denomination"] = "Mệnh giá", ["quantity"] = "Số lượng",
         ["releasedSeatHolds"] = "Ghế được nhả", ["cancelledStaleOrders"] = "Đơn treo đã hủy", ["path"] = "Tệp", ["filePath"] = "Tệp",
         ["finishedAt"] = "Sao lưu lúc", ["safetyBackup"] = "Bản sao lưu trước phục hồi", ["licenseStart"] = "Bản quyền từ",
-        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc"
+        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc", ["unitCost"] = "Giá nhập"
     };
 
     private readonly InternalAdminApiClient api;

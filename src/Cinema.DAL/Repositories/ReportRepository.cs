@@ -50,6 +50,25 @@ public sealed class ReportRepository(CinemaDbContext db)
         return sales;
     }
 
+    /// <summary>Doanh thu bắp nước từ trước đến nay, cùng cách tính với báo cáo doanh thu nhưng cộng ngay trong CSDL.</summary>
+    public async Task<decimal> ConcessionRevenueAsync(CancellationToken ct)
+    {
+        var orders = db.Orders.AsNoTracking().Where(order => !order.PaymentNeedsReview &&
+            (order.Status == Paid || order.Status == "Refunded") && order.PaidAtUtc != null);
+        decimal total = await orders.SumAsync(order => order.TotalAmount ?? 0, ct);
+        decimal tickets = await orders.SelectMany(order => order.TicketOrderNavigations)
+            .SumAsync(ticket => ticket.PaidAmount ?? ticket.FacePrice, ct);
+        var refunds = await db.RefundRequests.AsNoTracking()
+            .Where(refund => refund.Status == "Refunded" && !refund.Order.PaymentNeedsReview && refund.ProcessedAtUtc != null)
+            .Select(refund => new
+            {
+                Amount = refund.RefundAmount ?? 0,
+                Concessions = refund.PaidOrderAmount - refund.PriorPaidAmount -
+                    refund.Order.TicketOrderNavigations.Sum(ticket => ticket.PaidAmount ?? ticket.FacePrice)
+            }).ToListAsync(ct);
+        return total - tickets - refunds.Sum(refund => Math.Clamp(refund.Concessions, 0, refund.Amount));
+    }
+
     /// <summary>Tổng số ghế mở bán và số vé còn hiệu lực của các suất bắt đầu trong khoảng thời gian.</summary>
     public async Task<(int Seats, int Sold)> OccupancyAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {

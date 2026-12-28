@@ -48,6 +48,25 @@ public sealed record ManagerProductSaleInput(bool AtPos, bool Online);
 /// <summary>ExpectedStock là tồn đang hiện trên màn hình, để không ghi đè khi tồn vừa thay đổi.</summary>
 public sealed record ManagerStockAdjustInput(long ExpectedStock, long ActualStock, string? Reason);
 
+/// <summary>
+/// Sửa một dòng phiếu nhập bị gõ sai, tiền nhập tính lại theo số mới. Quantity = 0 là hủy hẳn dòng đó.
+/// Hai số Expected là số đang hiện trên màn hình, để không ghi đè lần sửa của người khác.
+/// </summary>
+public sealed record ManagerReceiptCorrectionInput(int ExpectedQuantity, decimal ExpectedUnitCost,
+    int Quantity, decimal UnitCost, string? Reason)
+{
+    public const int MaxReasonLength = 200;
+}
+
+/// <summary>
+/// Tổng tiền bắp nước từ trước đến nay. Sold đã trừ giảm giá và tiền hoàn cho khách.
+/// StockValue là giá nhập của hàng còn trong kho: tiền đã chi nhưng hàng chưa bán nên chưa tính là lỗ.
+/// </summary>
+public sealed record ManagerConcessionTotals(decimal Purchased, decimal Sold, decimal StockValue)
+{
+    public decimal Profit => Sold - Purchased + StockValue;
+}
+
 /// <summary>Chọn ProductId cho món có sẵn, hoặc NewProductName + NewProductCategory để tạo món mới.</summary>
 public sealed record ManagerImportLine(int? ProductId, string? NewProductName, string? NewProductCategory,
     int Quantity, decimal UnitCost, string? NewProductDescription = null, string? NewProductImageUrl = null);
@@ -59,9 +78,40 @@ public sealed record ManagerImportInput(string SupplierName, string? Note, IRead
     public const int MaxNoteLength = 377;
 }
 
-/// <summary>Một phiếu nhập, hoặc một lần điều chỉnh tồn (UnitCost = null, Supplier là lý do).</summary>
+/// <summary>Loại dòng trong Lịch Sử Kho.</summary>
+public static class ManagerStockEntryKind
+{
+    public const string Receipt = "Receipt";
+    public const string Adjust = "Adjust";
+    public const string Corrected = "Corrected";
+    public const string Cancelled = "Cancelled";
+
+    public static readonly IReadOnlyList<string> All = new[] { Receipt, Adjust, Corrected, Cancelled };
+
+    public static string Display(string kind) => kind switch
+    {
+        Receipt => "Nhập hàng",
+        Adjust => "Hao hụt / đếm lại",
+        Corrected => "Sửa phiếu nhập",
+        Cancelled => "Hủy dòng nhập",
+        _ => kind
+    };
+}
+
+/// <summary>HasMore: còn dòng cũ hơn chưa trả về vì quá giới hạn.</summary>
+public sealed record ManagerStockHistory(IReadOnlyList<ManagerReceiptRow> Rows, bool HasMore)
+{
+    public const int MaxRows = 2000;
+}
+
+/// <summary>
+/// Một dòng Lịch Sử Kho. Điều chỉnh tồn: UnitCost = null, Supplier là lý do.
+/// Sửa hoặc hủy phiếu: Quantity, UnitCost là số mới, hai số Old là số trước khi sửa, Supplier là lý do.
+/// Dòng sửa chỉ để xem lại, không cộng vào tiền nhập vì dòng nhập gốc đã mang số mới.
+/// </summary>
 public sealed record ManagerReceiptRow(int MovementId, string Code, DateTimeOffset Time, string Supplier,
-    string Product, int Quantity, decimal? UnitCost, string CreatedBy, string? Note = null)
+    string Product, int Quantity, decimal? UnitCost, string CreatedBy, string? Note = null, int ProductId = 0,
+    string Kind = ManagerStockEntryKind.Receipt, int? OldQuantity = null, decimal? OldUnitCost = null)
 {
     public decimal? Total => Quantity * UnitCost;
 }
