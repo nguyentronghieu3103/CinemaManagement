@@ -56,6 +56,8 @@ partial class MovieCatalogView
         errTitle = new Label();
         lblGenre = new Label();
         genre = new TextBox();
+        genreField = new Panel();
+        openGenres = new Button();
         errGenre = new Label();
         lblDuration = new Label();
         duration = new NumericUpDown();
@@ -388,7 +390,7 @@ partial class MovieCatalogView
         fields.Controls.Add(title, 0, 1);
         fields.Controls.Add(errTitle, 0, 2);
         fields.Controls.Add(lblGenre, 0, 3);
-        fields.Controls.Add(genre, 0, 4);
+        fields.Controls.Add(genreField, 0, 4);
         fields.Controls.Add(errGenre, 0, 5);
         fields.Controls.Add(lblDuration, 0, 6);
         fields.Controls.Add(duration, 0, 7);
@@ -521,15 +523,27 @@ partial class MovieCatalogView
         // 
         // genre
         // 
-        genre.Dock = DockStyle.Top;
+        genreField.Dock = DockStyle.Top;
+        genreField.Margin = new Padding(0, 0, 0, 2);
+        genreField.Size = new Size(423, 29);
+        genreField.TabIndex = 4;
+        genreField.Controls.Add(genre);
+        genreField.Controls.Add(openGenres);
+        openGenres.Dock = DockStyle.Right;
+        openGenres.Width = 32;
+        openGenres.Text = "▼";
+        openGenres.TabIndex = 1;
+        openGenres.AccessibleName = "Chọn nhiều thể loại";
+        openGenres.UseVisualStyleBackColor = true;
+        genre.Dock = DockStyle.Fill;
         genre.Font = new Font("Segoe UI", 9.5F);
         genre.Location = new Point(0, 115);
         genre.Margin = new Padding(0, 0, 0, 2);
         genre.MaxLength = 80;
         genre.Name = "genre";
-        genre.PlaceholderText = "Hành động, Hoạt hình…";
+        genre.PlaceholderText = "Chọn thể loại hoặc nhập thêm…";
         genre.Size = new Size(423, 29);
-        genre.TabIndex = 4;
+        genre.TabIndex = 0;
         // 
         // errGenre
         // 
@@ -1044,6 +1058,8 @@ partial class MovieCatalogView
     private Label errTitle;
     private Label lblGenre;
     private TextBox genre;
+    private Panel genreField;
+    private Button openGenres;
     private Label errGenre;
     private Label lblDuration;
     private NumericUpDown duration;
