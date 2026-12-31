@@ -47,6 +47,7 @@ namespace Cinema.Web
             builder.Services.AddScoped<PosCheckoutService>();
             builder.Services.AddScoped<PosOrderService>();
             builder.Services.AddScoped<PosShiftService>();
+            builder.Services.AddScoped<PosAiAssistantService>();
 
             // Quản lý: Repository (DAL) + Service (BLL) cho Dashboard, phim/phòng, lịch chiếu, F&B, thành viên.
             builder.Services.AddScoped<ReportRepository>();

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Cinema.Shared;
 using Cinema.WinForms.Controls;
+using Cinema.WinForms.Features.PosAi;
 
 namespace Cinema.WinForms.Features.TicketSales;
 
@@ -9,6 +10,7 @@ public partial class ShowtimeSelectionView : UserControl
 {
     private readonly List<MovieShowtimeCard> cards = [];
     private readonly MoviePosterCache posters = new();
+    private readonly PosAiQuickOrderBar aiQuickOrderBar = new();
     private IReadOnlyList<ShowtimeMovie> movies = [];
     private string? loadMessage;
     private int columnCount;
@@ -30,6 +32,15 @@ public partial class ShowtimeSelectionView : UserControl
         heading.Controls.Add(lblTitle, 0, 0);
         heading.Controls.Add(counterSale, 1, 0);
         layoutContent.Controls.Add(heading, 0, 1);
+
+        var filterHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Color.Transparent };
+        aiQuickOrderBar.QuickOrderSubmitted += prompt => AiQuickOrderRequested?.Invoke(prompt);
+        aiQuickOrderBar.PreferredHeightChanged += (_, _) => UpdateResponsiveLayout();
+        flowFilters.Dock = DockStyle.Fill;
+        filterHost.Controls.Add(flowFilters);
+        filterHost.Controls.Add(aiQuickOrderBar);
+        layoutContent.Controls.Add(filterHost, 0, 2);
+
         gridMovies.ClientSizeChanged += (_, _) => ResizeCardRows();
     }
 
@@ -37,7 +48,12 @@ public partial class ShowtimeSelectionView : UserControl
     internal event EventHandler? DateChanged;
     /// <summary>Khách chỉ mua bắp nước: bỏ qua bước chọn suất và ghế.</summary>
     internal event Action? CounterSaleRequested;
+    /// <summary>Nhân viên nhập yêu cầu bán vé nhanh bằng ngôn ngữ tự nhiên cho AI.</summary>
+    internal event Action<string>? AiQuickOrderRequested;
     internal DateOnly SelectedDate => DateOnly.FromDateTime(dateShowtime.Value);
+
+    internal void SetAiQuickOrderState(bool busy, string? statusMessage = null, bool isError = false) =>
+        aiQuickOrderBar.SetState(busy, statusMessage, isError);
 
     private static DateTime Today => DateTimeOffset.UtcNow.ToOffset(CinemaLocalTime.Offset).Date;
 
@@ -208,7 +224,8 @@ public partial class ShowtimeSelectionView : UserControl
         int filterWidth = flowFilters.Controls.Cast<Control>().Sum(control => control.Width + control.Margin.Horizontal)
             + flowFilters.Padding.Horizontal;
         int availableWidth = ClientSize.Width - layoutContent.Padding.Horizontal;
-        layoutContent.RowStyles[2].Height = LogicalToDeviceUnits(availableWidth >= filterWidth ? 60 : 106);
+        int filterHeight = LogicalToDeviceUnits(availableWidth >= filterWidth ? 60 : 106);
+        layoutContent.RowStyles[2].Height = aiQuickOrderBar.PreferredBarHeight + LogicalToDeviceUnits(6) + filterHeight;
 
         int nextColumnCount = availableWidth >= LogicalToDeviceUnits(1020) ? 2 : 1;
         if (columnCount != nextColumnCount)

@@ -151,7 +151,7 @@ public partial class MainForm
     {
         if (posApi is null || selectedCheckInSession is not { } session || scanIds.Count == 0)
             return;
-        using var dialog = new UndoCheckInDialog(seats);
+        using var dialog = new UndoCheckInDialog(seats, (raw, ct) => DraftUndoCheckInReasonAiAsync(seats, raw, ct));
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;
 

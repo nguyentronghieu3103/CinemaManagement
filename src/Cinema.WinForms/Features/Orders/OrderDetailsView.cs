@@ -10,6 +10,7 @@ public partial class OrderDetailsView : UserControl
     private readonly DataGridView products = UiTheme.Grid();
     private readonly Button delivered = UiTheme.SecondaryButton("Đã giao bắp nước");
     private PosOrderDetail? currentOrder;
+    internal PosOrderDetail? ActiveOrder => currentOrder;
 
     public OrderDetailsView()
     {
