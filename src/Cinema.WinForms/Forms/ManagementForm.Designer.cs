@@ -171,6 +171,7 @@ namespace Cinema.WinForms.Forms
             btnMenu3.Text = "  3. Lịch chiếu && Giá vé";
             btnMenu3.TextAlign = ContentAlignment.MiddleLeft;
             btnMenu3.UseVisualStyleBackColor = false;
+            btnMenu3.Click += btnMenu3_Click;
             // 
             // btnMenu2
             // 

@@ -67,4 +67,9 @@ internal sealed partial class IntegrityDetailModal : Form
         refund.Enabled = close.Enabled = !value;
         UseWaitCursor = value;
     }
+
+    private void grid_CellContentClick(object sender, DataGridViewCellEventArgs e)
+    {
+
+    }
 }

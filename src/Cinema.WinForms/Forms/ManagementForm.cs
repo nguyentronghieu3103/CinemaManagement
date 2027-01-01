@@ -24,8 +24,13 @@ namespace Cinema.WinForms.Forms
         private readonly int userId;
         private readonly Button logout = new()
         {
-            Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-            BackColor = UiTheme.CardBg, ForeColor = UiTheme.Danger, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Text = "⏻  Đăng xuất",
+            Size = new Size(124, 34),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            BackColor = UiTheme.CardBg,
+            ForeColor = UiTheme.Danger,
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             Visible = false
         };
 
@@ -187,6 +192,11 @@ namespace Cinema.WinForms.Forms
             _ = refunds?.RefreshAsync();
             if (contentHost.Controls.Count > 0 && contentHost.Controls[0] is UcDashboard dashboard)
                 _ = dashboard.ReloadAsync();
+        }
+
+        private void btnMenu3_Click(object sender, EventArgs e)
+        {
+
         }
     }
 }

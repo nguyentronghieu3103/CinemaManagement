@@ -60,22 +60,6 @@ namespace Cinema.WinForms.Forms
             components = new System.ComponentModel.Container();
             sidebar = new Panel();
             menuPanel = new FlowLayoutPanel();
-            bottomBox = new Panel();
-            lblBottomStatus = new Label();
-            lblBottomTitle = new Label();
-            brand = new Panel();
-            lblBrand = new Label();
-            picBrand = new PictureBox();
-            topbar = new Panel();
-            lnkLogout = new LinkLabel();
-            lblClock = new Label();
-            lblUser = new Label();
-            lblTitle = new Label();
-            contentHost = new Panel();
-            statusStrip = new StatusStrip();
-            lblStatusLeft = new ToolStripStatusLabel();
-            lblStatusRight = new ToolStripStatusLabel();
-            clockTimer = new System.Windows.Forms.Timer(components);
             lblGroupAccount = new Label();
             btnAccounts = new Button();
             btnRoles = new Button();
@@ -97,6 +81,22 @@ namespace Cinema.WinForms.Forms
             lblGroupDatabase = new Label();
             btnBackup = new Button();
             btnMaintenance = new Button();
+            bottomBox = new Panel();
+            lblBottomStatus = new Label();
+            lblBottomTitle = new Label();
+            brand = new Panel();
+            lblBrand = new Label();
+            picBrand = new PictureBox();
+            topbar = new Panel();
+            lnkLogout = new LinkLabel();
+            lblClock = new Label();
+            lblUser = new Label();
+            lblTitle = new Label();
+            contentHost = new Panel();
+            statusStrip = new StatusStrip();
+            lblStatusLeft = new ToolStripStatusLabel();
+            lblStatusRight = new ToolStripStatusLabel();
+            clockTimer = new System.Windows.Forms.Timer(components);
             sidebar.SuspendLayout();
             menuPanel.SuspendLayout();
             bottomBox.SuspendLayout();
@@ -153,9 +153,9 @@ namespace Cinema.WinForms.Forms
             // 
             // lblGroupAccount
             // 
-            lblGroupAccount.BackColor = UiTheme.SidebarBg;
+            lblGroupAccount.BackColor = Color.FromArgb(30, 41, 59);
             lblGroupAccount.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            lblGroupAccount.ForeColor = UiTheme.TextMuted;
+            lblGroupAccount.ForeColor = Color.FromArgb(100, 116, 139);
             lblGroupAccount.Location = new Point(0, 4);
             lblGroupAccount.Margin = new Padding(0);
             lblGroupAccount.Name = "lblGroupAccount";
@@ -166,13 +166,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnAccounts
             // 
-            btnAccounts.BackColor = UiTheme.SidebarBg;
+            btnAccounts.BackColor = Color.FromArgb(30, 41, 59);
             btnAccounts.Cursor = Cursors.Hand;
             btnAccounts.FlatAppearance.BorderSize = 0;
-            btnAccounts.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnAccounts.FlatStyle = FlatStyle.Flat;
             btnAccounts.Font = new Font("Segoe UI", 10F);
-            btnAccounts.ForeColor = UiTheme.SidebarText;
+            btnAccounts.ForeColor = Color.FromArgb(203, 213, 225);
             btnAccounts.Location = new Point(0, 34);
             btnAccounts.Margin = new Padding(0);
             btnAccounts.Name = "btnAccounts";
@@ -185,13 +185,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnRoles
             // 
-            btnRoles.BackColor = UiTheme.SidebarBg;
+            btnRoles.BackColor = Color.FromArgb(30, 41, 59);
             btnRoles.Cursor = Cursors.Hand;
             btnRoles.FlatAppearance.BorderSize = 0;
-            btnRoles.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnRoles.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnRoles.FlatStyle = FlatStyle.Flat;
             btnRoles.Font = new Font("Segoe UI", 10F);
-            btnRoles.ForeColor = UiTheme.SidebarText;
+            btnRoles.ForeColor = Color.FromArgb(203, 213, 225);
             btnRoles.Location = new Point(0, 74);
             btnRoles.Margin = new Padding(0);
             btnRoles.Name = "btnRoles";
@@ -204,9 +204,9 @@ namespace Cinema.WinForms.Forms
             // 
             // lblGroupCatalog
             // 
-            lblGroupCatalog.BackColor = UiTheme.SidebarBg;
+            lblGroupCatalog.BackColor = Color.FromArgb(30, 41, 59);
             lblGroupCatalog.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            lblGroupCatalog.ForeColor = UiTheme.TextMuted;
+            lblGroupCatalog.ForeColor = Color.FromArgb(100, 116, 139);
             lblGroupCatalog.Location = new Point(0, 114);
             lblGroupCatalog.Margin = new Padding(0);
             lblGroupCatalog.Name = "lblGroupCatalog";
@@ -217,13 +217,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnMovies
             // 
-            btnMovies.BackColor = UiTheme.SidebarBg;
+            btnMovies.BackColor = Color.FromArgb(30, 41, 59);
             btnMovies.Cursor = Cursors.Hand;
             btnMovies.FlatAppearance.BorderSize = 0;
-            btnMovies.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnMovies.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnMovies.FlatStyle = FlatStyle.Flat;
             btnMovies.Font = new Font("Segoe UI", 10F);
-            btnMovies.ForeColor = UiTheme.SidebarText;
+            btnMovies.ForeColor = Color.FromArgb(203, 213, 225);
             btnMovies.Location = new Point(0, 144);
             btnMovies.Margin = new Padding(0);
             btnMovies.Name = "btnMovies";
@@ -236,13 +236,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnDistributors
             // 
-            btnDistributors.BackColor = UiTheme.SidebarBg;
+            btnDistributors.BackColor = Color.FromArgb(30, 41, 59);
             btnDistributors.Cursor = Cursors.Hand;
             btnDistributors.FlatAppearance.BorderSize = 0;
-            btnDistributors.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnDistributors.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnDistributors.FlatStyle = FlatStyle.Flat;
             btnDistributors.Font = new Font("Segoe UI", 10F);
-            btnDistributors.ForeColor = UiTheme.SidebarText;
+            btnDistributors.ForeColor = Color.FromArgb(203, 213, 225);
             btnDistributors.Location = new Point(0, 184);
             btnDistributors.Margin = new Padding(0);
             btnDistributors.Name = "btnDistributors";
@@ -255,13 +255,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnAuditoriums
             // 
-            btnAuditoriums.BackColor = UiTheme.SidebarBg;
+            btnAuditoriums.BackColor = Color.FromArgb(30, 41, 59);
             btnAuditoriums.Cursor = Cursors.Hand;
             btnAuditoriums.FlatAppearance.BorderSize = 0;
-            btnAuditoriums.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAuditoriums.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnAuditoriums.FlatStyle = FlatStyle.Flat;
             btnAuditoriums.Font = new Font("Segoe UI", 10F);
-            btnAuditoriums.ForeColor = UiTheme.SidebarText;
+            btnAuditoriums.ForeColor = Color.FromArgb(203, 213, 225);
             btnAuditoriums.Location = new Point(0, 224);
             btnAuditoriums.Margin = new Padding(0);
             btnAuditoriums.Name = "btnAuditoriums";
@@ -274,9 +274,9 @@ namespace Cinema.WinForms.Forms
             // 
             // lblGroupConfig
             // 
-            lblGroupConfig.BackColor = UiTheme.SidebarBg;
+            lblGroupConfig.BackColor = Color.FromArgb(30, 41, 59);
             lblGroupConfig.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            lblGroupConfig.ForeColor = UiTheme.TextMuted;
+            lblGroupConfig.ForeColor = Color.FromArgb(100, 116, 139);
             lblGroupConfig.Location = new Point(0, 264);
             lblGroupConfig.Margin = new Padding(0);
             lblGroupConfig.Name = "lblGroupConfig";
@@ -287,13 +287,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnCinemaSettings
             // 
-            btnCinemaSettings.BackColor = UiTheme.SidebarBg;
+            btnCinemaSettings.BackColor = Color.FromArgb(30, 41, 59);
             btnCinemaSettings.Cursor = Cursors.Hand;
             btnCinemaSettings.FlatAppearance.BorderSize = 0;
-            btnCinemaSettings.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnCinemaSettings.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnCinemaSettings.FlatStyle = FlatStyle.Flat;
             btnCinemaSettings.Font = new Font("Segoe UI", 10F);
-            btnCinemaSettings.ForeColor = UiTheme.SidebarText;
+            btnCinemaSettings.ForeColor = Color.FromArgb(203, 213, 225);
             btnCinemaSettings.Location = new Point(0, 294);
             btnCinemaSettings.Margin = new Padding(0);
             btnCinemaSettings.Name = "btnCinemaSettings";
@@ -306,13 +306,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnPolicy
             // 
-            btnPolicy.BackColor = UiTheme.SidebarBg;
+            btnPolicy.BackColor = Color.FromArgb(30, 41, 59);
             btnPolicy.Cursor = Cursors.Hand;
             btnPolicy.FlatAppearance.BorderSize = 0;
-            btnPolicy.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnPolicy.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnPolicy.FlatStyle = FlatStyle.Flat;
             btnPolicy.Font = new Font("Segoe UI", 10F);
-            btnPolicy.ForeColor = UiTheme.SidebarText;
+            btnPolicy.ForeColor = Color.FromArgb(203, 213, 225);
             btnPolicy.Location = new Point(0, 334);
             btnPolicy.Margin = new Padding(0);
             btnPolicy.Name = "btnPolicy";
@@ -325,13 +325,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnIntegrations
             // 
-            btnIntegrations.BackColor = UiTheme.SidebarBg;
+            btnIntegrations.BackColor = Color.FromArgb(30, 41, 59);
             btnIntegrations.Cursor = Cursors.Hand;
             btnIntegrations.FlatAppearance.BorderSize = 0;
-            btnIntegrations.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnIntegrations.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnIntegrations.FlatStyle = FlatStyle.Flat;
             btnIntegrations.Font = new Font("Segoe UI", 10F);
-            btnIntegrations.ForeColor = UiTheme.SidebarText;
+            btnIntegrations.ForeColor = Color.FromArgb(203, 213, 225);
             btnIntegrations.Location = new Point(0, 374);
             btnIntegrations.Margin = new Padding(0);
             btnIntegrations.Name = "btnIntegrations";
@@ -344,9 +344,9 @@ namespace Cinema.WinForms.Forms
             // 
             // lblGroupMonitor
             // 
-            lblGroupMonitor.BackColor = UiTheme.SidebarBg;
+            lblGroupMonitor.BackColor = Color.FromArgb(30, 41, 59);
             lblGroupMonitor.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            lblGroupMonitor.ForeColor = UiTheme.TextMuted;
+            lblGroupMonitor.ForeColor = Color.FromArgb(100, 116, 139);
             lblGroupMonitor.Location = new Point(0, 414);
             lblGroupMonitor.Margin = new Padding(0);
             lblGroupMonitor.Name = "lblGroupMonitor";
@@ -357,13 +357,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnErrorLog
             // 
-            btnErrorLog.BackColor = UiTheme.SidebarBg;
+            btnErrorLog.BackColor = Color.FromArgb(30, 41, 59);
             btnErrorLog.Cursor = Cursors.Hand;
             btnErrorLog.FlatAppearance.BorderSize = 0;
-            btnErrorLog.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnErrorLog.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnErrorLog.FlatStyle = FlatStyle.Flat;
             btnErrorLog.Font = new Font("Segoe UI", 10F);
-            btnErrorLog.ForeColor = UiTheme.SidebarText;
+            btnErrorLog.ForeColor = Color.FromArgb(203, 213, 225);
             btnErrorLog.Location = new Point(0, 444);
             btnErrorLog.Margin = new Padding(0);
             btnErrorLog.Name = "btnErrorLog";
@@ -376,13 +376,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnAuditLog
             // 
-            btnAuditLog.BackColor = UiTheme.SidebarBg;
+            btnAuditLog.BackColor = Color.FromArgb(30, 41, 59);
             btnAuditLog.Cursor = Cursors.Hand;
             btnAuditLog.FlatAppearance.BorderSize = 0;
-            btnAuditLog.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAuditLog.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnAuditLog.FlatStyle = FlatStyle.Flat;
             btnAuditLog.Font = new Font("Segoe UI", 10F);
-            btnAuditLog.ForeColor = UiTheme.SidebarText;
+            btnAuditLog.ForeColor = Color.FromArgb(203, 213, 225);
             btnAuditLog.Location = new Point(0, 484);
             btnAuditLog.Margin = new Padding(0);
             btnAuditLog.Name = "btnAuditLog";
@@ -395,13 +395,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnShiftApproval
             // 
-            btnShiftApproval.BackColor = UiTheme.SidebarBg;
+            btnShiftApproval.BackColor = Color.FromArgb(30, 41, 59);
             btnShiftApproval.Cursor = Cursors.Hand;
             btnShiftApproval.FlatAppearance.BorderSize = 0;
-            btnShiftApproval.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnShiftApproval.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnShiftApproval.FlatStyle = FlatStyle.Flat;
             btnShiftApproval.Font = new Font("Segoe UI", 10F);
-            btnShiftApproval.ForeColor = UiTheme.SidebarText;
+            btnShiftApproval.ForeColor = Color.FromArgb(203, 213, 225);
             btnShiftApproval.Location = new Point(0, 524);
             btnShiftApproval.Margin = new Padding(0);
             btnShiftApproval.Name = "btnShiftApproval";
@@ -414,13 +414,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnVnpay
             // 
-            btnVnpay.BackColor = UiTheme.SidebarBg;
+            btnVnpay.BackColor = Color.FromArgb(30, 41, 59);
             btnVnpay.Cursor = Cursors.Hand;
             btnVnpay.FlatAppearance.BorderSize = 0;
-            btnVnpay.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnVnpay.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnVnpay.FlatStyle = FlatStyle.Flat;
             btnVnpay.Font = new Font("Segoe UI", 10F);
-            btnVnpay.ForeColor = UiTheme.SidebarText;
+            btnVnpay.ForeColor = Color.FromArgb(203, 213, 225);
             btnVnpay.Location = new Point(0, 564);
             btnVnpay.Margin = new Padding(0);
             btnVnpay.Name = "btnVnpay";
@@ -433,13 +433,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnVnpayLegacy
             // 
-            btnVnpayLegacy.BackColor = UiTheme.SidebarBg;
+            btnVnpayLegacy.BackColor = Color.FromArgb(30, 41, 59);
             btnVnpayLegacy.Cursor = Cursors.Hand;
             btnVnpayLegacy.FlatAppearance.BorderSize = 0;
-            btnVnpayLegacy.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnVnpayLegacy.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnVnpayLegacy.FlatStyle = FlatStyle.Flat;
             btnVnpayLegacy.Font = new Font("Segoe UI", 10F);
-            btnVnpayLegacy.ForeColor = UiTheme.SidebarText;
+            btnVnpayLegacy.ForeColor = Color.FromArgb(203, 213, 225);
             btnVnpayLegacy.Location = new Point(0, 604);
             btnVnpayLegacy.Margin = new Padding(0);
             btnVnpayLegacy.Name = "btnVnpayLegacy";
@@ -452,13 +452,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnRefunds
             // 
-            btnRefunds.BackColor = UiTheme.SidebarBg;
+            btnRefunds.BackColor = Color.FromArgb(30, 41, 59);
             btnRefunds.Cursor = Cursors.Hand;
             btnRefunds.FlatAppearance.BorderSize = 0;
-            btnRefunds.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnRefunds.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnRefunds.FlatStyle = FlatStyle.Flat;
             btnRefunds.Font = new Font("Segoe UI", 10F);
-            btnRefunds.ForeColor = UiTheme.SidebarText;
+            btnRefunds.ForeColor = Color.FromArgb(203, 213, 225);
             btnRefunds.Location = new Point(0, 644);
             btnRefunds.Margin = new Padding(0);
             btnRefunds.Name = "btnRefunds";
@@ -471,9 +471,9 @@ namespace Cinema.WinForms.Forms
             // 
             // lblGroupDatabase
             // 
-            lblGroupDatabase.BackColor = UiTheme.SidebarBg;
+            lblGroupDatabase.BackColor = Color.FromArgb(30, 41, 59);
             lblGroupDatabase.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            lblGroupDatabase.ForeColor = UiTheme.TextMuted;
+            lblGroupDatabase.ForeColor = Color.FromArgb(100, 116, 139);
             lblGroupDatabase.Location = new Point(0, 684);
             lblGroupDatabase.Margin = new Padding(0);
             lblGroupDatabase.Name = "lblGroupDatabase";
@@ -484,13 +484,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnBackup
             // 
-            btnBackup.BackColor = UiTheme.SidebarBg;
+            btnBackup.BackColor = Color.FromArgb(30, 41, 59);
             btnBackup.Cursor = Cursors.Hand;
             btnBackup.FlatAppearance.BorderSize = 0;
-            btnBackup.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnBackup.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnBackup.FlatStyle = FlatStyle.Flat;
             btnBackup.Font = new Font("Segoe UI", 10F);
-            btnBackup.ForeColor = UiTheme.SidebarText;
+            btnBackup.ForeColor = Color.FromArgb(203, 213, 225);
             btnBackup.Location = new Point(0, 714);
             btnBackup.Margin = new Padding(0);
             btnBackup.Name = "btnBackup";
@@ -503,13 +503,13 @@ namespace Cinema.WinForms.Forms
             // 
             // btnMaintenance
             // 
-            btnMaintenance.BackColor = UiTheme.SidebarBg;
+            btnMaintenance.BackColor = Color.FromArgb(30, 41, 59);
             btnMaintenance.Cursor = Cursors.Hand;
             btnMaintenance.FlatAppearance.BorderSize = 0;
-            btnMaintenance.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnMaintenance.FlatAppearance.MouseOverBackColor = Color.FromArgb(39, 53, 73);
             btnMaintenance.FlatStyle = FlatStyle.Flat;
             btnMaintenance.Font = new Font("Segoe UI", 10F);
-            btnMaintenance.ForeColor = UiTheme.SidebarText;
+            btnMaintenance.ForeColor = Color.FromArgb(203, 213, 225);
             btnMaintenance.Location = new Point(0, 754);
             btnMaintenance.Margin = new Padding(0);
             btnMaintenance.Name = "btnMaintenance";
@@ -705,8 +705,8 @@ namespace Cinema.WinForms.Forms
             StartPosition = FormStartPosition.CenterScreen;
             Text = "STORYLINE · Quản trị hệ thống";
             WindowState = FormWindowState.Maximized;
-            menuPanel.ResumeLayout(false);
             sidebar.ResumeLayout(false);
+            menuPanel.ResumeLayout(false);
             bottomBox.ResumeLayout(false);
             brand.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)picBrand).EndInit();
