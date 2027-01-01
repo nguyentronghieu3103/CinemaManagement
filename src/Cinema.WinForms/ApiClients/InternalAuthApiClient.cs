@@ -18,7 +18,7 @@ internal sealed class InternalAuthApiClient : IDisposable
             CookieContainer = new CookieContainer(),
             AllowAutoRedirect = false
         });
-        // SessionHandler tự giới hạn 15 giây cho mỗi lần gửi (riêng sao lưu và phục hồi được chờ lâu hơn).
+        // SessionHandler tự giới hạn 15 giây cho mỗi lần gửi.
         http = new HttpClient(session) { BaseAddress = baseAddress, Timeout = Timeout.InfiniteTimeSpan };
     }
 

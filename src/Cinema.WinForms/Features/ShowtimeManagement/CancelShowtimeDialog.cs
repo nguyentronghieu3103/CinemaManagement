@@ -1,5 +1,4 @@
 using Cinema.WinForms.Controls;
-using Cinema.WinForms.Features.Administration;
 
 namespace Cinema.WinForms.Features.ShowtimeManagement;
 
@@ -20,13 +19,13 @@ internal sealed partial class CancelShowtimeDialog : Form
         {
             if (Reason.Length == 0)
             {
-                AdminUi.SetError(error, "Nhập lý do hủy suất.");
+                FormUi.SetError(error, "Nhập lý do hủy suất.");
                 reason.Focus();
                 return;
             }
             DialogResult = DialogResult.OK;
         };
-        reason.TextChanged += (_, _) => AdminUi.SetError(error, null);
+        reason.TextChanged += (_, _) => FormUi.SetError(error, null);
         Shown += (_, _) => reason.Focus();
     }
 

@@ -4,20 +4,25 @@ using System.Windows.Forms;
 using Cinema.Shared.DTOs;
 using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
+using Cinema.WinForms.Features.Accounts;
+using Cinema.WinForms.Features.AuditoriumManagement;
 using Cinema.WinForms.Features.Inventory;
 using Cinema.WinForms.Features.Members;
+using Cinema.WinForms.Features.Monitoring;
 using Cinema.WinForms.Features.MovieManagement;
+using Cinema.WinForms.Features.Payments;
 using Cinema.WinForms.Features.Refunds;
 using Cinema.WinForms.Features.Reports;
+using Cinema.WinForms.Features.Settings;
 using Cinema.WinForms.Features.Shifts;
 using Cinema.WinForms.Features.ShowtimeManagement;
 
 namespace Cinema.WinForms.Forms
 {
+    /// <summary>Cửa sổ chính của Quản lý: menu chia nhóm ở thanh bên, mỗi mục mở một màn hình trong Features.</summary>
     public partial class ManagementForm : Form
     {
         private Button? activeMenuBtn;
-        private Button[] menuButtons = Array.Empty<Button>();
         private readonly InternalPosApiClient? posApi;
         private readonly InternalManagerApiClient? managerApi;
         private readonly PendingRefundMonitor? refunds;
@@ -34,6 +39,7 @@ namespace Cinema.WinForms.Forms
             Visible = false
         };
 
+        /// <summary>Chỉ dùng cho Visual Studio Designer.</summary>
         public ManagementForm()
         {
             InitializeComponent();
@@ -52,19 +58,12 @@ namespace Cinema.WinForms.Forms
             logout.Show();
             refunds = new PendingRefundMonitor(posApi, ShowPendingRefunds);
             FormClosed += (_, _) => refunds.Dispose();
-            MenuClick(0); // Dashboard có dữ liệu thật (SetupRuntime chạy trước khi có API client).
+            WireMenu();
+            Navigate(btnDashboard, () => new UcDashboard(managerApi));
         }
 
         private void SetupRuntime()
         {
-            menuButtons = new[] { btnMenu1, btnMenu2, btnMenu3, btnMenu4, btnMenu5, btnMenu6 };
-            for (int i = 0; i < menuButtons.Length; i++)
-            {
-                int idx = i;
-                menuButtons[i].Click += (_, __) => MenuClick(idx);
-                menuButtons[i].Paint += PaintActiveMenuStripe;
-            }
-
             topbar.Paint += (_, e) =>
             {
                 using var border = new Pen(UiTheme.Border);
@@ -98,7 +97,6 @@ namespace Cinema.WinForms.Forms
             Controls.SetChildIndex(statusStrip, 1);  // dock third
             Controls.SetChildIndex(contentHost, 0);  // Fill docks last (front)
 
-            ShowView(new UcDashboard(), btnMenu1);
             LoadStorylineLogo();
         }
 
@@ -119,28 +117,95 @@ namespace Cinema.WinForms.Forms
             catch { }
         }
 
-        private void MenuClick(int index)
+        /// <summary>Nút nào mở màn hình nào. Chữ, màu và vị trí của nút chỉnh trong cửa sổ Design.</summary>
+        private (Button Button, Func<Control> Create)[] MenuDefinition() =>
+        [
+            (btnDashboard, () => new UcDashboard(managerApi!)),
+            // PHIM & PHÒNG
+            (btnMovies, () => CreateTabs(
+                ("Phim", () => new MovieCatalogView(managerApi!)),
+                ("Nhà phát hành", () => new DistributorsView(managerApi!)))),
+            (btnAuditoriums, () => new AuditoriumsView(managerApi!)),
+            (btnShowtimes, () => new UcScheduleCoordinator(managerApi!)),
+            // VẬN HÀNH
+            (btnConcessions, () => new UcFnBConcession(managerApi!)),
+            (btnShifts, () => new UcShiftApproval(posApi!)),
+            (btnMembers, () => new UcCustomerLoyalty(managerApi!, posApi)),
+            (btnVnpay, () => new VnpayReconciliationView(managerApi!)),
+            // HỆ THỐNG
+            (btnAccounts, () => CreateTabs(
+                ("Tài khoản", () => new AccountManagementView(managerApi!)),
+                ("Phân quyền nhân viên", () => new EmployeePermissionsView(managerApi!)))),
+            (btnSettings, () => CreateTabs(
+                ("Thông tin rạp", CreateCinemaSettings),
+                ("Chính sách rạp", () => new CinemaPolicyView(managerApi!)))),
+            (btnLogs, () => CreateTabs(
+                ("Hoạt động", () => new AuditLogView(managerApi!)),
+                ("Lỗi hệ thống", () => new ErrorLogView(managerApi!))))
+        ];
+
+        private void WireMenu()
         {
-            UserControl view = index switch
+            foreach (var (button, create) in MenuDefinition())
             {
-                0 => managerApi is null ? new UcDashboard() : new UcDashboard(managerApi),
-                1 => managerApi is null ? new UcMoviesAndHalls() : new UcMoviesAndHalls(managerApi),
-                2 => managerApi is null ? new UcScheduleCoordinator() : new UcScheduleCoordinator(managerApi),
-                3 => managerApi is null ? new UcFnBConcession() : new UcFnBConcession(managerApi),
-                4 => posApi is null ? new UcShiftApproval() : new UcShiftApproval(posApi),
-                5 => managerApi is null ? new UcCustomerLoyalty() : new UcCustomerLoyalty(managerApi, posApi),
-                _ => new UcDashboard()
-            };
-            ShowView(view, menuButtons[index]);
-            _ = refunds?.RefreshAsync();
+                button.Click += (_, _) => Navigate(button, create);
+                button.Paint += PaintActiveMenuStripe;
+            }
         }
 
-        private void ShowView(UserControl view, Button menuBtn)
+        private static TabControl CreateTabs(params (string Title, Func<Control> Create)[] pages)
         {
+            var tabs = new TabControl { Padding = new Point(16, 6) };
+            foreach (var page in pages)
+                tabs.TabPages.Add(page.Title);
+
+            // Chỉ tải khi mở lần đầu và giữ dữ liệu đang nhập khi đổi tab.
+            void ShowSelectedPage()
+            {
+                if (tabs.SelectedTab is not { } page || page.Controls.Count > 0)
+                    return;
+
+                var view = pages[tabs.SelectedIndex].Create();
+                view.Dock = DockStyle.Fill;
+                page.Controls.Add(view);
+            }
+
+            tabs.SelectedIndexChanged += (_, _) => ShowSelectedPage();
+            tabs.SelectedIndex = 0;
+            ShowSelectedPage();
+            return tabs;
+        }
+
+        private CinemaSettingsView CreateCinemaSettings()
+        {
+            var view = new CinemaSettingsView(managerApi!);
+            view.BrandingChanged += ApplyBranding;
+            return view;
+        }
+
+        /// <summary>Hiện ngay tên rạp và logo vừa lưu, không đợi lần mở lại cửa sổ.</summary>
+        private void ApplyBranding(string cinemaName, Image? logo)
+        {
+            lblBrand.Text = cinemaName.ToUpperInvariant();
+            Text = $"{cinemaName} · Quản lý rạp";
+            if (logo is null)
+                return;
+            var old = picBrand.Image;
+            picBrand.Image = logo;
+            old?.Dispose();
+        }
+
+        private void Navigate(Button menuBtn, Func<Control> create)
+        {
+            // Bấm lại mục đang mở thì giữ nguyên dữ liệu đang nhập; riêng dashboard thì tải số liệu mới.
+            if (menuBtn == activeMenuBtn && menuBtn != btnDashboard)
+                return;
+
+            var view = create();
             if (view is UcDashboard dashboard)
             {
                 dashboard.RefundQueueRequested += OpenApprovalQueue;
-                // Chuông chỉ lấy số từ API duyệt hoàn, để tắt quyền thì không còn báo số.
+                // Chuông chỉ lấy số từ API duyệt hoàn.
                 dashboard.PendingRefundsChanged += async _ => await (refunds?.RefreshAsync() ?? Task.CompletedTask);
             }
             if (contentHost.Controls.Count > 0)
@@ -150,6 +215,7 @@ namespace Cinema.WinForms.Forms
 
             view.Dock = DockStyle.Fill;
             contentHost.Controls.Add(view);
+            _ = refunds?.RefreshAsync();
 
             if (activeMenuBtn != null)
             {
@@ -192,11 +258,6 @@ namespace Cinema.WinForms.Forms
             _ = refunds?.RefreshAsync();
             if (contentHost.Controls.Count > 0 && contentHost.Controls[0] is UcDashboard dashboard)
                 _ = dashboard.ReloadAsync();
-        }
-
-        private void btnMenu3_Click(object sender, EventArgs e)
-        {
-
         }
     }
 }

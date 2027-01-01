@@ -171,7 +171,7 @@ public partial class MainForm
                 {
                     PosPaymentApiException problem => problem.Message,
                     HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
-                    HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
+                    HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Tài khoản chưa được Quản lý cấp quyền cho chức năng này.",
                     HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "Không tìm thấy hồ sơ thành viên.",
                     _ => "Chưa xử lý được dữ liệu thành viên. Vui lòng thử lại."
                 });

@@ -11,8 +11,8 @@ internal static class ManagerUi
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     internal const string NoRefundReviewer =
-        "Không còn Quản lý hoặc Admin nào khác đang hoạt động để duyệt khoản hoàn. " +
-        "Hãy tạo hoặc mở khóa một tài khoản Quản lý (có quyền Duyệt hoàn tiền) để duyệt.";
+        "Không còn Quản lý nào khác đang hoạt động để duyệt khoản hoàn. " +
+        "Hãy tạo hoặc mở khóa một tài khoản Quản lý khác để duyệt.";
 
     internal static string Money(decimal value) => value.ToString("#,##0", Vi) + " đ";
 

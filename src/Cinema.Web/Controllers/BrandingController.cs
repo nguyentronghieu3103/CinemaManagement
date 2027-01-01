@@ -5,7 +5,7 @@ namespace Cinema.Web.Controllers;
 
 /// <summary>
 /// Logo rạp cho web khách và mọi màn hình WinForms, kể cả trước khi đăng nhập nên không yêu cầu tài khoản.
-/// Admin tải logo lên ở AdminSystemController.
+/// Quản lý tải logo lên ở ManagerSettingsController.
 /// </summary>
 [ApiController]
 [Route("api/customer/branding")]

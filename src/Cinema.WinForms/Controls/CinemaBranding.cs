@@ -37,7 +37,7 @@ internal static class CinemaBranding
         };
     }
 
-    /// <summary>Thay logo mặc định bằng logo Admin đã tải lên, mỗi khi cửa sổ được mở hoặc quay lại.</summary>
+    /// <summary>Thay logo mặc định bằng logo Quản lý đã tải lên, mỗi khi cửa sổ được mở hoặc quay lại.</summary>
     internal static void RefreshLogoOnActivation(Form form, PictureBox picture, Func<CancellationToken, Task<byte[]?>> getLogo)
     {
         bool loading = false;

@@ -8,7 +8,7 @@ namespace Cinema.BLL.Services;
 internal static class VnpayAttempts
 {
     /// <summary>
-    /// Hủy lượt trả: hết hạn ngay, nên tiền về sau đó không phát hành vé mà chuyển sang chờ Admin đối soát.
+    /// Hủy lượt trả: hết hạn ngay, nên tiền về sau đó không phát hành vé mà chuyển sang chờ Quản lý đối soát.
     /// Trả về dòng nhật ký để ghi cùng giao dịch.
     /// </summary>
     internal static AuditLog Cancel(IVnpayAttempt attempt, string orderCode, int actorUserId, string actionCode, DateTime now)
@@ -30,6 +30,6 @@ internal static class VnpayAttempts
         "Resolved" => PosVnpayLookupState.Refunded,
         "Failed" => PosVnpayLookupState.NotCharged,
         "Waiting" when expiresAtUtc > now => PosVnpayLookupState.Waiting,
-        _ => PosVnpayLookupState.AwaitingAdmin
+        _ => PosVnpayLookupState.AwaitingReview
     };
 }

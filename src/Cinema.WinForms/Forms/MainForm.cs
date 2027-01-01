@@ -260,7 +260,7 @@ public partial class MainForm : Form
                 showError((ex as HttpRequestException)?.StatusCode switch
                 {
                     HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
-                    HttpStatusCode.Forbidden => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
+                    HttpStatusCode.Forbidden => "Tài khoản chưa được Quản lý cấp quyền cho chức năng này.",
                     HttpStatusCode.NotFound => notFoundMessage ?? fallback,
                     _ => fallback
                 });
@@ -437,7 +437,7 @@ public partial class MainForm : Form
             concessionSelectionView.ShowHoldNotice((ex as HttpRequestException)?.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
-                HttpStatusCode.Forbidden => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
+                HttpStatusCode.Forbidden => "Tài khoản chưa được Quản lý cấp quyền cho chức năng này.",
                 _ => "Chưa xác nhận được đơn. Bấm Tiếp tục để thử lại."
             });
         }

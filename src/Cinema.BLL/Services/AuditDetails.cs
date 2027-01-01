@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Cinema.BLL.Services;
 
-/// <summary>Một giá trị bị đổi, ghi sẵn dạng chữ để Admin đọc được trong nhật ký.</summary>
+/// <summary>Một giá trị bị đổi, ghi sẵn dạng chữ để đọc được trong nhật ký.</summary>
 internal sealed record AuditChange(string Field, string? Before, string? After);
 
 /// <summary>Phần chi tiết của nhật ký: giá trị trước và sau của từng mục đã đổi.</summary>

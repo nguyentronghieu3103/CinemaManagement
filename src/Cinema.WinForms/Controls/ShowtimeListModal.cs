@@ -2,7 +2,7 @@ using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.Controls;
 
-/// <summary>Bảng suất chỉ để xem cho Admin: suất nào đang vướng, đã bán bao nhiêu vé, phải hoàn bao nhiêu. Việc hủy do Quản lý làm.</summary>
+/// <summary>Bảng suất chỉ để xem: suất nào đang vướng, đã bán bao nhiêu vé, phải hoàn bao nhiêu. Việc hủy làm ở mục Lịch chiếu.</summary>
 internal sealed partial class ShowtimeListModal : Form
 {
     internal ShowtimeListModal(string title, string message, IReadOnlyList<ManagerUpcomingShowtime> showtimes)

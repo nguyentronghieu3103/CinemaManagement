@@ -137,7 +137,7 @@ public sealed class InternalPasswordResetService(
 
     private IQueryable<UserAccount> EligibleAccounts() => db.UserAccounts.Where(user =>
         user.IsActive && user.Email != null &&
-        (user.RoleCode == "Employee" || user.RoleCode == "Manager" || user.RoleCode == "Admin"));
+        (user.RoleCode == "Employee" || user.RoleCode == "Manager"));
 
     private Task<InternalPasswordResetOtp?> LockChallengeAsync(int userAccountId, CancellationToken ct) =>
         db.InternalPasswordResetOtps.FromSqlInterpolated($"""

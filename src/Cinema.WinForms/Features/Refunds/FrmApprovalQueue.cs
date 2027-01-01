@@ -208,7 +208,7 @@ public partial class FrmApprovalQueue : Form
         {
             null => string.Empty,
             { Status: PosRefundStatus.Approved } => "Đã duyệt, đang chờ Nhân viên chi tiền cho khách.",
-            _ when !independentReviewer => "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.",
+            _ when !independentReviewer => "Bạn đã tạo khoản này, cần Quản lý khác duyệt.",
             { IsDisruption: true } => "Do rạp hủy suất hoặc khóa ghế: khách luôn được hoàn tiền, nên khoản này chỉ duyệt, không từ chối.",
             _ when HasAddOns(selected) => "Gồm vé và bắp nước khách mua thêm. Duyệt hoặc từ chối một lần cho cả hai.",
             { IsCounterMistake: true } => "Quầy bán nhầm: không tính phí cho khách. Bạn có thể duyệt hoặc từ chối.",

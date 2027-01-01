@@ -83,20 +83,9 @@ internal static class RefundPolicy
     internal static IQueryable<RefundRequest> Active(this IQueryable<RefundRequest> refunds) =>
         refunds.Where(r => !r.IsRecordedInstallment && r.Status != "Rejected" && r.Status != "Expired");
 
-    /// <summary>
-    /// Còn ai ngoài <paramref name="actor"/> duyệt được khoản hoàn không: Admin, hoặc Quản lý khi vai trò có quyền "Duyệt hoàn tiền".
-    /// </summary>
+    /// <summary>Người tạo khoản hoàn không được tự duyệt: còn Quản lý nào khác ngoài <paramref name="actor"/> đang hoạt động không.</summary>
     internal static Task<bool> HasOtherReviewerAsync(CinemaDbContext db, int actor, CancellationToken ct) =>
-        db.UserAccounts.AnyAsync(user => user.UserAccountId != actor && user.IsActive && (user.RoleCode == "Admin" ||
-            user.RoleCode == "Manager" && db.RolePermissions.Any(permission => permission.RoleCode == "Manager" &&
-                permission.FeatureCode == "refunds" && permission.ActionCode == PermissionCatalog.Approve)), ct);
-
-    /// <summary>Vé chưa dùng ở suất đã hủy mà hóa đơn chưa có khoản hoàn do rạp gây ra.</summary>
-    internal static IQueryable<Ticket> MissingDisruptionRefunds(CinemaDbContext db) =>
-        db.Tickets.Where(t => t.CancelledAtUtc == null && t.CheckedInAtUtc == null &&
-            t.OrderNavigation.Showtime.SalesStatus == "Cancelled" && t.OrderNavigation.Status == "Paid" &&
-            !t.OrderNavigation.PaymentNeedsReview && !t.OrderNavigation.RefundRequests.Any(r => r.IsDisruption &&
-                (r.Status == "Pending" || r.Status == "Approved")));
+        db.UserAccounts.AnyAsync(user => user.UserAccountId != actor && user.IsActive && user.RoleCode == "Manager", ct);
 
     /// <summary>
     /// Rạp hủy suất hoặc khóa ghế: mỗi hóa đơn có đúng một khoản hoàn 100%. Khoản khách tự gửi còn chờ duyệt được thay thế;

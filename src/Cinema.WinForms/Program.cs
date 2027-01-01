@@ -41,7 +41,6 @@ namespace Cinema.WinForms
             {
                 "Employee" => new MainForm(user, auth.CreatePosClient(), RequestLogout),
                 "Manager" => new ManagementForm(user, auth.CreatePosClient(), RequestLogout),
-                "Admin" => new AdminForm(user, auth.CreatePosClient(), RequestLogout),
                 _ => throw new InvalidOperationException("Vai trò nội bộ không hợp lệ.")
             };
 

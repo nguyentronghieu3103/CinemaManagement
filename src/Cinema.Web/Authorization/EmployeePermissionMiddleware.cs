@@ -10,7 +10,7 @@ public sealed class EmployeePermissionMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext context, CinemaDbContext db)
     {
         if (!context.Request.Path.StartsWithSegments("/api/internal/pos", out var rest) ||
-            !context.User.IsInRole("Employee") || context.User.IsInRole("Manager") || context.User.IsInRole("Admin"))
+            !context.User.IsInRole("Employee"))
         {
             await next(context);
             return;
@@ -27,7 +27,7 @@ public sealed class EmployeePermissionMiddleware(RequestDelegate next)
             await context.Response.WriteAsJsonAsync(new
             {
                 status = 403, code = "permission_denied",
-                detail = "Tài khoản của bạn chưa được Admin cấp quyền cho chức năng này."
+                detail = "Tài khoản của bạn chưa được Quản lý cấp quyền cho chức năng này."
             }, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
             return;
         }

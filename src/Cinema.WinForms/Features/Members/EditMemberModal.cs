@@ -5,7 +5,7 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Members;
 
-/// <summary>Quản lý sửa hồ sơ thành viên. Khách có tài khoản web thì số điện thoại và email do Admin đổi.</summary>
+/// <summary>Quản lý sửa hồ sơ thành viên. Khách có tài khoản web thì thông tin đăng nhập đổi theo.</summary>
 internal sealed partial class EditMemberModal : Form
 {
     private readonly InternalManagerApiClient api;
@@ -20,7 +20,7 @@ internal sealed partial class EditMemberModal : Form
         this.api = api;
         this.member = member;
         Text = "Sửa hồ sơ - " + member.Code;
-        note.Text = member.HasWebAccount ? "Khách đã có tài khoản web nên số điện thoại và email do Admin đổi."
+        note.Text = member.HasWebAccount ? "Đổi số điện thoại hoặc email sẽ đổi luôn thông tin đăng nhập web. Phải ghi lý do."
             : "Khách chưa có tài khoản web. Đổi số điện thoại hoặc email thì phải ghi lý do.";
 
         birth.MaxDate = CustomerProfileRules.LatestBirthDate.ToDateTime(TimeOnly.MinValue);
@@ -34,7 +34,6 @@ internal sealed partial class EditMemberModal : Form
         name.Text = member.Name;
         phone.Text = member.Phone;
         email.Text = member.Email ?? string.Empty;
-        phone.Enabled = email.Enabled = reason.Enabled = !member.HasWebAccount;
 
         foreach (var input in new[] { name, phone, email, reason })
             input.TextChanged += (_, _) =>

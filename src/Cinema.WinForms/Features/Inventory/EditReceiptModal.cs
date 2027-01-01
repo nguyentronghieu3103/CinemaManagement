@@ -50,7 +50,7 @@ internal sealed partial class EditReceiptModal : Form
     {
         if (quantity.Value == 0 && MessageBox.Show(this,
                 $"Hủy hẳn dòng nhập {ManagerUi.Number(receipt.Quantity)} × {receipt.Product}? Dòng này sẽ biến mất khỏi Lịch Sử Kho " +
-                "và chỉ còn trong nhật ký của Admin.", "Hủy dòng nhập", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                "và chỉ còn trong Nhật ký hoạt động.", "Hủy dòng nhập", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
         save.Enabled = false;

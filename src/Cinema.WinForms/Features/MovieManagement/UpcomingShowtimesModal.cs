@@ -4,16 +4,16 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.MovieManagement;
 
-/// <summary>Các suất sắp chiếu của một phim: chọn nhiều suất, nhập một lý do rồi hủy để có thể ngừng chiếu sớm.</summary>
+/// <summary>Các suất sắp chiếu của một phim: chọn nhiều suất, nhập một lý do rồi hủy để có thể ngừng chiếu.</summary>
 internal sealed partial class UpcomingShowtimesModal : Form
 {
     private readonly InternalManagerApiClient api;
-    private readonly ManagerMovieRow movie;
+    private readonly ManagerMovieDetail movie;
     private readonly CancellationTokenSource lifetime = new();
     private bool busy;
     private bool updating;
 
-    internal UpcomingShowtimesModal(InternalManagerApiClient api, ManagerMovieRow movie)
+    internal UpcomingShowtimesModal(InternalManagerApiClient api, ManagerMovieDetail movie)
     {
         InitializeComponent();
         this.api = api;
@@ -73,7 +73,7 @@ internal sealed partial class UpcomingShowtimesModal : Form
         pickAll.Checked = picked.Length > 0 && picked.Length == grid.Rows.Count;
         updating = false;
         summary.Text = grid.Rows.Count == 0 ? "Phim không còn suất sắp chiếu."
-            : picked.Length == 0 ? $"Phim còn {grid.Rows.Count} suất. Hủy hết các suất này thì mới ngừng chiếu sớm được."
+            : picked.Length == 0 ? $"Phim còn {grid.Rows.Count} suất. Hủy hết các suất này thì mới ngừng chiếu được."
             : $"Đã chọn {picked.Length}/{grid.Rows.Count} suất · phải hoàn {picked.Sum(row => row.PaidOrders)} hóa đơn, " +
               $"tổng {ManagerUi.Money(picked.Sum(row => row.PaidAmount))}";
         cancelShows.Enabled = picked.Length > 0 && reason.Text.Trim().Length > 0;
@@ -98,7 +98,7 @@ internal sealed partial class UpcomingShowtimesModal : Form
         if (MessageBox.Show(this, $"Hủy {picked.Length} suất của phim \"{movie.Title}\"?\n\n" +
                 (orders == 0 ? "Các suất này chưa có hóa đơn nào phải hoàn."
                     : $"Hệ thống sẽ tạo khoản hoàn 100% cho {orders} hóa đơn, tổng {ManagerUi.Money(picked.Sum(row => row.PaidAmount))}. " +
-                      (canReview ? "Quản lý khác hoặc Admin cần duyệt các khoản này." : "\n\n⚠ " + ManagerUi.NoRefundReviewer)) + "\n\nSuất đã hủy không mở lại được.",
+                      (canReview ? "Quản lý khác cần duyệt các khoản này." : "\n\n⚠ " + ManagerUi.NoRefundReviewer)) + "\n\nSuất đã hủy không mở lại được.",
                 "Hủy nhiều suất", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
 
@@ -139,9 +139,7 @@ internal sealed partial class UpcomingShowtimesModal : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (await LoadAsync() && grid.Rows.Count == 0)
         {
-            MessageBox.Show(this, movie.ReleaseStatus == ManagerMovieStatus.Stopped
-                    ? "Phim không còn suất sắp chiếu."
-                    : "Phim không còn suất sắp chiếu. Bấm \"Ngừng chiếu sớm\" ở danh sách phim nếu muốn ngừng chiếu.",
+            MessageBox.Show(this, "Phim không còn suất sắp chiếu.",
                 "Hủy nhiều suất", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }

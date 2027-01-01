@@ -13,22 +13,22 @@ public static class MovieStatusQueries
         status switch
         {
             ManagerMovieStatus.Stopped => movies.Where(m => m.ReleaseStatus == ManagerMovieStatus.Stopped ||
-                m.LicenseEndDate < today || m.LicenseStatus == AdminLicenseStatus.Suspended ||
-                m.LicenseStatus == AdminLicenseStatus.Withdrawn),
+                m.LicenseEndDate < today || m.LicenseStatus == MovieLicenseStatus.Suspended ||
+                m.LicenseStatus == MovieLicenseStatus.Withdrawn),
             ManagerMovieStatus.NowShowing => movies.Where(m => m.ReleaseStatus != ManagerMovieStatus.Stopped &&
-                m.LicenseStatus == AdminLicenseStatus.Approved && m.ReleaseDate <= today &&
+                m.LicenseStatus == MovieLicenseStatus.Approved && m.ReleaseDate <= today &&
                 (m.LicenseStartDate == null || m.LicenseStartDate <= today) &&
                 (m.LicenseEndDate == null || m.LicenseEndDate >= today)),
             _ => movies.Where(m => m.ReleaseStatus != ManagerMovieStatus.Stopped &&
                 (m.LicenseEndDate == null || m.LicenseEndDate >= today) &&
-                (m.LicenseStatus == AdminLicenseStatus.Pending || m.LicenseStatus == AdminLicenseStatus.Approved &&
+                (m.LicenseStatus == MovieLicenseStatus.Pending || m.LicenseStatus == MovieLicenseStatus.Approved &&
                     (m.ReleaseDate == null || m.ReleaseDate > today || m.LicenseStartDate > today)))
         };
 
     /// <summary>Đang chiếu trước, rồi Sắp chiếu, cuối cùng Ngừng chiếu.</summary>
     public static IOrderedQueryable<Movie> OrderByStatus(this IQueryable<Movie> movies, DateOnly today) =>
         movies.OrderBy(m => m.ReleaseStatus == ManagerMovieStatus.Stopped || m.LicenseEndDate < today ||
-                m.LicenseStatus == AdminLicenseStatus.Suspended || m.LicenseStatus == AdminLicenseStatus.Withdrawn ? 2
-            : m.LicenseStatus == AdminLicenseStatus.Approved && m.ReleaseDate <= today &&
+                m.LicenseStatus == MovieLicenseStatus.Suspended || m.LicenseStatus == MovieLicenseStatus.Withdrawn ? 2
+            : m.LicenseStatus == MovieLicenseStatus.Approved && m.ReleaseDate <= today &&
                 (m.LicenseStartDate == null || m.LicenseStartDate <= today) ? 0 : 1);
 }

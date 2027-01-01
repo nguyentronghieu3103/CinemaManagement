@@ -13,36 +13,64 @@ public static class ManagerRoutes
 }
 
 /// <summary>
-/// Nền chung cho API của Quản lý. Đường dẫn bắt đầu bằng api/internal vì cookie đăng nhập
-/// của WinForms chỉ được gửi cho tiền tố này (xem Program.cs, Cookie.Path = "/api/internal").
+/// Nền chung cho API của Quản lý: chỉ vai trò Quản lý, lỗi nghiệp vụ trả ProblemDetails có "code" để WinForms hiện đúng
+/// thông báo, lỗi bất ngờ được ghi vào nhật ký lỗi.
 /// </summary>
 [ApiController]
-[Authorize(Policy = InternalAuth.Policy)]
-[Authorize(Roles = "Manager,Admin")]
+[Authorize(Policy = InternalAuth.Policy, Roles = "Manager")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public abstract class ManagerApiControllerBase : ControllerBase
 {
-    protected async Task<IActionResult> RunAsync<T>(Func<int, Task<T>> action)
-    {
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int actor))
-            return Unauthorized();
+    protected Task<IActionResult> RunAsync<T>(Func<int, Task<T>> action) =>
+        ExecuteAsync(async actor => Ok(await action(actor)));
 
+    protected Task<IActionResult> RunNoContentAsync(Func<int, Task> action) =>
+        ExecuteAsync(async actor =>
+        {
+            await action(actor);
+            return NoContent();
+        });
+
+    private async Task<IActionResult> ExecuteAsync(Func<int, Task<IActionResult>> action)
+    {
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int actor) || actor <= 0)
+            return Unauthorized();
         try
         {
-            return Ok(await action(actor));
+            return await action(actor);
         }
-        catch (BusinessRuleException ex)
+        catch (Exception ex)
         {
-            return ProblemResult(ex.Status, ex.Code, ex.Message);
-        }
-        catch (Exception ex) when (InternalPosController.IsWriteConflict(ex))
-        {
-            return ProblemResult(StatusCodes.Status409Conflict, "data_changed",
-                "Dữ liệu vừa được người khác thay đổi. Hãy tải lại rồi thử lại.");
+            return Failure(ex);
         }
     }
 
-    private ObjectResult ProblemResult(int status, string code, string detail) =>
-        Problem(statusCode: status, detail: detail,
-            extensions: new Dictionary<string, object?> { ["code"] = code });
+    private ObjectResult Failure(Exception ex)
+    {
+        if (ex is BusinessRuleException rule)
+        {
+            if (rule.Status >= 500)
+                Logger.LogError(ex, "API Quản lý {Path}: {Code}", Request.Path.Value, rule.Code);
+            return ProblemResult(rule.Status, rule.Code, rule.Message, (rule as ShowtimesBlockingException)?.Showtimes);
+        }
+        if (InternalPosController.IsWriteConflict(ex))
+            return ProblemResult(StatusCodes.Status409Conflict, "data_changed",
+                "Dữ liệu vừa được người khác thay đổi. Hãy tải lại rồi thử lại.");
+        if (ex is OperationCanceledException && HttpContext.RequestAborted.IsCancellationRequested)
+            return ProblemResult(StatusCodes.Status499ClientClosedRequest, "cancelled", "Yêu cầu đã bị hủy.");
+
+        Logger.LogError(ex, "API Quản lý {Path} lỗi không mong muốn", Request.Path.Value);
+        return ProblemResult(StatusCodes.Status500InternalServerError, "internal_error",
+            "Không thể xử lý yêu cầu. Chi tiết đã được ghi vào Nhật ký lỗi.");
+    }
+
+    private ILogger Logger => HttpContext.RequestServices.GetRequiredService<ILogger<ManagerApiControllerBase>>();
+
+    private ObjectResult ProblemResult(int status, string code, string detail, object? showtimes = null)
+    {
+        var extensions = new Dictionary<string, object?> { ["code"] = code };
+        if (showtimes is not null)
+            extensions["showtimes"] = showtimes;
+        return Problem(statusCode: status, detail: detail, extensions: extensions);
+    }
 }

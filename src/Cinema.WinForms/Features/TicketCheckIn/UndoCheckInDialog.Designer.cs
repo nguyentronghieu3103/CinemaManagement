@@ -44,7 +44,7 @@ partial class UndoCheckInDialog
         note.Name = "note";
         note.Size = new Size(410, 44);
         note.TabIndex = 0;
-        note.Text = "Ghế A1, A2 sẽ trở lại \"chưa vào\" và khách quét lại được. Admin xem được thao tác này trong nhật ký.";
+        note.Text = "Ghế A1, A2 sẽ trở lại \"chưa vào\" và khách quét lại được. Quản lý xem được thao tác này trong nhật ký.";
         note.TextAlign = ContentAlignment.MiddleLeft;
         note.UseMnemonic = false;
         // 

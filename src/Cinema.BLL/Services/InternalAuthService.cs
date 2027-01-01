@@ -33,7 +33,7 @@ public sealed class InternalAuthService(
             .SingleOrDefaultAsync(x => x.LoginName == loginName, cancellationToken);
 
         if (account is null || !account.IsActive ||
-            account.RoleCode is not ("Employee" or "Manager" or "Admin"))
+            account.RoleCode is not ("Employee" or "Manager"))
         {
             return (null, false, 0);
         }

@@ -10,7 +10,7 @@ public sealed record ManagerMemberRow(int Id, string Code, string Name, string P
     string? Gender);
 
 /// <summary>
-/// Phone và Email chỉ đổi được khi khách chưa có tài khoản web, và phải kèm Reason.
+/// Đổi Phone hoặc Email phải kèm Reason; khách có tài khoản web thì thông tin đăng nhập đổi theo.
 /// BirthDate null = giữ nguyên, muốn xóa thì gửi ClearBirthDate. Gender null = giữ nguyên, chuỗi rỗng = xóa.
 /// </summary>
 public sealed record ManagerMemberEdit(string? FullName, DateOnly? BirthDate, string? Phone, string? Email, string? Reason,

@@ -13,9 +13,6 @@ internal sealed class SessionHandler(HttpMessageHandler inner) : DelegatingHandl
     private static readonly AsyncLocal<bool> Background = new();
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
-    /// <summary>Thời gian chờ riêng của một yêu cầu; không đặt thì chờ 15 giây.</summary>
-    internal static readonly HttpRequestOptionsKey<TimeSpan> TimeoutOption = new("Cinema.RequestTimeout");
-
     private readonly Lock gate = new();
     private Func<Task<bool>>? relogin;
     private Task<bool>? pending;
@@ -68,7 +65,7 @@ internal sealed class SessionHandler(HttpMessageHandler inner) : DelegatingHandl
     private async Task<HttpResponseMessage> SendOnceAsync(HttpRequestMessage request, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(request.Options.TryGetValue(TimeoutOption, out var longer) ? longer : RequestTimeout);
+        timeout.CancelAfter(RequestTimeout);
         // Khi F5 cả hai dự án, Web có thể vẫn đang khởi tạo SQL trước khi mở cổng.
         var uri = request.RequestUri!;
         bool startupRequest = uri.IsLoopback &&

@@ -5,7 +5,7 @@ public partial class CinemaSetting
     public const string DefaultCinemaName = "Storyline Cinema";
     public const short DefaultSalesCutoffMinutes = 15;
 
-    /// <summary>Bộ mặc định dùng chung khi Admin chưa lưu cấu hình rạp lần nào.</summary>
+    /// <summary>Bộ mặc định dùng chung khi chưa lưu cấu hình rạp lần nào.</summary>
     public static CinemaSetting CreateDefault() => new()
     {
         CinemaSettingsId = 1,

@@ -101,7 +101,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
                 optionsReady = cboMovie.Items.Count > 0 && cboRoom.Items.Count > 0;
                 btnSave.Enabled = optionsReady;
                 if (cboMovie.Items.Count == 0)
-                    lblNote.Text = "Chưa có phim nào được Admin cấp phép chiếu.";
+                    lblNote.Text = "Chưa có phim nào được cấp phép chiếu. Hãy cấp phép ở mục Phim.";
                 UpdateEndTime();
             }, "Chưa tải được danh sách phim và phòng.");
             await LoadNearbyShowtimesAsync();
@@ -140,7 +140,7 @@ namespace Cinema.WinForms.Features.ShowtimeManagement
             if (cboMovie.SelectedItem is MovieItem { Movie: var movie })
             {
                 if (movie.ReleaseDate is not { } release)
-                    return "Phim chưa có ngày khởi chiếu. Admin cần nhập ngày khởi chiếu trước.";
+                    return "Phim chưa có ngày khởi chiếu. Hãy nhập ngày khởi chiếu ở mục Phim trước.";
                 if (DateOnly.FromDateTime(StartLocal) < release)
                     return $"Phim khởi chiếu ngày {release:dd/MM/yyyy}. Hãy chọn từ ngày này trở đi.";
             }

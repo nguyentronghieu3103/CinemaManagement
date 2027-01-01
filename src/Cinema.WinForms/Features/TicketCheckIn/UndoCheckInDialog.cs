@@ -10,7 +10,7 @@ internal sealed partial class UndoCheckInDialog : Form
     {
         InitializeComponent();
         reason.MaxLength = PosCheckInUndo.MaxReasonLength;
-        note.Text = $"Ghế {seats} sẽ trở lại \"chưa vào\" và khách quét lại được. Admin xem được thao tác này trong nhật ký.";
+        note.Text = $"Ghế {seats} sẽ trở lại \"chưa vào\" và khách quét lại được. Quản lý xem được thao tác này trong nhật ký.";
         save.Enabled = false;
         reason.TextChanged += (_, _) => save.Enabled = Reason.Length > 0;
         Shown += (_, _) => reason.Focus();

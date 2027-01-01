@@ -1,5 +1,19 @@
 namespace Cinema.Shared.DTOs;
 
+/// <summary>Trạng thái cấp phép phim (cột Movies.LicenseStatus).</summary>
+public static class MovieLicenseStatus
+{
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Suspended = "Suspended";
+    public const string Withdrawn = "Withdrawn";
+
+    public static readonly IReadOnlyList<string> All = new[] { Pending, Approved, Suspended, Withdrawn };
+
+    /// <summary>Hai trạng thái còn được chọn. Suspended và Withdrawn chỉ còn ở phim cũ, nay thay bằng "Ngừng chiếu".</summary>
+    public static readonly IReadOnlyList<string> Selectable = new[] { Pending, Approved };
+}
+
 public static class ManagerMovieStatus
 {
     public const string ComingSoon = "ComingSoon";
@@ -17,15 +31,15 @@ public static class ManagerMovieStatus
         DateOnly? licenseStart, DateOnly? licenseEnd, DateOnly today)
     {
         if (storedStatus == Stopped || licenseEnd < today ||
-            licenseStatus is AdminLicenseStatus.Suspended or AdminLicenseStatus.Withdrawn)
+            licenseStatus is MovieLicenseStatus.Suspended or MovieLicenseStatus.Withdrawn)
             return Stopped;
-        return licenseStatus == AdminLicenseStatus.Approved && releaseDate <= today && !(licenseStart > today)
+        return licenseStatus == MovieLicenseStatus.Approved && releaseDate <= today && !(licenseStart > today)
             ? NowShowing : ComingSoon;
     }
 
     /// <summary>Phim còn phép chiếu nhưng Quản lý đang đặt dấu ngừng chiếu; chỉ Quản lý gỡ được bằng "Chiếu lại".</summary>
     public static bool StoppedByManager(string storedStatus, string licenseStatus, DateOnly? licenseEnd, DateOnly today) =>
-        storedStatus == Stopped && licenseStatus == AdminLicenseStatus.Approved && !(licenseEnd < today);
+        storedStatus == Stopped && licenseStatus == MovieLicenseStatus.Approved && !(licenseEnd < today);
 
     public static string Display(string status) => status switch
     {
@@ -36,33 +50,33 @@ public static class ManagerMovieStatus
     };
 }
 
-public sealed record ManagerMovieRow(int Id, string Title, string Genre, int DurationMinutes, string AgeRating,
-    DateOnly? LicenseStart, DateOnly? LicenseEnd, string LicenseStatus, string ReleaseStatus, int UpcomingShowtimes);
+public sealed record ManagerMovieRow(int Id, string Title, string Genre, short DurationMinutes, string AgeRating,
+    string? DistributorName, DateOnly? LicenseStart, DateOnly? LicenseEnd, string LicenseStatus, string ReleaseStatus,
+    int Showtimes, int UpcomingShowtimes, bool StoppedByManager);
 
-public sealed record ManagerMoviePage(IReadOnlyList<ManagerMovieRow> Items, int Total, int Page, int Size);
+public sealed record ManagerMoviePage(IReadOnlyList<ManagerMovieRow> Items, int Total, int Page, int Size,
+    IReadOnlyList<string> Genres)
+{
+    public static string[] SplitGenres(string? text) => (text ?? "").Split(
+        [',', ';', '/', '|'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+}
+
+public sealed record ManagerMovieDetail(int Id, string Title, string Genre, string? Synopsis, string? CastText,
+    short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate,
+    string? DistributorName, string? ContractNumber, DateOnly? LicenseStart, DateOnly? LicenseEnd,
+    string LicenseStatus, string ReleaseStatus, string? ApprovedBy, DateTimeOffset? ApprovedAt,
+    int Showtimes, int UpcomingShowtimes, bool StoppedByManager);
+
+/// <summary>Thông tin gốc của phim. Trạng thái chiếu tự tính theo ngày khởi chiếu và bản quyền.</summary>
+public sealed record ManagerMovieInput(string Title, string Genre, string? Synopsis, string? CastText,
+    short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate);
+
+/// <summary>Bản quyền & cấp phép: nhà phát hành, số hợp đồng, thời hạn và trạng thái cho phép chiếu.</summary>
+public sealed record ManagerMovieLicenseInput(string? DistributorName, string? ContractNumber, DateOnly? LicenseStart,
+    DateOnly? LicenseEnd, string LicenseStatus);
+
+/// <summary>Thêm hoặc sửa phim: thông tin gốc và bản quyền được lưu cùng một lần.</summary>
+public sealed record ManagerMovieSaveInput(ManagerMovieInput Movie, ManagerMovieLicenseInput License);
 
 /// <summary>true = ngừng chiếu sớm, false = chiếu lại (trạng thái tiếp tục theo ngày).</summary>
 public sealed record ManagerMovieStopInput(bool Stopped);
-
-/// <summary>ScreenType chỉ có 2D/3D vì CSDL chưa có cột cho IMAX.</summary>
-public sealed record ManagerAuditoriumRow(int Id, string Code, string Name, string ScreenType, bool Supports3D,
-    int Rows, int Columns, int Seats, int Standard, int Vip, int Sweetbox, int Locked, bool IsActive, bool HasShowtimes);
-
-public sealed record ManagerSeat(int SeatId, string Code, int Row, int Column, int ColumnSpan, string SeatType,
-    bool IsActive);
-
-public sealed record ManagerSeatMap(int AuditoriumId, string Name, string ScreenType, int Rows, int Columns,
-    IReadOnlyList<ManagerSeat> Seats);
-
-/// <summary>IsActive = false nghĩa là ghế hỏng/khóa, POS không bán được.</summary>
-public sealed record ManagerSeatChange(int SeatId, string SeatType, bool IsActive);
-
-public sealed record ManagerSeatEdit(int Row, int Column, string SeatType, bool IsActive);
-
-public sealed record ManagerSeatMapInput(IReadOnlyList<ManagerSeatChange>? Seats,
-    IReadOnlyList<ManagerSeatEdit>? Edits = null, IReadOnlyList<ManagerSeat>? OriginalSeats = null,
-    IReadOnlyList<int>? RefundOrderIds = null, string? LockReason = null);
-
-/// <summary>Hóa đơn có vé ở ghế sắp bị khóa. SkipReason khác null nghĩa là không tạo khoản hoàn cho hóa đơn này.</summary>
-public sealed record ManagerSeatLockImpact(int OrderId, string OrderCode, string Tickets, string Seats, string Movie,
-    DateTimeOffset StartsAt, string? Customer, decimal RefundAmount, string? SkipReason);

@@ -268,7 +268,7 @@ partial class CloseShiftOnBehalfModal
         note.Name = "note";
         note.Size = new Size(520, 44);
         note.TabIndex = 21;
-        note.Text = "Ca sẽ được đối soát xong ngay và không mở lại được. Nhân viên thấy lý do và chênh lệch, Admin xem được trong nhật ký.";
+        note.Text = "Ca sẽ được đối soát xong ngay và không mở lại được. Nhân viên thấy lý do và chênh lệch, và việc này được ghi vào nhật ký.";
         // 
         // confirm
         // 

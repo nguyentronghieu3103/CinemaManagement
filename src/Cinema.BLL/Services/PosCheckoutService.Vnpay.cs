@@ -12,7 +12,7 @@ public sealed partial class PosCheckoutService
 
     /// <summary>
     /// Khách đổi ý, không trả VNPAY. Ghế vẫn được giữ để thu tiền mặt. Lượt VNPAY hết hạn ngay,
-    /// nên tiền về sau đó không phát hành vé mà chuyển sang chờ Admin đối soát.
+    /// nên tiền về sau đó không phát hành vé mà chuyển sang chờ Quản lý đối soát.
     /// </summary>
     public async Task<PosPaymentStatus> CancelVnpayAsync(int employeeId, int orderId, Guid? attemptId, CancellationToken ct)
     {

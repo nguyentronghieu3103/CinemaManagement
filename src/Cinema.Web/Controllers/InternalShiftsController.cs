@@ -16,10 +16,10 @@ public sealed class InternalShiftsController(PosShiftService shifts, ShiftOption
     /// <summary>Ca làm mẫu và quầy bán để chọn khi mở ca. Quản lý thấy cả mục đang tắt.</summary>
     [HttpGet("options")]
     public Task<IActionResult> Options(CancellationToken ct) =>
-        RunAsync(async _ => await options.OptionsAsync(User.IsInRole("Manager") || User.IsInRole("Admin"), ct));
+        RunAsync(async _ => await options.OptionsAsync(User.IsInRole("Manager"), ct));
 
     [HttpPut("options")]
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     public Task<IActionResult> SaveOptions(PosShiftOptions input, CancellationToken ct) =>
         RunAsync(async _ => await options.SaveAsync(input, ct));
 
@@ -49,23 +49,23 @@ public sealed class InternalShiftsController(PosShiftService shifts, ShiftOption
         RunAsync(async actor => await shifts.UpdateOpeningCashAsync(id, actor, input, ct));
 
     [HttpGet("reviews")]
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     public Task<IActionResult> ReviewQueue(CancellationToken ct) =>
         RunAsync(async _ => await shifts.ReviewQueueAsync(ct));
 
     [HttpGet("{id:int}/review")]
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     public Task<IActionResult> ReviewDetail(int id, CancellationToken ct) =>
         RunAsync(async _ => await shifts.ReviewDetailAsync(id, ct));
 
     [HttpPost("{id:int}/review")]
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     public Task<IActionResult> Review(int id, PosShiftReview input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.ReviewAsync(id, actor, input, ct));
 
     /// <summary>Quản lý đếm tiền và đóng ca thay nhân viên quên bàn giao.</summary>
     [HttpPost("{id:int}/close-on-behalf")]
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     public Task<IActionResult> CloseOnBehalf(int id, PosShiftCloseOnBehalf input, CancellationToken ct) =>
         RunAsync(async actor => await shifts.CloseOnBehalfAsync(id, actor, input, ct));
 

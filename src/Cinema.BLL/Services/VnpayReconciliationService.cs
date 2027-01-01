@@ -7,86 +7,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
-public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderService orders)
+public sealed class VnpayReconciliationService(CinemaDbContext db)
 {
-    private const string LegacyRejected = "LegacyPaymentRejected";
     private const int MaxLookup = 50;
     private const string CounterSale = "Bắp nước tại quầy";
-
-    public Task<LegacyWebPaymentReview[]> ListLegacyAsync(CancellationToken ct) =>
-        UnverifiedOrders().AsNoTracking().OrderBy(o => o.PaidAtUtc).ThenBy(o => o.OrderId).Take(200)
-            .Select(o => new LegacyWebPaymentReview(o.OrderId, o.OrderCode, o.TotalAmount ?? o.Subtotal,
-                o.BankReference, o.PaidAtUtc)).ToArrayAsync(ct);
-
-    public async Task ResolveLegacyAsync(int id, int actor, LegacyWebPaymentResolution input, CancellationToken ct)
-    {
-        string reference = input.Reference?.Trim() ?? "";
-        string note = input.Note?.Trim() ?? "";
-        if (PaymentReviewRules.LegacyReferenceError(reference) is { } referenceError)
-            throw BusinessRuleException.Invalid("review_evidence_required", referenceError);
-        if (PaymentReviewRules.NoteError(note) is { } noteError)
-            throw BusinessRuleException.Invalid("review_note_required", noteError);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await PosOrderService.LockRefundAsync(db, id, ct);
-        await PosSeatHoldService.LockResourceAsync(db, "Cinema.Pos.Concessions", ct);
-        var order = await UnverifiedOrders().SingleOrDefaultAsync(o => o.OrderId == id, ct)
-            ?? throw new BusinessRuleException("review_changed", "Đơn Web cũ không còn chờ đối soát.");
-        if (order.ShowtimeId is int showtimeId)
-            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.SeatAvailability:{showtimeId}", ct);
-        if (!input.PaymentVerified && order.MemberId is int memberId)
-            await PosSeatHoldService.LockResourceAsync(db, $"Cinema.Pos.Member:{memberId}", ct);
-
-        string? previousReference = order.BankReference;
-        var now = DateTime.UtcNow;
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = actor, OccurredAtUtc = now, ActionCode = input.PaymentVerified ? "LegacyPaymentVerified" : LegacyRejected,
-            EntityType = "Order", EntityKey = id.ToString(),
-            DetailsJson = JsonSerializer.Serialize(new { Reference = reference, Note = note, PreviousReference = previousReference })
-        });
-        if (input.PaymentVerified)
-        {
-            if (await db.Orders.AnyAsync(o => o.BankReference == reference, ct))
-                throw new BusinessRuleException("reference_used", "Mã giao dịch đã thuộc một đơn khác.");
-            order.BankReference = reference;
-            order.PaymentNeedsReview = false;
-            if (await db.Showtimes.AnyAsync(s => s.ShowtimeId == order.ShowtimeId && s.SalesStatus == "Cancelled", ct))
-            {
-                await ExpireOpenRefundsAsync(id, ct);
-                RefundPolicy.QueueDisruption(db, id, order.TotalAmount ?? order.Subtotal, actor, now,
-                    "Suất chiếu đã hủy. Đơn Web cũ vừa xác minh đã thanh toán.");
-            }
-            else if (await db.Showtimes.AnyAsync(s => s.ShowtimeId == order.ShowtimeId && s.StartsAtUtc > now, ct) &&
-                await db.Tickets.Where(t => t.OrderId == id && t.CancelledAtUtc == null)
-                    .Join(db.Seats, t => t.SeatId, s => s.SeatId, (t, s) => s.IsActive).AnyAsync(active => !active, ct))
-            {
-                await ExpireOpenRefundsAsync(id, ct);
-                RefundPolicy.QueueDisruption(db, id, order.TotalAmount ?? order.Subtotal, actor, now,
-                    "Ghế đã bị khóa. Đơn Web cũ vừa xác minh đã thanh toán.");
-            }
-        }
-        else
-        {
-            // The point ledger validates the audited decision inside this same transaction.
-            await db.SaveChangesAsync(ct);
-            await ExpireOpenRefundsAsync(id, ct);
-            await db.Tickets.Where(t => t.OrderId == id && t.CheckedInAtUtc == null && t.CancelledAtUtc == null)
-                .ExecuteUpdateAsync(set => set.SetProperty(t => t.CancelledAtUtc, now), ct);
-            await orders.RestoreInventoryAndPointsAsync(id, order.MemberId, "LegacyPaymentRejected", actor, now, ct);
-        }
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-    }
-
-    private IQueryable<Order> UnverifiedOrders() => db.Orders.Where(o => o.SalesChannel == "Web" &&
-        o.Status == "Paid" && o.PaymentNeedsReview && !db.AuditLogs.Any(log => log.EntityType == "Order" &&
-            log.EntityKey == o.OrderId.ToString() && log.ActionCode == LegacyRejected));
-
-    private Task<int> ExpireOpenRefundsAsync(int id, CancellationToken ct) => db.RefundRequests
-        .Where(r => r.OrderId == id && (r.Status == "Pending" || r.Status == "Approved"))
-        .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "Expired"), ct);
 
     /// <summary>Đơn "Cần đối soát" nằm trước các đơn chỉ hết hạn chờ.</summary>
     public async Task<VnpayReviewItem[]> ListAsync(CancellationToken ct)
@@ -172,9 +96,9 @@ public sealed class VnpayReconciliationService(CinemaDbContext db, PosOrderServi
                 PosVnpayLookupState.NotCharged => row.Cancelled
                     ? "Mã QR đã được hủy tại quầy. VNPAY chưa báo có tiền." : "VNPAY chưa thu tiền của giao dịch này.",
                 PosVnpayLookupState.Waiting => $"Khách còn trả được đến {Local(row.ExpiresAtUtc):HH:mm}.",
-                _ when row.State == "Waiting" => "VNPAY chưa báo kết quả. Admin sẽ kiểm tra khách đã trả tiền chưa.",
-                _ => row.Cancelled ? "Khách trả bằng mã QR đã hủy nên không có thêm vé. Chờ Admin hoàn tiền."
-                    : "Giao dịch chưa ra vé. Admin sẽ kiểm tra và hoàn nếu khách đã bị trừ tiền."
+                _ when row.State == "Waiting" => "VNPAY chưa báo kết quả. Quản lý sẽ kiểm tra khách đã trả tiền chưa.",
+                _ => row.Cancelled ? "Khách trả bằng mã QR đã hủy nên không có thêm vé. Chờ Quản lý hoàn tiền."
+                    : "Giao dịch chưa ra vé. Quản lý sẽ kiểm tra và hoàn nếu khách đã bị trừ tiền."
             };
             return new PosVnpayLookupItem(row.Channel, row.OrderCode, Local(row.CreatedAtUtc), row.Customer, row.Phone,
                 row.StartsAtUtc is { } start ? $"{Local(start):HH:mm dd/MM/yyyy} · {row.Movie}" : CounterSale,

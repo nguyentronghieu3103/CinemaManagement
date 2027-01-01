@@ -266,7 +266,7 @@ namespace Cinema.WinForms.Features.AuditoriumManagement
             {
                 MessageBox.Show(this, "Đã lưu sơ đồ ghế. Các suất sắp chiếu dùng sơ đồ mới khi mở lại màn chọn ghế." +
                     (refundCount > 0 ? $"\n\nĐã tạo khoản hoàn cho {refundCount} hóa đơn. " +
-                        (canReview ? "Người khác (Quản lý hoặc Admin) cần duyệt các khoản này." : ManagerUi.NoRefundReviewer) : ""),
+                        (canReview ? "Quản lý khác cần duyệt các khoản này." : ManagerUi.NoRefundReviewer) : ""),
                     "Sơ đồ ghế", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
             }

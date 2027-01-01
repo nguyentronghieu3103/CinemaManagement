@@ -45,7 +45,7 @@ BEGIN TRY
         SELECT N'sl18.'+loginName,displayName,loginName+N'@sl18.example.invalid',phone,
             DATEADD(day,-45,@now),employeeCode,@passwordHash,roleCode,active,DATEADD(day,-45,@now)
         FROM (VALUES
-            ('admin',N'An · Quản trị',NULL,'SL18-AD','Admin',1),
+            ('admin',N'An · Quản lý',NULL,'SL18-AD','Manager',1),
             ('manager',N'Minh · Quản lý',NULL,'SL18-QL','Manager',1),
             ('staff',N'Hà · Thu ngân',NULL,'SL18-TN','Employee',1),
             ('off',N'Nhân viên đã nghỉ',NULL,'SL18-OFF','Employee',0),
@@ -62,10 +62,7 @@ BEGIN TRY
         SELECT g.roleCode,g.feature,a.value,@admin
         FROM (VALUES ('Employee','sales','View,Create'),('Employee','checkin','View,Create'),
             ('Employee','members','View,Create,Edit'),('Employee','refunds','View,Create'),
-            ('Employee','shifts','View,Create,Edit'),('Manager','reports','View,Export'),
-            ('Manager','movies','View,Edit'),('Manager','auditoriums','View,Edit'),
-            ('Manager','showtimes','View,Create,Edit'),('Manager','inventory','View,Create,Edit,Delete'),
-            ('Manager','members','View,Create,Edit')) g(roleCode,feature,actions)
+            ('Employee','shifts','View,Create,Edit')) g(roleCode,feature,actions)
         CROSS APPLY STRING_SPLIT(g.actions,',') a
         WHERE NOT EXISTS(SELECT 1 FROM dbo.RolePermissions p WHERE p.RoleCode=g.roleCode)
           AND NOT EXISTS(SELECT 1 FROM dbo.AuditLogs l WHERE l.ActionCode='PermissionsUpdated'

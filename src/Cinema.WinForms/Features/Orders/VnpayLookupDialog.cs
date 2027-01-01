@@ -5,7 +5,7 @@ using Cinema.WinForms.Controls;
 
 namespace Cinema.WinForms.Features.Orders;
 
-/// <summary>Khách báo đã trả VNPAY mà không có vé: tra trạng thái để trả lời. Chỉ xem, đối soát vẫn do Admin làm.</summary>
+/// <summary>Khách báo đã trả VNPAY mà không có vé: tra trạng thái để trả lời. Chỉ xem, đối soát do Quản lý làm.</summary>
 internal sealed partial class VnpayLookupDialog : Form
 {
     private readonly InternalPosApiClient api;
@@ -52,7 +52,7 @@ internal sealed partial class VnpayLookupDialog : Form
                     OrderDisplay.Money(item.Amount), item.GatewayReference ?? "—", StateText(item.State), item.Detail);
                 grid.Rows[index].Cells[colState.Index].Style.ForeColor = item.State switch
                 {
-                    PosVnpayLookupState.AwaitingAdmin => UiTheme.Danger,
+                    PosVnpayLookupState.AwaitingReview => UiTheme.Danger,
                     PosVnpayLookupState.Paid or PosVnpayLookupState.Refunded => UiTheme.Success,
                     _ => UiTheme.TextMain
                 };
@@ -79,7 +79,7 @@ internal sealed partial class VnpayLookupDialog : Form
     {
         PosVnpayLookupState.Paid => "Đã thu, có hóa đơn",
         PosVnpayLookupState.Waiting => "Đang chờ khách trả",
-        PosVnpayLookupState.AwaitingAdmin => "Chờ Admin đối soát",
+        PosVnpayLookupState.AwaitingReview => "Chờ Quản lý đối soát",
         PosVnpayLookupState.Refunded => "Đã hoàn",
         _ => "Chưa thu"
     };

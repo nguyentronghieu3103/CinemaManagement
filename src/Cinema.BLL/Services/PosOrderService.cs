@@ -192,7 +192,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         if (request.Status == Expired)
             throw ClosedRequest(request);
         if (request.RequestedByUserId == actor)
-            throw new PosPaymentException("self_review", "Bạn đã tạo khoản này, cần Quản lý khác hoặc Admin duyệt.");
+            throw new PosPaymentException("self_review", "Bạn đã tạo khoản này, cần Quản lý khác duyệt.");
         if (request.Status == Rejected && !input.Approve || request.Status == Approved && input.Approve)
             return id;
         if (!input.Approve && request.IsDisruption)
@@ -269,7 +269,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         return new(approved, failures);
     }
 
-    /// <summary>Còn Quản lý hoặc Admin khác đang hoạt động để duyệt khoản hoàn do <paramref name="actor"/> tạo không.</summary>
+    /// <summary>Còn Quản lý khác đang hoạt động để duyệt khoản hoàn do <paramref name="actor"/> tạo không.</summary>
     public Task<bool> HasOtherReviewerAsync(int actor, CancellationToken ct) =>
         RefundPolicy.HasOtherReviewerAsync(db, actor, ct);
 
@@ -368,7 +368,7 @@ public sealed class PosOrderService(CinemaDbContext db)
     private static PosPaymentException ClosedRequest(RefundRequest request) => new("refund_expired",
         RefundPolicy.IsWithdrawn(request) ? "Khách đã rút yêu cầu hoàn tiền này. Hãy tải lại." : "Yêu cầu này không còn hiệu lực. Hãy tải lại.");
 
-    internal async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
+    private async Task RestoreInventoryAndPointsAsync(int id, int? memberId, string requestCode,
         int actor, DateTime now, CancellationToken ct)
     {
         // The stock ledger only returns quantities previously debited by a sale.

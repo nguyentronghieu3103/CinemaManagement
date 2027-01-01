@@ -1,6 +1,6 @@
 namespace Cinema.Web.Services;
 
-/// <summary>Logo rạp do Admin tải lên, lưu trong App_Data/branding (PNG hoặc JPEG, tối đa 2 MB).</summary>
+/// <summary>Logo rạp do Quản lý tải lên, lưu trong App_Data/branding (PNG hoặc JPEG, tối đa 2 MB).</summary>
 public sealed class BrandingStore(IWebHostEnvironment environment)
 {
     public const long MaxBytes = 2 * 1024 * 1024;

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.RegularExpressions;
 using Cinema.DAL.Data;
 using Cinema.DAL.Entities;
 using Cinema.DAL.Repositories;
@@ -7,13 +8,189 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
+/// <summary>Phòng chiếu và sơ đồ ghế: tạo, sửa, xóa phòng; đổi loại ghế, khóa ghế và hoàn tiền vé ở ghế bị khóa.</summary>
 public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContext db)
 {
+    private static readonly Regex RoomCodePattern = new("^[A-Z0-9_-]{1,24}$", RegexOptions.Compiled);
+
     public Task<List<ManagerAuditoriumRow>> ListAsync(CancellationToken ct) => rooms.ListAsync(ct);
 
     public async Task<ManagerSeatMap> SeatMapAsync(int id, CancellationToken ct) =>
         await rooms.SeatMapAsync(id, ct)
-        ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
+        ?? throw RoomNotFound();
+
+    public async Task<ManagerAuditoriumRow> CreateAsync(int actor, ManagerAuditoriumInput input, CancellationToken ct)
+    {
+        if (input is null)
+            throw BusinessRuleException.Invalid("invalid_room", "Thiếu thông tin phòng chiếu.");
+        string code = string.IsNullOrWhiteSpace(input.Code) ? await NextCodeAsync(ct) : input.Code.Trim().ToUpperInvariant();
+        string name = (input.Name ?? "").Trim();
+        if (!RoomCodePattern.IsMatch(code))
+            throw BusinessRuleException.Invalid("invalid_room_code", "Mã phòng chỉ gồm chữ in hoa, số, '-' hoặc '_' (tối đa 24 ký tự).");
+        if (name.Length is 0 or > 100)
+            throw BusinessRuleException.Invalid("invalid_room_name", "Tên phòng không được trống và tối đa 100 ký tự.");
+        if (input.Rows is < 1 or > 26 || input.Columns is < 1 or > 40)
+            throw BusinessRuleException.Invalid("invalid_room_size", "Phòng có 1–26 hàng (A–Z) và 1–40 cột.");
+        if (input.SweetboxRows < 0 || input.SweetboxRows >= input.Rows)
+            throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Số hàng ghế đôi phải nhỏ hơn tổng số hàng.");
+        if (input.SweetboxRows > 0 && input.Columns < 2)
+            throw BusinessRuleException.Invalid("invalid_sweetbox_rows", "Ghế đôi cần ít nhất 2 cột.");
+        bool hasVip = input.VipFromRow != 0; // 0 = phòng không có hàng VIP
+        int firstSweetboxRow = input.Rows - input.SweetboxRows + 1;
+        if (hasVip && (input.VipFromRow < 1 || input.VipToRow < input.VipFromRow || input.VipToRow >= firstSweetboxRow))
+            throw BusinessRuleException.Invalid("invalid_vip_rows", "Hàng VIP phải nằm trước các hàng ghế đôi, và \"đến hàng\" không được nhỏ hơn \"từ hàng\".");
+        if (await db.Auditoriums.AnyAsync(a => a.AuditoriumCode == code, ct))
+            throw new BusinessRuleException("room_code_exists", $"Mã phòng {code} đã tồn tại.");
+
+        var room = new Auditorium
+        {
+            AuditoriumCode = code,
+            AuditoriumName = name,
+            Supports3D = input.Supports3D,
+            RowCount = input.Rows,
+            ColumnCount = input.Columns,
+            IsActive = true
+        };
+        for (short row = 1; row <= input.Rows; row++)
+        {
+            string seatType = row >= firstSweetboxRow ? "Sweetbox"
+                : hasVip && row >= input.VipFromRow && row <= input.VipToRow ? "VIP"
+                : "Standard";
+            // Ghế đôi chiếm 2 cột: đặt ở cột lẻ, bỏ cột cuối nếu không đủ chỗ.
+            for (short column = 1; column <= input.Columns; column += (short)(seatType == "Sweetbox" ? 2 : 1))
+            {
+                if (seatType == "Sweetbox" && column + 1 > input.Columns)
+                    break;
+                room.Seats.Add(new Seat
+                {
+                    SeatCode = $"{(char)('A' + row - 1)}{column:00}",
+                    RowNumber = row,
+                    ColumnNumber = column,
+                    SeatType = seatType,
+                    IsActive = true
+                });
+            }
+        }
+
+        db.Auditoriums.Add(room);
+        await db.SaveChangesAsync(ct);
+        Audit(actor, "AuditoriumCreated", code,
+            new { name, input.Rows, input.Columns, Seats = room.Seats.Count });
+        await db.SaveChangesAsync(ct);
+        return await rooms.RoomRowAsync(room.AuditoriumId, ct);
+    }
+
+    public async Task<ManagerAuditoriumRow> UpdateAsync(int actor, int id, ManagerAuditoriumUpdateInput input, CancellationToken ct)
+    {
+        string name = (input?.Name ?? "").Trim();
+        if (name.Length is 0 or > 100)
+            throw BusinessRuleException.Invalid("invalid_room_name", "Tên phòng không được trống và tối đa 100 ký tự.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Cùng khóa với lúc tạo suất, để hai người bấm cùng lúc không lọt suất vào phòng vừa chuyển bảo trì.
+        await LockLayoutAsync(db, id, ct);
+        var room = await db.Auditoriums.SingleOrDefaultAsync(a => a.AuditoriumId == id, ct) ?? throw RoomNotFound();
+        DateTime now = DateTime.UtcNow;
+        var showtimes = db.Showtimes.Where(s => s.AuditoriumId == id && s.SalesStatus != "Cancelled");
+
+        if (room.Supports3D && !input!.Supports3D)
+            await ShowtimesBlockingException.ThrowIfAnyAsync(db, showtimes.Where(s => s.FormatCode == "3D" && s.StartsAtUtc > now), "room_has_3d_showtimes",
+                count => $"Phòng còn {count} suất 3D sắp chiếu nên chưa thể bỏ hỗ trợ 3D.", ct);
+        if (room.IsActive && !input!.IsActive)
+            await ShowtimesBlockingException.ThrowIfAnyAsync(db, showtimes.Where(s => s.EndsAtUtc > now), "room_has_showtimes",
+                count => $"Phòng còn {count} suất đang chiếu hoặc sắp chiếu nên chưa chuyển sang bảo trì được.", ct);
+
+        var before = Snapshot(room);
+        await ResizeAsync(room, input!.Rows ?? room.RowCount, input.Columns ?? room.ColumnCount, ct);
+        room.AuditoriumName = name;
+        room.Supports3D = input.Supports3D;
+        room.IsActive = input.IsActive;
+        Audit(actor, "AuditoriumUpdated", room.AuditoriumCode, new { name, changes = AuditDetails.Diff(before, Snapshot(room)) });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return await rooms.RoomRowAsync(id, ct);
+    }
+
+    private static (string, object?)[] Snapshot(Auditorium room) =>
+    [
+        ("Tên phòng", room.AuditoriumName), ("Hỗ trợ 3D", room.Supports3D),
+        ("Trạng thái", room.IsActive ? "Hoạt động" : "Bảo trì"), ("Số hàng", room.RowCount), ("Số cột", room.ColumnCount)
+    ];
+
+    /// <summary>
+    /// Đổi số hàng, số cột của phòng chưa từng có suất chiếu. Loại ghế và ghế khóa đã chỉnh được giữ lại,
+    /// các hàng ghế đôi ở cuối phòng vẫn nằm cuối, hàng thêm mới là ghế thường.
+    /// </summary>
+    private async Task ResizeAsync(Auditorium room, short rows, short columns, CancellationToken ct)
+    {
+        if (rows == room.RowCount && columns == room.ColumnCount)
+            return;
+        if (rows is < 1 or > 26 || columns is < 1 or > 40)
+            throw BusinessRuleException.Invalid("invalid_room_size", "Phòng có 1–26 hàng (A–Z) và 1–40 cột.");
+        if (await db.Showtimes.AnyAsync(s => s.AuditoriumId == room.AuditoriumId, ct))
+            throw new BusinessRuleException("room_in_use", "Phòng đã có suất chiếu nên không đổi được số hàng và số cột.");
+
+        var layout = await rooms.SeatMapAsync(room.AuditoriumId, ct) ?? throw RoomNotFound();
+        var old = layout.Seats.ToLookup(seat => seat.Row);
+        int coupleRows = 0;
+        while (coupleRows < room.RowCount && old[room.RowCount - coupleRows] is var last && last.Any() &&
+               last.All(seat => seat.SeatType == "Sweetbox"))
+            coupleRows++;
+        if (coupleRows > 0 && (coupleRows >= rows || columns < 2))
+            throw BusinessRuleException.Invalid("invalid_room_size",
+                $"Phòng đang có {coupleRows} hàng ghế đôi ở cuối nên cần ít nhất {coupleRows + 1} hàng và 2 cột.");
+
+        var seats = new List<Seat>();
+        for (int row = 1; row <= rows; row++)
+        {
+            int source = row > rows - coupleRows ? row - rows + room.RowCount
+                : row <= room.RowCount - coupleRows ? row : 0;
+            var kept = old[source].Where(seat => seat.Column + seat.ColumnSpan - 1 <= columns).ToList();
+            string type = kept.MaxBy(seat => seat.Column)?.SeatType ?? (row > rows - coupleRows ? "Sweetbox" : "Standard");
+            int span = type == "Sweetbox" ? 2 : 1;
+            foreach (var seat in kept)
+                Add(row, seat.Column, seat.SeatType, seat.IsActive);
+            for (int column = kept.Select(seat => seat.Column + seat.ColumnSpan).DefaultIfEmpty(1).Max();
+                 column + span - 1 <= columns; column += span)
+                Add(row, column, type, true);
+        }
+
+        await db.Seats.Where(s => s.AuditoriumId == room.AuditoriumId).ExecuteDeleteAsync(ct);
+        db.Seats.AddRange(seats);
+        room.RowCount = rows;
+        room.ColumnCount = columns;
+
+        void Add(int row, int column, string type, bool active) => seats.Add(new Seat
+        {
+            AuditoriumId = room.AuditoriumId, SeatCode = $"{(char)('A' + row - 1)}{column:00}", RowNumber = (short)row,
+            ColumnNumber = (short)column, SeatType = type, IsActive = active
+        });
+    }
+
+    /// <summary>Chỉ xóa được phòng chưa từng có suất chiếu (kèm toàn bộ ghế); phòng đã dùng thì chuyển sang bảo trì.</summary>
+    public async Task DeleteAsync(int actor, int id, CancellationToken ct)
+    {
+        var room = await db.Auditoriums.SingleOrDefaultAsync(a => a.AuditoriumId == id, ct) ?? throw RoomNotFound();
+        int showtimes = await db.Showtimes.CountAsync(s => s.AuditoriumId == id, ct);
+        if (showtimes > 0)
+            throw new BusinessRuleException("room_in_use",
+                $"Phòng đã có {showtimes} suất chiếu (kể cả suất đã qua) nên không xóa được để giữ lịch sử vé. Hãy chuyển phòng sang Bảo trì.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Seats.Where(s => s.AuditoriumId == id).ExecuteDeleteAsync(ct);
+        db.Auditoriums.Remove(room);
+        Audit(actor, "AuditoriumDeleted", room.AuditoriumCode, new { room.AuditoriumName });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Mã phòng kế tiếp theo dạng P01, P02… (bỏ qua mã đặt tay không theo dạng này).</summary>
+    public async Task<string> NextCodeAsync(CancellationToken ct)
+    {
+        var codes = await db.Auditoriums.AsNoTracking().Select(a => a.AuditoriumCode).ToListAsync(ct);
+        int next = codes.Select(code => code.Length > 1 && code[0] == 'P' && int.TryParse(code.Substring(1), out int number) ? number : 0)
+            .DefaultIfEmpty(0).Max() + 1;
+        return $"P{next:00}";
+    }
 
     /// <summary>Xem trước các hóa đơn có vé ở ghế sắp bị khóa; không ghi dữ liệu.</summary>
     public async Task<List<ManagerSeatLockImpact>> LockImpactAsync(int id, ManagerSeatMapInput input, CancellationToken ct)
@@ -167,7 +344,7 @@ public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContex
                 new DateTimeOffset(first.StartsAtUtc, TimeSpan.Zero).ToOffset(Cinema.Shared.CinemaLocalTime.Offset),
                 first.Customer, first.Amount + addOns[first.OrderId].Sum(),
                 first.CheckedIn ? "Khách đã qua cổng" :
-                first.PaymentNeedsReview ? "Chờ Admin đối soát thanh toán" :
+                first.PaymentNeedsReview ? "Chờ Quản lý đối soát thanh toán" :
                 first.Queued ? "Đã có khoản hoàn" : null);
         }).ToList();
     }
@@ -271,4 +448,13 @@ public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContex
         }
         await db.SaveChangesAsync(ct);
     }
+
+    private void Audit(int actor, string action, string key, object details) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actor, ActionCode = action, EntityType = "Auditorium", EntityKey = key,
+            DetailsJson = AuditDetails.Json(details), OccurredAtUtc = DateTime.UtcNow
+        });
+
+    private static BusinessRuleException RoomNotFound() => BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu.");
 }

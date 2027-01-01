@@ -276,7 +276,7 @@ public partial class MainForm
                     catch (PosPaymentApiException ex) when (ex.Code == "permission_denied")
                     {
                         SetShiftOpen(false);
-                        // Bàn giao đã xong; Admin đã tắt quyền ca nên không còn được xem lịch sử.
+                        // Bàn giao đã xong; Quản lý đã tắt quyền ca nên không còn được xem lịch sử.
                         shiftManagementView.ShowOverview(null, operatorDisplayName ?? "", "Đã gửi bàn giao ca");
                     }
                 }

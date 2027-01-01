@@ -128,7 +128,7 @@ namespace Cinema.WinForms.Forms
                     return;
                 }
                 lblError.ForeColor = Color.FromArgb(185, 28, 28);
-                if (user?.RoleCode is not ("Employee" or "Manager" or "Admin"))
+                if (user?.RoleCode is not ("Employee" or "Manager"))
                 {
                     lblError.Text = error ?? "Máy chủ trả về tài khoản không hợp lệ.";
                     txtPassword.Focus();

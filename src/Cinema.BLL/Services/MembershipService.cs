@@ -50,8 +50,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
     }
 
     /// <summary>
-    /// Sửa hồ sơ thành viên. Khách đã có tài khoản web đăng nhập bằng số điện thoại và email,
-    /// nên hai thông tin đó do Admin đổi ở phần tài khoản.
+    /// Sửa hồ sơ thành viên. Khách đã có tài khoản web thì đổi số điện thoại hoặc email sẽ đổi luôn thông tin đăng nhập.
     /// </summary>
     public async Task<ManagerMemberRow> EditAsync(int actor, int id, ManagerMemberEdit input, CancellationToken ct)
     {
@@ -78,18 +77,20 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
             bool emailChanged = !string.Equals(newEmail, member.Email, StringComparison.OrdinalIgnoreCase);
             if (phoneChanged || emailChanged)
             {
-                if (member.UserAccountId is not null)
-                    throw new BusinessRuleException("member_has_account",
-                        "Khách đã có tài khoản web, số điện thoại và email do Admin đổi.");
-                var (phone, email) = PosMemberService.ValidateContact(input.Phone, input.Email, member);
                 reason = input.Reason?.Trim();
                 if (reason is not { Length: >= 1 and <= 400 })
                     throw BusinessRuleException.Invalid("reason_required", "Nhập lý do đổi số điện thoại hoặc email (tối đa 400 ký tự).");
-                if (await db.Members.AnyAsync(other => other.MemberId != id &&
-                        (other.Phone == phone || (email != null && other.Email == email)), ct))
-                    throw new BusinessRuleException("duplicate_member", "Số điện thoại hoặc email đã thuộc hồ sơ khác.");
-                member.Phone = phone;
-                member.Email = email;
+                if (member.UserAccount is { } account)
+                    await CustomerContact.ApplyAsync(db, account, input.Phone, input.Email, ct);
+                else
+                {
+                    var (phone, email) = PosMemberService.ValidateContact(input.Phone, input.Email, member);
+                    if (await db.Members.AnyAsync(other => other.MemberId != id &&
+                            (other.Phone == phone || (email != null && other.Email == email)), ct))
+                        throw new BusinessRuleException("duplicate_member", "Số điện thoại hoặc email đã thuộc hồ sơ khác.");
+                    member.Phone = phone;
+                    member.Email = email;
+                }
                 if (phoneChanged)
                     changed.Add("Số điện thoại");
                 if (emailChanged)
@@ -127,7 +128,7 @@ public sealed class MembershipService(MemberLoyaltyRepository members, CinemaDbC
         ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
 
     private async Task<Member> TrackedAsync(int id, CancellationToken ct) =>
-        await db.Members.SingleOrDefaultAsync(member => member.MemberId == id, ct)
+        await db.Members.Include(member => member.UserAccount).SingleOrDefaultAsync(member => member.MemberId == id, ct)
         ?? throw BusinessRuleException.NotFound("member_not_found", "Không tìm thấy thành viên.");
 
     private void Audit(int actor, int id, string action, object details) => db.AuditLogs.Add(new AuditLog

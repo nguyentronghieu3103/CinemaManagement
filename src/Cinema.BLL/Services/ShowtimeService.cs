@@ -88,11 +88,11 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         {
             await using var transaction = await showtimes.BeginTransactionAsync(ct);
             await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{movie.MovieId}", ct);
-            // Kiểm tra lại sau khi khóa: Admin hoặc Quản lý có thể vừa đổi phim.
+            // Kiểm tra lại sau khi khóa: người khác có thể vừa đổi phim.
             EnsureShowable(await showtimes.MovieAsync(movie.MovieId, ct)
                 ?? throw BusinessRuleException.NotFound("movie_not_found", "Không tìm thấy phim."), localDate);
             await AuditoriumService.LockLayoutAsync(db, room.AuditoriumId, ct);
-            // Admin có thể vừa chuyển phòng sang bảo trì.
+            // Người khác có thể vừa chuyển phòng sang bảo trì.
             EnsureRoomUsable(await showtimes.RoomAsync(room.AuditoriumId, ct)
                 ?? throw BusinessRuleException.NotFound("room_not_found", "Không tìm thấy phòng chiếu."), input.Format);
             var seats = await showtimes.LayoutSeatsAsync(room.AuditoriumId, ct);
@@ -293,44 +293,7 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
         return await RowAsync(id, ct);
     }
 
-    /// <summary>
-    /// Tạo khoản hoàn cho các vé còn hiệu lực ở suất đã hủy, theo đúng quy tắc hủy suất nên hóa đơn đã có khoản hoàn
-    /// thì không tạo thêm. Bắp nước mua thêm của hóa đơn cũng được hoàn.
-    /// </summary>
-    public async Task<AdminMissingRefundResult> RefundCancelledShowtimesAsync(int actor, CancellationToken ct)
-    {
-        var missing = RefundPolicy.MissingDisruptionRefunds(db).Select(ticket => ticket.OrderId).Distinct();
-        var affected = db.Orders.Where(order => order.Status == "Paid" && !order.PaymentNeedsReview &&
-            (missing.Contains(order.OrderId) || db.WebVnpayPayments.Any(payment => payment.State == "Paid" &&
-                payment.AddOnOrderId == order.OrderId && missing.Contains(payment.OrderId))));
-        var orderIds = await affected.Select(order => order.OrderId).OrderBy(id => id).ToArrayAsync(ct);
-        if (orderIds.Length == 0)
-            return new(0, 0);
-
-        await using var transaction = await showtimes.BeginTransactionAsync(ct);
-        foreach (int orderId in orderIds)
-            await PosOrderService.LockRefundAsync(db, orderId, ct);
-        // Đọc lại sau khi khóa: người khác có thể vừa tạo khoản hoàn cho cùng hóa đơn.
-        var orders = await affected.Where(order => orderIds.Contains(order.OrderId))
-            .Select(order => new { order.OrderId, order.TotalAmount }).ToArrayAsync(ct);
-        var now = DateTime.UtcNow;
-        var added = await RefundPolicy.DisruptOrdersAsync(db, orders.Select(order =>
-            (order.OrderId, order.TotalAmount ?? 0, "Suất chiếu đã hủy. Bổ sung khoản hoàn còn thiếu.")).ToArray(), actor, now, ct);
-        if (added.Length > 0)
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actor, OccurredAtUtc = now, ActionCode = "MissingRefundsCreated", EntityType = "RefundRequest",
-                EntityKey = "Batch", DetailsJson = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    orderIds = added.Select(order => order.OrderId), total = added.Sum(order => order.Amount)
-                })
-            });
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return new(added.Length, added.Sum(order => order.Amount));
-    }
-
-    /// <summary>Ghi nhật ký một thao tác của Quản lý trên suất, kèm tên phim, phòng và giờ để Admin nhận ra suất nào.</summary>
+    /// <summary>Ghi nhật ký một thao tác của Quản lý trên suất, kèm tên phim, phòng và giờ để nhận ra suất nào.</summary>
     private async Task LogAsync(int actor, int id, string action, List<AuditChange> changes, DateTime now, CancellationToken ct)
     {
         string showtime = await DescribeAsync(id, ct);
@@ -378,12 +341,12 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
             throw new BusinessRuleException("room_no_3d", "Phòng này không hỗ trợ suất 3D.");
     }
 
-    /// <summary>Giờ hoạt động Admin đặt ở Cấu hình rạp.</summary>
+    /// <summary>Giờ hoạt động đặt ở Cấu hình rạp.</summary>
     private async Task<OperatingHours> HoursAsync(CancellationToken ct) =>
         await db.CinemaSettings.AsNoTracking().Select(settings => new { settings.OpensAtLocal, settings.ClosesAtLocal })
             .FirstOrDefaultAsync(ct) is { } row ? new(row.OpensAtLocal, row.ClosesAtLocal) : OperatingHours.Default;
 
-    /// <summary>Suất sắp chiếu bắt đầu ngoài giờ hoạt động hiện tại (xếp trước khi Admin đổi giờ). Chỉ để cảnh báo.</summary>
+    /// <summary>Suất sắp chiếu bắt đầu ngoài giờ hoạt động hiện tại (xếp trước khi đổi giờ). Chỉ để cảnh báo.</summary>
     public async Task<List<ManagerUpcomingShowtime>> OutsideHoursAsync(CancellationToken ct)
     {
         var hours = await HoursAsync(ct);
@@ -399,12 +362,12 @@ public sealed class ShowtimeService(ShowtimeRepository showtimes, CinemaDbContex
     /// <summary>Phim được cấp phép, chưa ngừng chiếu, ngày chiếu từ ngày khởi chiếu và trong hạn bản quyền.</summary>
     private static void EnsureShowable(Movie movie, DateOnly day)
     {
-        if (movie.LicenseStatus != AdminLicenseStatus.Approved)
-            throw new BusinessRuleException("movie_not_licensed", "Phim chưa được Admin cấp phép chiếu.");
+        if (movie.LicenseStatus != MovieLicenseStatus.Approved)
+            throw new BusinessRuleException("movie_not_licensed", "Phim chưa được cấp phép chiếu.");
         if (movie.ReleaseStatus == ManagerMovieStatus.Stopped)
             throw new BusinessRuleException("movie_stopped", "Phim đã ngừng chiếu.");
         if (movie.ReleaseDate is not { } release)
-            throw new BusinessRuleException("release_date_missing", "Phim chưa có ngày khởi chiếu. Admin cần nhập ngày khởi chiếu trước.");
+            throw new BusinessRuleException("release_date_missing", "Phim chưa có ngày khởi chiếu. Hãy nhập ngày khởi chiếu ở mục Phim trước.");
         if (day < release)
             throw new BusinessRuleException("before_release", $"Phim khởi chiếu ngày {release:dd/MM/yyyy}, không xếp được suất trước ngày này.");
         if (day < movie.LicenseStartDate || day > movie.LicenseEndDate)

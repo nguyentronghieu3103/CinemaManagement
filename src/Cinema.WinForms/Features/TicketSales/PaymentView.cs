@@ -460,7 +460,7 @@ public partial class PaymentView : UserControl
     {
         if (!cancelQr.Enabled || api is not { } client || order is not { Selection.Hold: { } hold } current ||
             MessageBox.Show(this, $"Hủy mã QR để thu tiền mặt? {(HeldItem == "món" ? "Món" : "Ghế")} vẫn được giữ.\n\n" +
-                "Hãy nhắc khách không trả bằng mã này nữa. Nếu khách vẫn trả thì khoản đó không được tính vào đơn này và chờ Admin hoàn.",
+                "Hãy nhắc khách không trả bằng mã này nữa. Nếu khách vẫn trả thì khoản đó không được tính vào đơn này và chờ Quản lý hoàn.",
                 "Hủy mã QR", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes ||
             order != current || !qrMayBePending || busy)
             return;
@@ -626,7 +626,7 @@ public partial class PaymentView : UserControl
         {
             PosPaymentApiException problem => problem.Message,
             HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.",
-            HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Tài khoản chưa được Admin cấp quyền cho chức năng này.",
+            HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Tài khoản chưa được Quản lý cấp quyền cho chức năng này.",
             _ => fallback
         };
 

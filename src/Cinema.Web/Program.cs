@@ -62,19 +62,19 @@ namespace Cinema.Web
             builder.Services.AddScoped<ShowtimeService>();
             builder.Services.AddScoped<InventoryService>();
             builder.Services.AddScoped<MembershipService>();
-            builder.Services.AddScoped<AdminConsoleService>();
-            builder.Services.AddHostedService<ManagerPermissionBootstrap>();
-            builder.Services.AddHostedService<AdminSchemaBootstrap>();
+            builder.Services.AddScoped<DistributorService>();
+            builder.Services.AddScoped<AccountService>();
+            builder.Services.AddScoped<EmployeePermissionService>();
+            builder.Services.AddScoped<CinemaSettingsService>();
+            builder.Services.AddScoped<AuditLogService>();
+            builder.Services.AddHostedService<DatabaseBootstrap>();
             builder.Services.AddScoped<ShiftOptionsService>();
             builder.Services.AddSingleton<BrandingStore>();
-            builder.Services.AddScoped<AdminCatalogService>();
-            builder.Services.AddScoped<AdminSystemService>();
-            builder.Services.AddScoped<AdminSystemStatusService>();
-            // Nhật ký lỗi cho màn hình Admin: mọi log Warning trở lên (kể cả ngoại lệ toàn cục) vào App_Data/logs.
-            var adminErrorLog = new AdminErrorLogStore(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "logs"));
-            builder.Services.AddSingleton(adminErrorLog);
+            // Nhật ký lỗi cho màn hình Quản lý: mọi log Warning trở lên (kể cả ngoại lệ toàn cục) vào App_Data/logs.
+            var errorLog = new ErrorLogStore(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "logs"));
+            builder.Services.AddSingleton(errorLog);
             builder.Services.AddHttpContextAccessor();
-            builder.Logging.AddProvider(new AdminErrorLogProvider(adminErrorLog, new HttpContextAccessor()));
+            builder.Logging.AddProvider(new ErrorLogProvider(errorLog, new HttpContextAccessor()));
             builder.Services.AddSingleton(builder.Configuration.GetSection("Loyalty").Get<LoyaltyRewardOptions>()
                 ?? new LoyaltyRewardOptions());
             builder.Services.AddSingleton<VnpaySandbox>();
@@ -225,7 +225,7 @@ namespace Cinema.Web
                             {
                                 policy.AddAuthenticationSchemes(InternalAuth.Scheme);
                                 policy.RequireAuthenticatedUser();
-                                policy.RequireRole("Employee", "Manager", "Admin");
+                                policy.RequireRole("Employee", "Manager");
                             });
                             options.AddPolicy(CustomerAuth.Policy, policy =>
                             {
@@ -281,7 +281,6 @@ namespace Cinema.Web
             });
             app.UseAuthentication();
             app.UseAuthorization();
-            app.UseMiddleware<ManagerPermissionMiddleware>();
             app.UseMiddleware<EmployeePermissionMiddleware>();
             app.MapControllers();
             app.MapStaticAssets();

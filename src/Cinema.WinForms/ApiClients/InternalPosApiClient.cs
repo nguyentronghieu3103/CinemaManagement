@@ -15,7 +15,6 @@ internal sealed class InternalPosApiClient(HttpClient http)
 
     /// <summary>Client API Quản lý dùng chung phiên đăng nhập (cookie) của client POS.</summary>
     internal InternalManagerApiClient CreateManagerClient() => new(http);
-    internal InternalAdminApiClient CreateAdminClient() => new(http);
 
     private sealed record CinemaIdentity(string CinemaName);
 

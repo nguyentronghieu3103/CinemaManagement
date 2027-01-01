@@ -50,18 +50,18 @@ public sealed class InternalOrdersController(PosOrderService orders, VnpayReconc
             return await orders.GetAsync(id, actor, ct);
         });
 
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     [HttpGet("~/api/internal/pos/refunds")]
     public Task<IActionResult> Queue(int page = 1, CancellationToken ct = default) =>
         RunAsync(async _ => await orders.QueueAsync(page, ct));
 
-    /// <summary>Số khoản hoàn đang chờ duyệt, cho chuông của Quản lý và Admin.</summary>
-    [Authorize(Roles = "Manager,Admin")]
+    /// <summary>Số khoản hoàn đang chờ duyệt, cho chuông của Quản lý.</summary>
+    [Authorize(Roles = "Manager")]
     [HttpGet("~/api/internal/pos/refunds/pending-count")]
     public Task<IActionResult> PendingCount(CancellationToken ct) =>
         RunAsync(async _ => await orders.PendingCountAsync(ct));
 
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     [HttpPost("~/api/internal/pos/refunds/{refundId:int}/review")]
     public Task<IActionResult> Review(int refundId, PosRefundReview input, CancellationToken ct) =>
         RunAsync(async actor =>
@@ -71,12 +71,12 @@ public sealed class InternalOrdersController(PosOrderService orders, VnpayReconc
         });
 
     /// <summary>Mọi khoản do rạp gây ra mà người đang đăng nhập được chọn để duyệt cùng lúc.</summary>
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     [HttpGet("~/api/internal/pos/refunds/batch")]
     public Task<IActionResult> Batchable(CancellationToken ct) =>
         RunAsync(async actor => await orders.BatchableAsync(actor, ct));
 
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     [HttpPost("~/api/internal/pos/refunds/batch")]
     public Task<IActionResult> ApproveBatch(PosRefundBatch input, CancellationToken ct) =>
         RunAsync(async actor => await orders.ApproveBatchAsync(actor, input, ct));
@@ -85,7 +85,7 @@ public sealed class InternalOrdersController(PosOrderService orders, VnpayReconc
     /// Có người khác duyệt được khoản hoàn mà người đang đăng nhập sắp tạo không. Nằm ngoài nhóm pos/refunds
     /// vì Quản lý không có quyền duyệt vẫn cần được cảnh báo khi khóa ghế hoặc hủy suất.
     /// </summary>
-    [Authorize(Roles = "Manager,Admin")]
+    [Authorize(Roles = "Manager")]
     [HttpGet("~/api/internal/refund-reviewers/other")]
     public Task<IActionResult> HasOtherReviewer(CancellationToken ct) =>
         RunAsync(async actor => await orders.HasOtherReviewerAsync(actor, ct));

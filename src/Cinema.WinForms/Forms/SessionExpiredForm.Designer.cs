@@ -41,7 +41,7 @@ partial class SessionExpiredForm
         note.Name = "note";
         note.Size = new Size(380, 104);
         note.TabIndex = 0;
-        note.Text = "Phiên đăng nhập đã hết vì lâu không thao tác, hoặc tài khoản vừa được thay đổi. Nhập mật khẩu để làm tiếp, dữ liệu đang nhập dở vẫn còn. Nếu Admin vừa đổi tên đăng nhập, hãy nhập tên mới.";
+        note.Text = "Phiên đăng nhập đã hết vì lâu không thao tác, hoặc tài khoản vừa được thay đổi. Nhập mật khẩu để làm tiếp, dữ liệu đang nhập dở vẫn còn. Nếu Quản lý vừa đổi tên đăng nhập, hãy nhập tên mới.";
         // 
         // owner
         // 
