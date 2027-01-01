@@ -23,6 +23,27 @@ namespace Cinema.WinForms.Forms
         private System.Windows.Forms.ToolStripStatusLabel lblStatusLeft;
         private System.Windows.Forms.ToolStripStatusLabel lblStatusRight;
         private System.Windows.Forms.Timer clockTimer;
+        private System.Windows.Forms.Label lblGroupAccount;
+        private System.Windows.Forms.Button btnAccounts;
+        private System.Windows.Forms.Button btnRoles;
+        private System.Windows.Forms.Label lblGroupCatalog;
+        private System.Windows.Forms.Button btnMovies;
+        private System.Windows.Forms.Button btnDistributors;
+        private System.Windows.Forms.Button btnAuditoriums;
+        private System.Windows.Forms.Label lblGroupConfig;
+        private System.Windows.Forms.Button btnCinemaSettings;
+        private System.Windows.Forms.Button btnPolicy;
+        private System.Windows.Forms.Button btnIntegrations;
+        private System.Windows.Forms.Label lblGroupMonitor;
+        private System.Windows.Forms.Button btnErrorLog;
+        private System.Windows.Forms.Button btnAuditLog;
+        private System.Windows.Forms.Button btnShiftApproval;
+        private System.Windows.Forms.Button btnVnpay;
+        private System.Windows.Forms.Button btnVnpayLegacy;
+        private System.Windows.Forms.Button btnRefunds;
+        private System.Windows.Forms.Label lblGroupDatabase;
+        private System.Windows.Forms.Button btnBackup;
+        private System.Windows.Forms.Button btnMaintenance;
 
         protected override void Dispose(bool disposing)
         {
@@ -36,257 +57,665 @@ namespace Cinema.WinForms.Forms
 
         private void InitializeComponent()
         {
-            this.components = new System.ComponentModel.Container();
-            this.sidebar = new System.Windows.Forms.Panel();
-            this.brand = new System.Windows.Forms.Panel();
-            this.picBrand = new System.Windows.Forms.PictureBox();
-            this.lblBrand = new System.Windows.Forms.Label();
-            this.menuPanel = new System.Windows.Forms.FlowLayoutPanel();
-            this.bottomBox = new System.Windows.Forms.Panel();
-            this.lblBottomTitle = new System.Windows.Forms.Label();
-            this.lblBottomStatus = new System.Windows.Forms.Label();
-            this.topbar = new System.Windows.Forms.Panel();
-            this.lblTitle = new System.Windows.Forms.Label();
-            this.lblUser = new System.Windows.Forms.Label();
-            this.lblClock = new System.Windows.Forms.Label();
-            this.lnkLogout = new System.Windows.Forms.LinkLabel();
-            this.contentHost = new System.Windows.Forms.Panel();
-            this.statusStrip = new System.Windows.Forms.StatusStrip();
-            this.lblStatusLeft = new System.Windows.Forms.ToolStripStatusLabel();
-            this.lblStatusRight = new System.Windows.Forms.ToolStripStatusLabel();
-            this.clockTimer = new System.Windows.Forms.Timer(this.components);
-            this.sidebar.SuspendLayout();
-            this.brand.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)this.picBrand).BeginInit();
-            this.bottomBox.SuspendLayout();
-            this.topbar.SuspendLayout();
-            this.statusStrip.SuspendLayout();
-            this.SuspendLayout();
-            //
+            components = new System.ComponentModel.Container();
+            sidebar = new Panel();
+            menuPanel = new FlowLayoutPanel();
+            bottomBox = new Panel();
+            lblBottomStatus = new Label();
+            lblBottomTitle = new Label();
+            brand = new Panel();
+            lblBrand = new Label();
+            picBrand = new PictureBox();
+            topbar = new Panel();
+            lnkLogout = new LinkLabel();
+            lblClock = new Label();
+            lblUser = new Label();
+            lblTitle = new Label();
+            contentHost = new Panel();
+            statusStrip = new StatusStrip();
+            lblStatusLeft = new ToolStripStatusLabel();
+            lblStatusRight = new ToolStripStatusLabel();
+            clockTimer = new System.Windows.Forms.Timer(components);
+            lblGroupAccount = new Label();
+            btnAccounts = new Button();
+            btnRoles = new Button();
+            lblGroupCatalog = new Label();
+            btnMovies = new Button();
+            btnDistributors = new Button();
+            btnAuditoriums = new Button();
+            lblGroupConfig = new Label();
+            btnCinemaSettings = new Button();
+            btnPolicy = new Button();
+            btnIntegrations = new Button();
+            lblGroupMonitor = new Label();
+            btnErrorLog = new Button();
+            btnAuditLog = new Button();
+            btnShiftApproval = new Button();
+            btnVnpay = new Button();
+            btnVnpayLegacy = new Button();
+            btnRefunds = new Button();
+            lblGroupDatabase = new Label();
+            btnBackup = new Button();
+            btnMaintenance = new Button();
+            sidebar.SuspendLayout();
+            menuPanel.SuspendLayout();
+            bottomBox.SuspendLayout();
+            brand.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)picBrand).BeginInit();
+            topbar.SuspendLayout();
+            statusStrip.SuspendLayout();
+            SuspendLayout();
+            // 
             // sidebar
-            //
-            this.sidebar.BackColor = UiTheme.SidebarBg;
-            this.sidebar.Controls.Add(this.menuPanel);
-            this.sidebar.Controls.Add(this.bottomBox);
-            this.sidebar.Controls.Add(this.brand);
-            this.sidebar.Dock = System.Windows.Forms.DockStyle.Left;
-            this.sidebar.Location = new System.Drawing.Point(0, 0);
-            this.sidebar.Name = "sidebar";
-            this.sidebar.Size = new System.Drawing.Size(250, 820);
-            this.sidebar.TabIndex = 2;
-            //
-            // brand
-            //
-            this.brand.BackColor = UiTheme.SidebarBg;
-            this.brand.Controls.Add(this.lblBrand);
-            this.brand.Controls.Add(this.picBrand);
-            this.brand.Dock = System.Windows.Forms.DockStyle.Top;
-            this.brand.Location = new System.Drawing.Point(0, 0);
-            this.brand.Name = "brand";
-            this.brand.Size = new System.Drawing.Size(250, 70);
-            this.brand.TabIndex = 0;
-            //
-            // picBrand
-            //
-            this.picBrand.AccessibleName = "Logo STORYLINE";
-            this.picBrand.Location = new System.Drawing.Point(14, 12);
-            this.picBrand.Name = "picBrand";
-            this.picBrand.Size = new System.Drawing.Size(46, 46);
-            this.picBrand.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
-            this.picBrand.TabIndex = 0;
-            this.picBrand.TabStop = false;
-            //
-            // lblBrand
-            //
-            this.lblBrand.Font = new System.Drawing.Font("Segoe UI", 12.5F, System.Drawing.FontStyle.Bold);
-            this.lblBrand.ForeColor = UiTheme.MainBg;
-            this.lblBrand.Location = new System.Drawing.Point(62, 12);
-            this.lblBrand.Name = "lblBrand";
-            this.lblBrand.Size = new System.Drawing.Size(176, 46);
-            this.lblBrand.TabIndex = 1;
-            this.lblBrand.Text = "STORYLINE";
-            this.lblBrand.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            //
+            // 
+            sidebar.BackColor = Color.FromArgb(30, 41, 59);
+            sidebar.Controls.Add(menuPanel);
+            sidebar.Controls.Add(bottomBox);
+            sidebar.Controls.Add(brand);
+            sidebar.Dock = DockStyle.Left;
+            sidebar.Location = new Point(0, 0);
+            sidebar.Name = "sidebar";
+            sidebar.Size = new Size(250, 820);
+            sidebar.TabIndex = 2;
+            // 
             // menuPanel
-            //
-            this.menuPanel.AutoScroll = true;
-            this.menuPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.menuPanel.FlowDirection = System.Windows.Forms.FlowDirection.TopDown;
-            this.menuPanel.Location = new System.Drawing.Point(0, 70);
-            this.menuPanel.Name = "menuPanel";
-            this.menuPanel.Padding = new System.Windows.Forms.Padding(0, 4, 0, 8);
-            this.menuPanel.Size = new System.Drawing.Size(250, 676);
-            this.menuPanel.TabIndex = 1;
-            this.menuPanel.WrapContents = false;
-            //
+            // 
+            menuPanel.AutoScroll = true;
+            menuPanel.Controls.Add(lblGroupAccount);
+            menuPanel.Controls.Add(btnAccounts);
+            menuPanel.Controls.Add(btnRoles);
+            menuPanel.Controls.Add(lblGroupCatalog);
+            menuPanel.Controls.Add(btnMovies);
+            menuPanel.Controls.Add(btnDistributors);
+            menuPanel.Controls.Add(btnAuditoriums);
+            menuPanel.Controls.Add(lblGroupConfig);
+            menuPanel.Controls.Add(btnCinemaSettings);
+            menuPanel.Controls.Add(btnPolicy);
+            menuPanel.Controls.Add(btnIntegrations);
+            menuPanel.Controls.Add(lblGroupMonitor);
+            menuPanel.Controls.Add(btnErrorLog);
+            menuPanel.Controls.Add(btnAuditLog);
+            menuPanel.Controls.Add(btnShiftApproval);
+            menuPanel.Controls.Add(btnVnpay);
+            menuPanel.Controls.Add(btnVnpayLegacy);
+            menuPanel.Controls.Add(btnRefunds);
+            menuPanel.Controls.Add(lblGroupDatabase);
+            menuPanel.Controls.Add(btnBackup);
+            menuPanel.Controls.Add(btnMaintenance);
+            menuPanel.Dock = DockStyle.Fill;
+            menuPanel.FlowDirection = FlowDirection.TopDown;
+            menuPanel.Location = new Point(0, 70);
+            menuPanel.Name = "menuPanel";
+            menuPanel.Padding = new Padding(0, 4, 0, 8);
+            menuPanel.Size = new Size(250, 676);
+            menuPanel.TabIndex = 1;
+            menuPanel.WrapContents = false;
+            // 
+            // lblGroupAccount
+            // 
+            lblGroupAccount.BackColor = UiTheme.SidebarBg;
+            lblGroupAccount.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblGroupAccount.ForeColor = UiTheme.TextMuted;
+            lblGroupAccount.Location = new Point(0, 4);
+            lblGroupAccount.Margin = new Padding(0);
+            lblGroupAccount.Name = "lblGroupAccount";
+            lblGroupAccount.Padding = new Padding(18, 10, 0, 0);
+            lblGroupAccount.Size = new Size(250, 30);
+            lblGroupAccount.TabIndex = 0;
+            lblGroupAccount.Text = "TÀI KHOẢN";
+            // 
+            // btnAccounts
+            // 
+            btnAccounts.BackColor = UiTheme.SidebarBg;
+            btnAccounts.Cursor = Cursors.Hand;
+            btnAccounts.FlatAppearance.BorderSize = 0;
+            btnAccounts.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAccounts.FlatStyle = FlatStyle.Flat;
+            btnAccounts.Font = new Font("Segoe UI", 10F);
+            btnAccounts.ForeColor = UiTheme.SidebarText;
+            btnAccounts.Location = new Point(0, 34);
+            btnAccounts.Margin = new Padding(0);
+            btnAccounts.Name = "btnAccounts";
+            btnAccounts.Padding = new Padding(18, 0, 0, 0);
+            btnAccounts.Size = new Size(250, 40);
+            btnAccounts.TabIndex = 1;
+            btnAccounts.Text = "  Quản lý tài khoản";
+            btnAccounts.TextAlign = ContentAlignment.MiddleLeft;
+            btnAccounts.UseVisualStyleBackColor = false;
+            // 
+            // btnRoles
+            // 
+            btnRoles.BackColor = UiTheme.SidebarBg;
+            btnRoles.Cursor = Cursors.Hand;
+            btnRoles.FlatAppearance.BorderSize = 0;
+            btnRoles.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnRoles.FlatStyle = FlatStyle.Flat;
+            btnRoles.Font = new Font("Segoe UI", 10F);
+            btnRoles.ForeColor = UiTheme.SidebarText;
+            btnRoles.Location = new Point(0, 74);
+            btnRoles.Margin = new Padding(0);
+            btnRoles.Name = "btnRoles";
+            btnRoles.Padding = new Padding(18, 0, 0, 0);
+            btnRoles.Size = new Size(250, 40);
+            btnRoles.TabIndex = 2;
+            btnRoles.Text = "  Phân quyền";
+            btnRoles.TextAlign = ContentAlignment.MiddleLeft;
+            btnRoles.UseVisualStyleBackColor = false;
+            // 
+            // lblGroupCatalog
+            // 
+            lblGroupCatalog.BackColor = UiTheme.SidebarBg;
+            lblGroupCatalog.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblGroupCatalog.ForeColor = UiTheme.TextMuted;
+            lblGroupCatalog.Location = new Point(0, 114);
+            lblGroupCatalog.Margin = new Padding(0);
+            lblGroupCatalog.Name = "lblGroupCatalog";
+            lblGroupCatalog.Padding = new Padding(18, 10, 0, 0);
+            lblGroupCatalog.Size = new Size(250, 30);
+            lblGroupCatalog.TabIndex = 3;
+            lblGroupCatalog.Text = "DANH MỤC";
+            // 
+            // btnMovies
+            // 
+            btnMovies.BackColor = UiTheme.SidebarBg;
+            btnMovies.Cursor = Cursors.Hand;
+            btnMovies.FlatAppearance.BorderSize = 0;
+            btnMovies.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnMovies.FlatStyle = FlatStyle.Flat;
+            btnMovies.Font = new Font("Segoe UI", 10F);
+            btnMovies.ForeColor = UiTheme.SidebarText;
+            btnMovies.Location = new Point(0, 144);
+            btnMovies.Margin = new Padding(0);
+            btnMovies.Name = "btnMovies";
+            btnMovies.Padding = new Padding(18, 0, 0, 0);
+            btnMovies.Size = new Size(250, 40);
+            btnMovies.TabIndex = 4;
+            btnMovies.Text = "  Danh mục phim";
+            btnMovies.TextAlign = ContentAlignment.MiddleLeft;
+            btnMovies.UseVisualStyleBackColor = false;
+            // 
+            // btnDistributors
+            // 
+            btnDistributors.BackColor = UiTheme.SidebarBg;
+            btnDistributors.Cursor = Cursors.Hand;
+            btnDistributors.FlatAppearance.BorderSize = 0;
+            btnDistributors.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnDistributors.FlatStyle = FlatStyle.Flat;
+            btnDistributors.Font = new Font("Segoe UI", 10F);
+            btnDistributors.ForeColor = UiTheme.SidebarText;
+            btnDistributors.Location = new Point(0, 184);
+            btnDistributors.Margin = new Padding(0);
+            btnDistributors.Name = "btnDistributors";
+            btnDistributors.Padding = new Padding(18, 0, 0, 0);
+            btnDistributors.Size = new Size(250, 40);
+            btnDistributors.TabIndex = 5;
+            btnDistributors.Text = "  Nhà phát hành";
+            btnDistributors.TextAlign = ContentAlignment.MiddleLeft;
+            btnDistributors.UseVisualStyleBackColor = false;
+            // 
+            // btnAuditoriums
+            // 
+            btnAuditoriums.BackColor = UiTheme.SidebarBg;
+            btnAuditoriums.Cursor = Cursors.Hand;
+            btnAuditoriums.FlatAppearance.BorderSize = 0;
+            btnAuditoriums.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAuditoriums.FlatStyle = FlatStyle.Flat;
+            btnAuditoriums.Font = new Font("Segoe UI", 10F);
+            btnAuditoriums.ForeColor = UiTheme.SidebarText;
+            btnAuditoriums.Location = new Point(0, 224);
+            btnAuditoriums.Margin = new Padding(0);
+            btnAuditoriums.Name = "btnAuditoriums";
+            btnAuditoriums.Padding = new Padding(18, 0, 0, 0);
+            btnAuditoriums.Size = new Size(250, 40);
+            btnAuditoriums.TabIndex = 6;
+            btnAuditoriums.Text = "  Phòng chiếu";
+            btnAuditoriums.TextAlign = ContentAlignment.MiddleLeft;
+            btnAuditoriums.UseVisualStyleBackColor = false;
+            // 
+            // lblGroupConfig
+            // 
+            lblGroupConfig.BackColor = UiTheme.SidebarBg;
+            lblGroupConfig.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblGroupConfig.ForeColor = UiTheme.TextMuted;
+            lblGroupConfig.Location = new Point(0, 264);
+            lblGroupConfig.Margin = new Padding(0);
+            lblGroupConfig.Name = "lblGroupConfig";
+            lblGroupConfig.Padding = new Padding(18, 10, 0, 0);
+            lblGroupConfig.Size = new Size(250, 30);
+            lblGroupConfig.TabIndex = 7;
+            lblGroupConfig.Text = "CẤU HÌNH";
+            // 
+            // btnCinemaSettings
+            // 
+            btnCinemaSettings.BackColor = UiTheme.SidebarBg;
+            btnCinemaSettings.Cursor = Cursors.Hand;
+            btnCinemaSettings.FlatAppearance.BorderSize = 0;
+            btnCinemaSettings.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnCinemaSettings.FlatStyle = FlatStyle.Flat;
+            btnCinemaSettings.Font = new Font("Segoe UI", 10F);
+            btnCinemaSettings.ForeColor = UiTheme.SidebarText;
+            btnCinemaSettings.Location = new Point(0, 294);
+            btnCinemaSettings.Margin = new Padding(0);
+            btnCinemaSettings.Name = "btnCinemaSettings";
+            btnCinemaSettings.Padding = new Padding(18, 0, 0, 0);
+            btnCinemaSettings.Size = new Size(250, 40);
+            btnCinemaSettings.TabIndex = 8;
+            btnCinemaSettings.Text = "  Cấu hình rạp";
+            btnCinemaSettings.TextAlign = ContentAlignment.MiddleLeft;
+            btnCinemaSettings.UseVisualStyleBackColor = false;
+            // 
+            // btnPolicy
+            // 
+            btnPolicy.BackColor = UiTheme.SidebarBg;
+            btnPolicy.Cursor = Cursors.Hand;
+            btnPolicy.FlatAppearance.BorderSize = 0;
+            btnPolicy.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnPolicy.FlatStyle = FlatStyle.Flat;
+            btnPolicy.Font = new Font("Segoe UI", 10F);
+            btnPolicy.ForeColor = UiTheme.SidebarText;
+            btnPolicy.Location = new Point(0, 334);
+            btnPolicy.Margin = new Padding(0);
+            btnPolicy.Name = "btnPolicy";
+            btnPolicy.Padding = new Padding(18, 0, 0, 0);
+            btnPolicy.Size = new Size(250, 40);
+            btnPolicy.TabIndex = 9;
+            btnPolicy.Text = "  Chính sách rạp";
+            btnPolicy.TextAlign = ContentAlignment.MiddleLeft;
+            btnPolicy.UseVisualStyleBackColor = false;
+            // 
+            // btnIntegrations
+            // 
+            btnIntegrations.BackColor = UiTheme.SidebarBg;
+            btnIntegrations.Cursor = Cursors.Hand;
+            btnIntegrations.FlatAppearance.BorderSize = 0;
+            btnIntegrations.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnIntegrations.FlatStyle = FlatStyle.Flat;
+            btnIntegrations.Font = new Font("Segoe UI", 10F);
+            btnIntegrations.ForeColor = UiTheme.SidebarText;
+            btnIntegrations.Location = new Point(0, 374);
+            btnIntegrations.Margin = new Padding(0);
+            btnIntegrations.Name = "btnIntegrations";
+            btnIntegrations.Padding = new Padding(18, 0, 0, 0);
+            btnIntegrations.Size = new Size(250, 40);
+            btnIntegrations.TabIndex = 10;
+            btnIntegrations.Text = "  Hệ thống && API";
+            btnIntegrations.TextAlign = ContentAlignment.MiddleLeft;
+            btnIntegrations.UseVisualStyleBackColor = false;
+            // 
+            // lblGroupMonitor
+            // 
+            lblGroupMonitor.BackColor = UiTheme.SidebarBg;
+            lblGroupMonitor.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblGroupMonitor.ForeColor = UiTheme.TextMuted;
+            lblGroupMonitor.Location = new Point(0, 414);
+            lblGroupMonitor.Margin = new Padding(0);
+            lblGroupMonitor.Name = "lblGroupMonitor";
+            lblGroupMonitor.Padding = new Padding(18, 10, 0, 0);
+            lblGroupMonitor.Size = new Size(250, 30);
+            lblGroupMonitor.TabIndex = 11;
+            lblGroupMonitor.Text = "GIÁM SÁT";
+            // 
+            // btnErrorLog
+            // 
+            btnErrorLog.BackColor = UiTheme.SidebarBg;
+            btnErrorLog.Cursor = Cursors.Hand;
+            btnErrorLog.FlatAppearance.BorderSize = 0;
+            btnErrorLog.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnErrorLog.FlatStyle = FlatStyle.Flat;
+            btnErrorLog.Font = new Font("Segoe UI", 10F);
+            btnErrorLog.ForeColor = UiTheme.SidebarText;
+            btnErrorLog.Location = new Point(0, 444);
+            btnErrorLog.Margin = new Padding(0);
+            btnErrorLog.Name = "btnErrorLog";
+            btnErrorLog.Padding = new Padding(18, 0, 0, 0);
+            btnErrorLog.Size = new Size(250, 40);
+            btnErrorLog.TabIndex = 12;
+            btnErrorLog.Text = "  Nhật ký lỗi";
+            btnErrorLog.TextAlign = ContentAlignment.MiddleLeft;
+            btnErrorLog.UseVisualStyleBackColor = false;
+            // 
+            // btnAuditLog
+            // 
+            btnAuditLog.BackColor = UiTheme.SidebarBg;
+            btnAuditLog.Cursor = Cursors.Hand;
+            btnAuditLog.FlatAppearance.BorderSize = 0;
+            btnAuditLog.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnAuditLog.FlatStyle = FlatStyle.Flat;
+            btnAuditLog.Font = new Font("Segoe UI", 10F);
+            btnAuditLog.ForeColor = UiTheme.SidebarText;
+            btnAuditLog.Location = new Point(0, 484);
+            btnAuditLog.Margin = new Padding(0);
+            btnAuditLog.Name = "btnAuditLog";
+            btnAuditLog.Padding = new Padding(18, 0, 0, 0);
+            btnAuditLog.Size = new Size(250, 40);
+            btnAuditLog.TabIndex = 13;
+            btnAuditLog.Text = "  Nhật ký hoạt động";
+            btnAuditLog.TextAlign = ContentAlignment.MiddleLeft;
+            btnAuditLog.UseVisualStyleBackColor = false;
+            // 
+            // btnShiftApproval
+            // 
+            btnShiftApproval.BackColor = UiTheme.SidebarBg;
+            btnShiftApproval.Cursor = Cursors.Hand;
+            btnShiftApproval.FlatAppearance.BorderSize = 0;
+            btnShiftApproval.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnShiftApproval.FlatStyle = FlatStyle.Flat;
+            btnShiftApproval.Font = new Font("Segoe UI", 10F);
+            btnShiftApproval.ForeColor = UiTheme.SidebarText;
+            btnShiftApproval.Location = new Point(0, 524);
+            btnShiftApproval.Margin = new Padding(0);
+            btnShiftApproval.Name = "btnShiftApproval";
+            btnShiftApproval.Padding = new Padding(18, 0, 0, 0);
+            btnShiftApproval.Size = new Size(250, 40);
+            btnShiftApproval.TabIndex = 14;
+            btnShiftApproval.Text = "  Duyệt ca";
+            btnShiftApproval.TextAlign = ContentAlignment.MiddleLeft;
+            btnShiftApproval.UseVisualStyleBackColor = false;
+            // 
+            // btnVnpay
+            // 
+            btnVnpay.BackColor = UiTheme.SidebarBg;
+            btnVnpay.Cursor = Cursors.Hand;
+            btnVnpay.FlatAppearance.BorderSize = 0;
+            btnVnpay.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnVnpay.FlatStyle = FlatStyle.Flat;
+            btnVnpay.Font = new Font("Segoe UI", 10F);
+            btnVnpay.ForeColor = UiTheme.SidebarText;
+            btnVnpay.Location = new Point(0, 564);
+            btnVnpay.Margin = new Padding(0);
+            btnVnpay.Name = "btnVnpay";
+            btnVnpay.Padding = new Padding(18, 0, 0, 0);
+            btnVnpay.Size = new Size(250, 40);
+            btnVnpay.TabIndex = 15;
+            btnVnpay.Text = "  Đối soát VNPAY";
+            btnVnpay.TextAlign = ContentAlignment.MiddleLeft;
+            btnVnpay.UseVisualStyleBackColor = false;
+            // 
+            // btnVnpayLegacy
+            // 
+            btnVnpayLegacy.BackColor = UiTheme.SidebarBg;
+            btnVnpayLegacy.Cursor = Cursors.Hand;
+            btnVnpayLegacy.FlatAppearance.BorderSize = 0;
+            btnVnpayLegacy.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnVnpayLegacy.FlatStyle = FlatStyle.Flat;
+            btnVnpayLegacy.Font = new Font("Segoe UI", 10F);
+            btnVnpayLegacy.ForeColor = UiTheme.SidebarText;
+            btnVnpayLegacy.Location = new Point(0, 604);
+            btnVnpayLegacy.Margin = new Padding(0);
+            btnVnpayLegacy.Name = "btnVnpayLegacy";
+            btnVnpayLegacy.Padding = new Padding(18, 0, 0, 0);
+            btnVnpayLegacy.Size = new Size(250, 40);
+            btnVnpayLegacy.TabIndex = 16;
+            btnVnpayLegacy.Text = "  Đối soát đơn Web cũ";
+            btnVnpayLegacy.TextAlign = ContentAlignment.MiddleLeft;
+            btnVnpayLegacy.UseVisualStyleBackColor = false;
+            // 
+            // btnRefunds
+            // 
+            btnRefunds.BackColor = UiTheme.SidebarBg;
+            btnRefunds.Cursor = Cursors.Hand;
+            btnRefunds.FlatAppearance.BorderSize = 0;
+            btnRefunds.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnRefunds.FlatStyle = FlatStyle.Flat;
+            btnRefunds.Font = new Font("Segoe UI", 10F);
+            btnRefunds.ForeColor = UiTheme.SidebarText;
+            btnRefunds.Location = new Point(0, 644);
+            btnRefunds.Margin = new Padding(0);
+            btnRefunds.Name = "btnRefunds";
+            btnRefunds.Padding = new Padding(18, 0, 0, 0);
+            btnRefunds.Size = new Size(250, 40);
+            btnRefunds.TabIndex = 17;
+            btnRefunds.Text = "  Duyệt hoàn tiền";
+            btnRefunds.TextAlign = ContentAlignment.MiddleLeft;
+            btnRefunds.UseVisualStyleBackColor = false;
+            // 
+            // lblGroupDatabase
+            // 
+            lblGroupDatabase.BackColor = UiTheme.SidebarBg;
+            lblGroupDatabase.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblGroupDatabase.ForeColor = UiTheme.TextMuted;
+            lblGroupDatabase.Location = new Point(0, 684);
+            lblGroupDatabase.Margin = new Padding(0);
+            lblGroupDatabase.Name = "lblGroupDatabase";
+            lblGroupDatabase.Padding = new Padding(18, 10, 0, 0);
+            lblGroupDatabase.Size = new Size(250, 30);
+            lblGroupDatabase.TabIndex = 18;
+            lblGroupDatabase.Text = "CƠ SỞ DỮ LIỆU";
+            // 
+            // btnBackup
+            // 
+            btnBackup.BackColor = UiTheme.SidebarBg;
+            btnBackup.Cursor = Cursors.Hand;
+            btnBackup.FlatAppearance.BorderSize = 0;
+            btnBackup.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnBackup.FlatStyle = FlatStyle.Flat;
+            btnBackup.Font = new Font("Segoe UI", 10F);
+            btnBackup.ForeColor = UiTheme.SidebarText;
+            btnBackup.Location = new Point(0, 714);
+            btnBackup.Margin = new Padding(0);
+            btnBackup.Name = "btnBackup";
+            btnBackup.Padding = new Padding(18, 0, 0, 0);
+            btnBackup.Size = new Size(250, 40);
+            btnBackup.TabIndex = 19;
+            btnBackup.Text = "  Sao lưu && phục hồi";
+            btnBackup.TextAlign = ContentAlignment.MiddleLeft;
+            btnBackup.UseVisualStyleBackColor = false;
+            // 
+            // btnMaintenance
+            // 
+            btnMaintenance.BackColor = UiTheme.SidebarBg;
+            btnMaintenance.Cursor = Cursors.Hand;
+            btnMaintenance.FlatAppearance.BorderSize = 0;
+            btnMaintenance.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
+            btnMaintenance.FlatStyle = FlatStyle.Flat;
+            btnMaintenance.Font = new Font("Segoe UI", 10F);
+            btnMaintenance.ForeColor = UiTheme.SidebarText;
+            btnMaintenance.Location = new Point(0, 754);
+            btnMaintenance.Margin = new Padding(0);
+            btnMaintenance.Name = "btnMaintenance";
+            btnMaintenance.Padding = new Padding(18, 0, 0, 0);
+            btnMaintenance.Size = new Size(250, 40);
+            btnMaintenance.TabIndex = 20;
+            btnMaintenance.Text = "  Bảo trì dữ liệu";
+            btnMaintenance.TextAlign = ContentAlignment.MiddleLeft;
+            btnMaintenance.UseVisualStyleBackColor = false;
+            // 
             // bottomBox
-            //
-            this.bottomBox.BackColor = UiTheme.SidebarBg;
-            this.bottomBox.Controls.Add(this.lblBottomStatus);
-            this.bottomBox.Controls.Add(this.lblBottomTitle);
-            this.bottomBox.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.bottomBox.Location = new System.Drawing.Point(0, 746);
-            this.bottomBox.Name = "bottomBox";
-            this.bottomBox.Padding = new System.Windows.Forms.Padding(14, 10, 14, 10);
-            this.bottomBox.Size = new System.Drawing.Size(250, 74);
-            this.bottomBox.TabIndex = 2;
-            //
-            // lblBottomTitle
-            //
-            this.lblBottomTitle.Dock = System.Windows.Forms.DockStyle.Top;
-            this.lblBottomTitle.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
-            this.lblBottomTitle.ForeColor = UiTheme.CardBg;
-            this.lblBottomTitle.Location = new System.Drawing.Point(14, 10);
-            this.lblBottomTitle.Name = "lblBottomTitle";
-            this.lblBottomTitle.Size = new System.Drawing.Size(222, 24);
-            this.lblBottomTitle.TabIndex = 0;
-            this.lblBottomTitle.Text = "Quản trị hệ thống";
-            //
+            // 
+            bottomBox.BackColor = Color.FromArgb(30, 41, 59);
+            bottomBox.Controls.Add(lblBottomStatus);
+            bottomBox.Controls.Add(lblBottomTitle);
+            bottomBox.Dock = DockStyle.Bottom;
+            bottomBox.Location = new Point(0, 746);
+            bottomBox.Name = "bottomBox";
+            bottomBox.Padding = new Padding(14, 10, 14, 10);
+            bottomBox.Size = new Size(250, 74);
+            bottomBox.TabIndex = 2;
+            // 
             // lblBottomStatus
-            //
-            this.lblBottomStatus.Dock = System.Windows.Forms.DockStyle.Top;
-            this.lblBottomStatus.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this.lblBottomStatus.ForeColor = UiTheme.Success;
-            this.lblBottomStatus.Location = new System.Drawing.Point(14, 34);
-            this.lblBottomStatus.Name = "lblBottomStatus";
-            this.lblBottomStatus.Size = new System.Drawing.Size(222, 20);
-            this.lblBottomStatus.TabIndex = 1;
-            this.lblBottomStatus.Text = "● Đã đăng nhập (Admin)";
-            //
+            // 
+            lblBottomStatus.Dock = DockStyle.Top;
+            lblBottomStatus.Font = new Font("Segoe UI", 8.5F);
+            lblBottomStatus.ForeColor = Color.FromArgb(22, 163, 74);
+            lblBottomStatus.Location = new Point(14, 34);
+            lblBottomStatus.Name = "lblBottomStatus";
+            lblBottomStatus.Size = new Size(222, 20);
+            lblBottomStatus.TabIndex = 1;
+            lblBottomStatus.Text = "● Đã đăng nhập (Admin)";
+            // 
+            // lblBottomTitle
+            // 
+            lblBottomTitle.Dock = DockStyle.Top;
+            lblBottomTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            lblBottomTitle.ForeColor = Color.White;
+            lblBottomTitle.Location = new Point(14, 10);
+            lblBottomTitle.Name = "lblBottomTitle";
+            lblBottomTitle.Size = new Size(222, 24);
+            lblBottomTitle.TabIndex = 0;
+            lblBottomTitle.Text = "Quản trị hệ thống";
+            // 
+            // brand
+            // 
+            brand.BackColor = Color.FromArgb(30, 41, 59);
+            brand.Controls.Add(lblBrand);
+            brand.Controls.Add(picBrand);
+            brand.Dock = DockStyle.Top;
+            brand.Location = new Point(0, 0);
+            brand.Name = "brand";
+            brand.Size = new Size(250, 70);
+            brand.TabIndex = 0;
+            // 
+            // lblBrand
+            // 
+            lblBrand.Font = new Font("Segoe UI", 12.5F, FontStyle.Bold);
+            lblBrand.ForeColor = Color.FromArgb(241, 245, 249);
+            lblBrand.Location = new Point(62, 12);
+            lblBrand.Name = "lblBrand";
+            lblBrand.Size = new Size(176, 46);
+            lblBrand.TabIndex = 1;
+            lblBrand.Text = "STORYLINE";
+            lblBrand.TextAlign = ContentAlignment.MiddleLeft;
+            // 
+            // picBrand
+            // 
+            picBrand.AccessibleName = "Logo STORYLINE";
+            picBrand.Location = new Point(14, 12);
+            picBrand.Name = "picBrand";
+            picBrand.Size = new Size(46, 46);
+            picBrand.SizeMode = PictureBoxSizeMode.Zoom;
+            picBrand.TabIndex = 0;
+            picBrand.TabStop = false;
+            // 
             // topbar
-            //
-            this.topbar.BackColor = UiTheme.CardBg;
-            this.topbar.Controls.Add(this.lnkLogout);
-            this.topbar.Controls.Add(this.lblClock);
-            this.topbar.Controls.Add(this.lblUser);
-            this.topbar.Controls.Add(this.lblTitle);
-            this.topbar.Dock = System.Windows.Forms.DockStyle.Top;
-            this.topbar.Location = new System.Drawing.Point(250, 0);
-            this.topbar.Name = "topbar";
-            this.topbar.Size = new System.Drawing.Size(1150, 58);
-            this.topbar.TabIndex = 1;
-            //
-            // lblTitle
-            //
-            this.lblTitle.AutoSize = true;
-            this.lblTitle.Font = new System.Drawing.Font("Segoe UI", 13F, System.Drawing.FontStyle.Bold);
-            this.lblTitle.ForeColor = UiTheme.TextMain;
-            this.lblTitle.Location = new System.Drawing.Point(24, 16);
-            this.lblTitle.Name = "lblTitle";
-            this.lblTitle.TabIndex = 0;
-            this.lblTitle.Text = "Quản trị hệ thống";
-            //
-            // lblUser
-            //
-            this.lblUser.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            this.lblUser.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this.lblUser.ForeColor = UiTheme.TextMain;
-            this.lblUser.Location = new System.Drawing.Point(640, 19);
-            this.lblUser.Name = "lblUser";
-            this.lblUser.Size = new System.Drawing.Size(280, 20);
-            this.lblUser.TabIndex = 1;
-            this.lblUser.Text = "Admin • ADMIN";
-            this.lblUser.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            //
-            // lblClock
-            //
-            this.lblClock.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            this.lblClock.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.lblClock.ForeColor = UiTheme.TextMuted;
-            this.lblClock.Location = new System.Drawing.Point(930, 19);
-            this.lblClock.Name = "lblClock";
-            this.lblClock.Size = new System.Drawing.Size(110, 20);
-            this.lblClock.TabIndex = 2;
-            this.lblClock.Text = "00:00:00";
-            this.lblClock.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            //
+            // 
+            topbar.BackColor = Color.White;
+            topbar.Controls.Add(lnkLogout);
+            topbar.Controls.Add(lblClock);
+            topbar.Controls.Add(lblUser);
+            topbar.Controls.Add(lblTitle);
+            topbar.Dock = DockStyle.Top;
+            topbar.Location = new Point(250, 0);
+            topbar.Name = "topbar";
+            topbar.Size = new Size(1150, 58);
+            topbar.TabIndex = 1;
+            // 
             // lnkLogout
-            //
-            this.lnkLogout.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            this.lnkLogout.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.lnkLogout.LinkColor = UiTheme.TextMain;
-            this.lnkLogout.Location = new System.Drawing.Point(1045, 19);
-            this.lnkLogout.Name = "lnkLogout";
-            this.lnkLogout.Size = new System.Drawing.Size(90, 20);
-            this.lnkLogout.TabIndex = 3;
-            this.lnkLogout.TabStop = true;
-            this.lnkLogout.Text = "→ Đăng xuất";
-            this.lnkLogout.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            //
+            // 
+            lnkLogout.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            lnkLogout.Font = new Font("Segoe UI", 9.5F);
+            lnkLogout.LinkColor = Color.FromArgb(15, 23, 42);
+            lnkLogout.Location = new Point(1045, 19);
+            lnkLogout.Name = "lnkLogout";
+            lnkLogout.Size = new Size(90, 20);
+            lnkLogout.TabIndex = 3;
+            lnkLogout.TabStop = true;
+            lnkLogout.Text = "→ Đăng xuất";
+            lnkLogout.TextAlign = ContentAlignment.MiddleCenter;
+            // 
+            // lblClock
+            // 
+            lblClock.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            lblClock.Font = new Font("Segoe UI", 9.5F);
+            lblClock.ForeColor = Color.FromArgb(100, 116, 139);
+            lblClock.Location = new Point(930, 19);
+            lblClock.Name = "lblClock";
+            lblClock.Size = new Size(110, 20);
+            lblClock.TabIndex = 2;
+            lblClock.Text = "00:00:00";
+            lblClock.TextAlign = ContentAlignment.MiddleCenter;
+            // 
+            // lblUser
+            // 
+            lblUser.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            lblUser.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            lblUser.ForeColor = Color.FromArgb(15, 23, 42);
+            lblUser.Location = new Point(640, 19);
+            lblUser.Name = "lblUser";
+            lblUser.Size = new Size(280, 20);
+            lblUser.TabIndex = 1;
+            lblUser.Text = "Admin • ADMIN";
+            lblUser.TextAlign = ContentAlignment.MiddleRight;
+            // 
+            // lblTitle
+            // 
+            lblTitle.AutoSize = true;
+            lblTitle.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
+            lblTitle.ForeColor = Color.FromArgb(15, 23, 42);
+            lblTitle.Location = new Point(24, 16);
+            lblTitle.Name = "lblTitle";
+            lblTitle.Size = new Size(197, 30);
+            lblTitle.TabIndex = 0;
+            lblTitle.Text = "Quản trị hệ thống";
+            // 
             // contentHost
-            //
-            this.contentHost.BackColor = UiTheme.MainBg;
-            this.contentHost.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.contentHost.Location = new System.Drawing.Point(250, 58);
-            this.contentHost.Name = "contentHost";
-            this.contentHost.Padding = new System.Windows.Forms.Padding(24);
-            this.contentHost.Size = new System.Drawing.Size(1150, 740);
-            this.contentHost.TabIndex = 0;
-            //
+            // 
+            contentHost.BackColor = Color.FromArgb(241, 245, 249);
+            contentHost.Dock = DockStyle.Fill;
+            contentHost.Location = new Point(250, 58);
+            contentHost.Name = "contentHost";
+            contentHost.Padding = new Padding(24);
+            contentHost.Size = new Size(1150, 736);
+            contentHost.TabIndex = 0;
+            // 
             // statusStrip
-            //
-            this.statusStrip.BackColor = UiTheme.CardBg;
-            this.statusStrip.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.lblStatusLeft,
-            this.lblStatusRight});
-            this.statusStrip.Location = new System.Drawing.Point(250, 798);
-            this.statusStrip.Name = "statusStrip";
-            this.statusStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.System;
-            this.statusStrip.Size = new System.Drawing.Size(1150, 22);
-            this.statusStrip.SizingGrip = false;
-            this.statusStrip.TabIndex = 3;
-            //
+            // 
+            statusStrip.BackColor = Color.White;
+            statusStrip.ImageScalingSize = new Size(20, 20);
+            statusStrip.Items.AddRange(new ToolStripItem[] { lblStatusLeft, lblStatusRight });
+            statusStrip.Location = new Point(250, 794);
+            statusStrip.Name = "statusStrip";
+            statusStrip.Size = new Size(1150, 26);
+            statusStrip.SizingGrip = false;
+            statusStrip.TabIndex = 3;
+            // 
             // lblStatusLeft
-            //
-            this.lblStatusLeft.ForeColor = UiTheme.TextMuted;
-            this.lblStatusLeft.Name = "lblStatusLeft";
-            this.lblStatusLeft.Text = "Tài khoản: Admin";
-            //
+            // 
+            lblStatusLeft.ForeColor = Color.FromArgb(100, 116, 139);
+            lblStatusLeft.Name = "lblStatusLeft";
+            lblStatusLeft.Size = new Size(122, 20);
+            lblStatusLeft.Text = "Tài khoản: Admin";
+            // 
             // lblStatusRight
-            //
-            this.lblStatusRight.ForeColor = UiTheme.TextMuted;
-            this.lblStatusRight.Name = "lblStatusRight";
-            this.lblStatusRight.Spring = true;
-            this.lblStatusRight.Text = "Phiên bản 1.0";
-            this.lblStatusRight.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            //
+            // 
+            lblStatusRight.ForeColor = Color.FromArgb(100, 116, 139);
+            lblStatusRight.Name = "lblStatusRight";
+            lblStatusRight.Size = new Size(1013, 20);
+            lblStatusRight.Spring = true;
+            lblStatusRight.Text = "Phiên bản 1.0";
+            lblStatusRight.TextAlign = ContentAlignment.MiddleRight;
+            // 
             // clockTimer
-            //
-            this.clockTimer.Interval = 1000;
-            //
+            // 
+            clockTimer.Interval = 1000;
+            // 
             // AdminForm
-            //
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = UiTheme.MainBg;
-            this.ClientSize = new System.Drawing.Size(1400, 820);
-            this.Controls.Add(this.contentHost);
-            this.Controls.Add(this.statusStrip);
-            this.Controls.Add(this.topbar);
-            this.Controls.Add(this.sidebar);
-            // WinForms docking: higher index docks first, index 0 docks last (Fill).
-            this.Controls.SetChildIndex(this.sidebar, 3);
-            this.Controls.SetChildIndex(this.topbar, 2);
-            this.Controls.SetChildIndex(this.statusStrip, 1);
-            this.Controls.SetChildIndex(this.contentHost, 0);
-            this.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.KeyPreview = true;
-            this.MinimumSize = new System.Drawing.Size(1280, 760);
-            this.Name = "AdminForm";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "STORYLINE · Quản trị hệ thống";
-            this.WindowState = System.Windows.Forms.FormWindowState.Maximized;
-            this.sidebar.ResumeLayout(false);
-            this.brand.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)this.picBrand).EndInit();
-            this.bottomBox.ResumeLayout(false);
-            this.topbar.ResumeLayout(false);
-            this.topbar.PerformLayout();
-            this.statusStrip.ResumeLayout(false);
-            this.statusStrip.PerformLayout();
-            this.ResumeLayout(false);
-            this.PerformLayout();
+            // 
+            AutoScaleDimensions = new SizeF(9F, 21F);
+            AutoScaleMode = AutoScaleMode.Font;
+            BackColor = Color.FromArgb(241, 245, 249);
+            ClientSize = new Size(1400, 820);
+            Controls.Add(contentHost);
+            Controls.Add(statusStrip);
+            Controls.Add(topbar);
+            Controls.Add(sidebar);
+            Font = new Font("Segoe UI", 9.5F);
+            KeyPreview = true;
+            MinimumSize = new Size(1280, 760);
+            Name = "AdminForm";
+            StartPosition = FormStartPosition.CenterScreen;
+            Text = "STORYLINE · Quản trị hệ thống";
+            WindowState = FormWindowState.Maximized;
+            menuPanel.ResumeLayout(false);
+            sidebar.ResumeLayout(false);
+            bottomBox.ResumeLayout(false);
+            brand.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)picBrand).EndInit();
+            topbar.ResumeLayout(false);
+            topbar.PerformLayout();
+            statusStrip.ResumeLayout(false);
+            statusStrip.PerformLayout();
+            ResumeLayout(false);
+            PerformLayout();
         }
     }
 }

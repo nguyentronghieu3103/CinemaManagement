@@ -55,6 +55,7 @@ namespace Cinema.WinForms.Forms
             // 
             pnlLogin.BackColor = Color.White;
             pnlLogin.Controls.Add(pnlBrand);
+            pnlLogin.Controls.Add(btnLogin);
             pnlLogin.Controls.Add(lblTitle);
             pnlLogin.Controls.Add(lblUsername);
             pnlLogin.Controls.Add(pnlUsername);
@@ -63,7 +64,6 @@ namespace Cinema.WinForms.Forms
             pnlLogin.Controls.Add(btnTogglePassword);
             pnlLogin.Controls.Add(lnkForgotPassword);
             pnlLogin.Controls.Add(lblError);
-            pnlLogin.Controls.Add(btnLogin);
             pnlLogin.Controls.Add(btnExit);
             pnlLogin.Location = new Point(32, 22);
             pnlLogin.Name = "pnlLogin";

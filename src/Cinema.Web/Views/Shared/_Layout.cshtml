@@ -1,4 +1,6 @@
+@inject Cinema.Web.Services.BrandingStore Branding
 @{
+    var logoUrl = Branding.LogoUrl() ?? Url.Content("~/images/storyline_logo.png");
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "Home";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
 }
@@ -14,7 +16,7 @@
     <meta property="og:title" content="@ViewData["Title"] - Storyline Cinema" />
     <meta property="og:description" content="@(ViewData["MetaDescription"] ?? "Trải nghiệm đặt vé xem phim 3D 360° & Dolby Atmos tại Storyline Cinema.")" />
     <meta property="og:image" content="/images/fpv/fpv-center.jpg" />
-    <link rel="icon" type="image/png" href="~/images/storyline_logo.png" />
+    <link rel="icon" href="@logoUrl" />
 
     <script>
         (function () {
@@ -37,7 +39,7 @@
         <nav class="navbar navbar-expand-xl cinema-navbar">
             <div class="container-xl">
                 <a class="brand-link" href="/">
-                    <img src="~/images/storyline_logo.png" alt="" class="brand-logo" />
+                    <img src="@logoUrl" alt="" class="brand-logo" />
                     <span class="brand-name text-uppercase" data-cinema-name>Storyline Cinema</span>
                 </a>
 
@@ -144,7 +146,7 @@
                 <div class="row g-4">
                     <div class="col-lg-4 col-md-6">
                         <div class="d-flex align-items-center gap-2 mb-3">
-                            <img src="~/images/storyline_logo.png" alt="" style="width: 38px; height: 38px; object-fit: contain;" />
+                            <img src="@logoUrl" alt="" style="width: 38px; height: 38px; object-fit: contain;" />
                             <div>
                                 <div class="fw-extrabold text-primary-theme text-uppercase text-break" data-cinema-name>Storyline Cinema</div>
                                 <div class="small text-muted-theme">2D · 3D · Dolby Atmos 7.1</div>

@@ -7,44 +7,36 @@ namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>
 /// Khung chung của mọi màn hình Admin: tiêu đề trang + ngày ở trên, vùng nội dung (Body) bên dưới.
-/// Lớp con dựng giao diện trong constructor và nạp dữ liệu trong LoadDataAsync (chạy một lần khi hiện).
+/// Bố cục nằm trong các file .Designer.cs (sửa bằng cửa sổ Design). Lớp con nối sự kiện trong constructor và nạp dữ liệu trong LoadDataAsync (chạy một lần khi hiện).
 /// </summary>
-internal class AdminView : UserControl
+internal partial class AdminView : UserControl
 {
     private bool loaded;
+    private string pageTitle = "";
 
     // WinForms Designer tạo lớp cơ sở trước khi nạp giao diện kế thừa.
-    public AdminView() : this(string.Empty)
+    public AdminView()
     {
-    }
-
-    protected AdminView(string title)
-    {
-        BackColor = UiTheme.MainBg;
+        InitializeComponent();
         Dock = DockStyle.Fill;
-        Font = UiTheme.Body;
-
-        Body = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.MainBg };
-        var header = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = UiTheme.MainBg };
-        header.Controls.Add(new Label
-        {
-            Text = title.ToUpperInvariant(), Font = UiTheme.H2, ForeColor = UiTheme.TextMain, AutoSize = true,
-            Location = new Point(0, 6), UseMnemonic = false
-        });
-        var date = new Label
-        {
-            Text = DateTime.Now.ToString("dd/MM/yyyy"), Font = UiTheme.Small, ForeColor = UiTheme.TextMuted,
-            AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right
-        };
-        header.Controls.Add(date);
-        header.Resize += (_, _) => date.Location = new Point(header.Width - date.Width, 12);
-
-        Controls.Add(Body);
-        Controls.Add(header);
+        lblPageDate.Text = DateTime.Now.ToString("dd/MM/yyyy");
+        PlaceDate();
+        pageHeader.Resize += (_, _) => PlaceDate();
     }
 
-    /// <summary>Vùng nội dung bên dưới tiêu đề.</summary>
-    protected Panel Body { get; }
+    /// <summary>Tiêu đề trang, đặt được trong cửa sổ Properties; khi hiện luôn đổi sang chữ in hoa.</summary>
+    [Category("Appearance"), DefaultValue(""), Description("Tiêu đề ở đầu màn hình Admin.")]
+    public string PageTitle
+    {
+        get => pageTitle;
+        set
+        {
+            pageTitle = value ?? "";
+            lblPageTitle.Text = pageTitle.ToUpperInvariant();
+        }
+    }
+
+    private void PlaceDate() => lblPageDate.Location = new Point(pageHeader.Width - lblPageDate.Width, 12);
 
     /// <summary>Phím tắt F2 = nút lưu chính của màn hình (nếu có).</summary>
     protected Button? SaveShortcut { get; set; }

@@ -9,60 +9,15 @@ namespace Cinema.WinForms.Features.Administration;
 /// Đặt lại mật khẩu cho tài khoản khác. Admin nhập lại mật khẩu đăng nhập của chính mình để xác thực,
 /// rồi nhập mật khẩu mới theo đúng quy tắc (danh sách điều kiện sáng dần khi gõ).
 /// </summary>
-internal sealed class AdminPasswordResetDialog : Form
+internal sealed partial class AdminPasswordResetDialog : Form
 {
-    private readonly TextBox current = new() { PlaceholderText = "Mật khẩu bạn dùng để đăng nhập tài khoản Admin" };
-    private readonly TextBox newPassword = new() { PlaceholderText = "Mật khẩu mới cho tài khoản này" };
-    private readonly TextBox confirm = new() { PlaceholderText = "Nhập lại mật khẩu mới" };
-    private readonly CheckBox mustChange = new() { Text = "Bắt buộc đổi mật khẩu ở lần đăng nhập tới", Checked = true, AutoSize = true };
-    private readonly Label ruleLength = Rule("Ít nhất 12 ký tự");
-    private readonly Label ruleUpper = Rule("Có chữ in hoa (A–Z)");
-    private readonly Label ruleLower = Rule("Có chữ thường (a–z)");
-    private readonly Label ruleDigit = Rule("Có chữ số (0–9)");
-    private readonly Label ruleMatch = Rule("Nhập lại khớp mật khẩu mới");
-    private readonly Label errCurrent = AdminUi.ErrorLabel();
-    private readonly Label errNew = AdminUi.ErrorLabel();
-    private readonly Label errConfirm = AdminUi.ErrorLabel();
-    private readonly Button ok = AdminUi.Sized(UiTheme.PrimaryButton("Đặt lại"), 110);
-
     internal AdminPasswordResetDialog(string loginName)
     {
-        Text = "Đặt lại mật khẩu";
-        Font = UiTheme.Body;
-        BackColor = UiTheme.CardBg;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterParent;
-        MaximizeBox = MinimizeBox = false;
-        ShowInTaskbar = false;
-        ClientSize = new Size(460, 520);
-        Padding = new Padding(22, 18, 22, 18);
-
-        var fields = AdminUi.FieldStack();
-        fields.Controls.Add(new Label
-        {
-            Text = $"Đặt lại mật khẩu cho tài khoản \"{loginName}\".", AutoSize = true, Font = UiTheme.H3,
-            Margin = new Padding(0, 0, 0, 6), UseMnemonic = false
-        });
-        AdminUi.AddField(fields, "1. Mật khẩu của bạn (Admin đang đăng nhập)", AdminUi.WithReveal(current));
-        fields.Controls.Add(errCurrent);
-        AdminUi.AddField(fields, "2. Mật khẩu mới", AdminUi.WithReveal(newPassword));
-        fields.Controls.Add(errNew);
-        AdminUi.AddField(fields, "3. Nhập lại mật khẩu mới", AdminUi.WithReveal(confirm));
-        fields.Controls.Add(errConfirm);
-        foreach (var rule in new[] { ruleLength, ruleUpper, ruleLower, ruleDigit, ruleMatch })
-            fields.Controls.Add(rule);
-        mustChange.Margin = new Padding(0, 10, 0, 0);
-        fields.Controls.Add(mustChange);
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, FlowDirection = FlowDirection.RightToLeft };
-        var cancel = AdminUi.Sized(UiTheme.SecondaryButton("Hủy"), 90);
-        cancel.DialogResult = DialogResult.Cancel;
-        buttons.Controls.AddRange([ok, cancel]);
-
-        Controls.Add(fields);
-        Controls.Add(buttons);
-        AcceptButton = ok;
-        CancelButton = cancel;
+        InitializeComponent();
+        lblAccount.Text = $"Đặt lại mật khẩu cho tài khoản \"{loginName}\".";
+        AdminUi.WireReveal(current, showCurrent);
+        AdminUi.WireReveal(newPassword, showNewPassword);
+        AdminUi.WireReveal(confirm, showConfirm);
 
         current.TextChanged += (_, _) => { AdminUi.SetError(errCurrent, null); UpdateRules(); };
         newPassword.TextChanged += (_, _) => { AdminUi.SetError(errNew, null); AdminUi.SetError(errConfirm, null); UpdateRules(); };
@@ -132,10 +87,4 @@ internal sealed class AdminPasswordResetDialog : Form
         rule.Text = (met ? "✔ " : "• ") + rule.Tag;
         rule.ForeColor = met ? UiTheme.Success : UiTheme.TextMuted;
     }
-
-    private static Label Rule(string text) => new()
-    {
-        Text = "• " + text, Tag = text, AutoSize = true, Font = UiTheme.Small, ForeColor = UiTheme.TextMuted,
-        Margin = new Padding(0, 4, 0, 0)
-    };
 }

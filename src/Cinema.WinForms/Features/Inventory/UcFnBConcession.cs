@@ -9,14 +9,13 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Inventory
 {
     /// <summary>
-    /// Danh mục bắp nước, giá bán, tồn kho và lịch sử nhập hàng, điều chỉnh tồn.
+    /// Danh mục bắp nước, giá bán, tồn kho, lịch sử nhập hàng, điều chỉnh tồn và tổng tiền nhập, bán, lời.
     /// Dữ liệu tự làm mới mỗi 60 giây để thấy tồn kho giảm khi nhân viên bán tại quầy;
     /// Quầy và web có công tắc bán riêng nhưng dùng chung một tồn kho.
     /// </summary>
     public partial class UcFnBConcession : UserControl
     {
         private const string AllSuppliers = "Tất cả nhà cung cấp";
-        private const int ReceiptHistorySize = 200;
         private const int LowStockThreshold = 10;
 
         private readonly InternalManagerApiClient? api;
@@ -36,7 +35,8 @@ namespace Cinema.WinForms.Features.Inventory
             Name = "colMAdjust", HeaderText = "", Text = "Sửa tồn", UseColumnTextForButtonValue = true, FillWeight = 65
         };
         private ManagerProductRow[] products = Array.Empty<ManagerProductRow>();
-        private ManagerReceiptRow[] receipts = Array.Empty<ManagerReceiptRow>();
+        private ManagerStockHistory history = new(Array.Empty<ManagerReceiptRow>(), false);
+        private bool clearingHistoryFilter;
         private bool loading;
         private bool reloadPending;
         private bool rebuildingSuppliers;
@@ -77,7 +77,6 @@ namespace Cinema.WinForms.Features.Inventory
             gridMenu.Columns.Insert(colMEdit.Index, colMAtPos);
             gridMenu.Columns.Insert(colMEdit.Index, colMOnline);
             gridMenu.Columns.Add(colMAdjust);
-            gridHist.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ghi chú", ReadOnly = true, FillWeight = 140 });
             colMSupplier.FillWeight = 95;
             btnAddImport.Enabled = false;
 
@@ -92,10 +91,25 @@ namespace Cinema.WinForms.Features.Inventory
             Controls.AddRange(new Control[] { cboCategory, cboSaleState, txtSearch });
             cboCategory.SelectedIndexChanged += (_, _) => RenderMenu();
             cboSaleState.SelectedIndexChanged += (_, _) => RenderMenu();
-            txtSearch.TextChanged += (_, _) =>
+            txtSearch.TextChanged += (_, _) => RenderMenu();
+            // Lịch Sử Kho có bộ lọc riêng, nên ẩn bộ lọc món ở trên để không tưởng nhầm là lọc được lịch sử.
+            tabs.SelectedIndexChanged += (_, _) =>
             {
-                RenderMenu();
-                RenderReceipts();
+                foreach (var control in new Control[] { lblSupplier, cboSupplier, cboCategory, cboSaleState, txtSearch })
+                    control.Visible = tabs.SelectedTab != tabHist;
+            };
+
+            cboHistKind.Items.Add("Tất cả loại");
+            cboHistKind.Items.AddRange(ManagerStockEntryKind.All.Select(ManagerStockEntryKind.Display).ToArray<object>());
+            cboHistKind.SelectedIndex = 0;
+            txtHistSearch.TextChanged += (_, _) => RenderReceipts();
+            cboHistKind.SelectedIndexChanged += async (_, _) => await ReloadHistoryAsync();
+            dtpHistFrom.ValueChanged += async (_, _) => await ReloadHistoryAsync();
+            dtpHistTo.ValueChanged += async (_, _) => await ReloadHistoryAsync();
+            btnHistClear.Click += async (_, _) =>
+            {
+                ClearHistoryFilter();
+                await ReloadHistoryAsync();
             };
             cboSupplier.SelectedIndexChanged += (_, _) =>
             {
@@ -118,6 +132,12 @@ namespace Cinema.WinForms.Features.Inventory
                     await AdjustAsync(product);
             };
             gridMenu.CellFormatting += FormatMenuCell;
+            gridHist.CellContentClick += async (_, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == colHEdit.Index &&
+                    gridHist.Rows[e.RowIndex].Tag is ManagerReceiptRow { Kind: ManagerStockEntryKind.Receipt } receipt)
+                    await EditReceiptAsync(receipt);
+            };
 
             Disposed += (_, _) =>
             {
@@ -177,16 +197,27 @@ namespace Cinema.WinForms.Features.Inventory
         {
             var productsTask = client.GetProductsAsync(null, lifetime.Token);
             var suppliersTask = client.GetSuppliersAsync(lifetime.Token);
-            var receiptsTask = client.GetReceiptsAsync(ReceiptHistorySize, lifetime.Token);
-            await Task.WhenAll(productsTask, suppliersTask, receiptsTask);
+            var historyTask = client.GetStockHistoryAsync(HistoryKind, HistoryDate(dtpHistFrom), HistoryDate(dtpHistTo), lifetime.Token);
+            var totalsTask = client.GetConcessionTotalsAsync(lifetime.Token);
+            await Task.WhenAll(productsTask, suppliersTask, historyTask, totalsTask);
             if (IsDisposed)
                 return;
 
             products = productsTask.Result;
             RenderSuppliers(suppliersTask.Result);
             RenderMenu();
-            receipts = receiptsTask.Result;
+            history = historyTask.Result;
             RenderReceipts();
+            RenderTotals(totalsTask.Result);
+        }
+
+        private void RenderTotals(ManagerConcessionTotals totals)
+        {
+            lblPurchased.Text = ManagerUi.Money(totals.Purchased);
+            lblSold.Text = ManagerUi.Money(totals.Sold);
+            lblStockValue.Text = ManagerUi.Money(totals.StockValue);
+            lblProfit.Text = ManagerUi.Money(totals.Profit);
+            lblProfit.ForeColor = totals.Profit < 0 ? UiTheme.Danger : UiTheme.Success;
         }
 
         private void RenderSuppliers(string[] suppliers)
@@ -239,21 +270,91 @@ namespace Cinema.WinForms.Features.Inventory
             lblSubtitle.AutoSize = true;
         }
 
+        private string? HistoryKind => cboHistKind.SelectedIndex > 0 ? ManagerStockEntryKind.All[cboHistKind.SelectedIndex - 1] : null;
+
+        private static DateOnly? HistoryDate(DateTimePicker picker) => picker.Checked ? DateOnly.FromDateTime(picker.Value) : null;
+
+        private async Task ReloadHistoryAsync()
+        {
+            if (clearingHistoryFilter)
+                return;
+            if (HistoryDate(dtpHistFrom) > HistoryDate(dtpHistTo))
+            {
+                lblHistCount.ForeColor = UiTheme.Danger;
+                lblHistCount.Text = "Từ ngày phải trước Đến ngày";
+                return;
+            }
+            await LoadAsync(silent: false);
+        }
+
+        private void ClearHistoryFilter()
+        {
+            clearingHistoryFilter = true;
+            try
+            {
+                txtHistSearch.Clear();
+                cboHistKind.SelectedIndex = 0;
+                dtpHistFrom.Checked = dtpHistTo.Checked = false;
+            }
+            finally
+            {
+                clearingHistoryFilter = false;
+            }
+        }
+
+        /// <summary>Vẽ lại lịch sử theo ô tìm kiếm, giữ vị trí cuộn khi tự làm mới.</summary>
         private void RenderReceipts()
         {
-            string search = SearchText;
+            string search = txtHistSearch.Text.Trim();
+            int scrollRow = Math.Max(0, gridHist.FirstDisplayedScrollingRowIndex);
             gridHist.SuspendLayout();
             gridHist.Rows.Clear();
-            foreach (var receipt in receipts.Where(item => search.Length == 0 ||
+            foreach (var receipt in history.Rows.Where(item => search.Length == 0 ||
                          Contains(item.Code, search) || Contains(item.Product, search) || Contains(item.Supplier, search) ||
-                         Contains(item.Note, search)))
+                         Contains(item.Note, search) || Contains(item.CreatedBy, search)))
             {
-                int row = gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yyyy HH:mm"), receipt.Supplier,
-                    receipt.Product, (receipt.UnitCost is null && receipt.Quantity > 0 ? "+" : string.Empty) + ManagerUi.Number(receipt.Quantity),
-                    ManagerUi.Money(receipt.Total), receipt.CreatedBy, receipt.Note ?? string.Empty);
-                gridHist.Rows[row].Cells[^1].ToolTipText = receipt.Note ?? string.Empty;
+                var (quantity, cost, total) = HistoryNumbers(receipt);
+                int index = gridHist.Rows.Add(receipt.Code, receipt.Time.ToString("dd/MM/yy HH:mm"), ManagerStockEntryKind.Display(receipt.Kind),
+                    receipt.Supplier, receipt.Product, quantity, cost, total, receipt.CreatedBy,
+                    receipt.Note ?? string.Empty, "Sửa phiếu");
+                var row = gridHist.Rows[index];
+                row.Tag = receipt;
+                foreach (DataGridViewCell cell in row.Cells)
+                    cell.ToolTipText = cell.Value?.ToString() ?? string.Empty;
+                row.Cells[colHKind.Index].Style.ForeColor = receipt.Kind switch
+                {
+                    ManagerStockEntryKind.Receipt => UiTheme.Success,
+                    ManagerStockEntryKind.Adjust => UiTheme.TextMuted,
+                    ManagerStockEntryKind.Cancelled => UiTheme.Danger,
+                    _ => UiTheme.Amber
+                };
+                // Chỉ dòng nhập hàng mới sửa được.
+                if (receipt.Kind != ManagerStockEntryKind.Receipt)
+                    row.Cells[colHEdit.Index] = new DataGridViewTextBoxCell { Value = string.Empty };
             }
+            if (scrollRow > 0 && gridHist.Rows.Count > 0)
+                gridHist.FirstDisplayedScrollingRowIndex = Math.Min(scrollRow, gridHist.Rows.Count - 1);
             gridHist.ResumeLayout();
+
+            lblHistCount.ForeColor = UiTheme.TextMuted;
+            lblHistCount.Text = gridHist.Rows.Count == 0 ? "Không có dòng nào phù hợp"
+                : $"{ManagerUi.Number(gridHist.Rows.Count)} dòng" + (history.HasMore ? ", còn dòng cũ hơn" : string.Empty);
+        }
+
+        /// <summary>
+        /// Dòng sửa phiếu ghi "cũ → mới" và tiền tăng hay giảm, không ghi tổng để khỏi cộng trùng với dòng nhập gốc.
+        /// Dòng hao hụt, kể cả dòng cũ, chỉ đổi số lượng nên giá nhập và tiền nhập ghi "Không đổi".
+        /// </summary>
+        private static (string Quantity, string Cost, string Total) HistoryNumbers(ManagerReceiptRow row)
+        {
+            if (row.Kind == ManagerStockEntryKind.Adjust)
+                return ($"{(row.Quantity < 0 ? "Giảm" : "Tăng")} {ManagerUi.Number(Math.Abs((long)row.Quantity))}", "Không đổi", "Không đổi");
+            if (row.OldQuantity is not { } oldQuantity || row.OldUnitCost is not { } oldCost)
+                return (ManagerUi.Number(row.Quantity), ManagerUi.Money(row.UnitCost), ManagerUi.Money(row.Total));
+            decimal change = (row.Total ?? 0) - oldQuantity * oldCost;
+            return (oldQuantity == row.Quantity ? ManagerUi.Number(row.Quantity) : $"{ManagerUi.Number(oldQuantity)} → {ManagerUi.Number(row.Quantity)}",
+                oldCost == row.UnitCost ? ManagerUi.Money(oldCost) : $"{ManagerUi.Number((long)oldCost)} → {ManagerUi.Money(row.UnitCost)}",
+                change == 0 ? "Không đổi" : $"{(change < 0 ? "Giảm" : "Tăng")} {ManagerUi.Money(Math.Abs(change))}");
         }
 
         private void FormatMenuCell(object? sender, DataGridViewCellFormattingEventArgs e)
@@ -277,6 +378,7 @@ namespace Cinema.WinForms.Features.Inventory
             using var modal = new ImportFnBModal(api, products, SelectedSupplier);
             if (modal.ShowDialog(FindForm()) != DialogResult.OK)
                 return;
+            ClearHistoryFilter();
             tabs.SelectedTab = tabHist;
             await LoadAsync(silent: false);
         }
@@ -320,6 +422,15 @@ namespace Cinema.WinForms.Features.Inventory
                 await LoadAsync(silent: false);
         }
 
+        private async Task EditReceiptAsync(ManagerReceiptRow receipt)
+        {
+            if (api is null)
+                return;
+            using var modal = new EditReceiptModal(api, receipt);
+            if (modal.ShowDialog(FindForm()) == DialogResult.OK || modal.ReceiptChanged)
+                await LoadAsync(silent: false);
+        }
+
         private static DataGridViewButtonColumn SaleColumn(string name, string header) => new()
         {
             Name = name, HeaderText = header, FlatStyle = FlatStyle.Flat, FillWeight = 65,
@@ -349,8 +460,12 @@ namespace Cinema.WinForms.Features.Inventory
                    (search.Length == 0 || Contains(product.Code, search) || Contains(product.Name, search));
         }
 
-        private static bool Contains(string? value, string search) =>
-            value?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true;
+        /// <summary>Tìm không phân biệt hoa thường và dấu: gõ "bap" vẫn ra "Bắp".</summary>
+        private static bool Contains(string? value, string search) => value is not null &&
+            System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(PlainD(value), PlainD(search),
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+
+        private static string PlainD(string text) => text.Replace('đ', 'd').Replace('Đ', 'D');
 
         private static bool IsOnSale(ManagerProductRow product) => product.SellsAtPos || product.SellsOnline;
     }

@@ -36,4 +36,41 @@ internal static class CinemaBranding
             }
         };
     }
+
+    /// <summary>Thay logo mặc định bằng logo Admin đã tải lên, mỗi khi cửa sổ được mở hoặc quay lại.</summary>
+    internal static void RefreshLogoOnActivation(Form form, PictureBox picture, Func<CancellationToken, Task<byte[]?>> getLogo)
+    {
+        bool loading = false;
+        byte[]? shown = null;
+        form.Activated += async (_, _) =>
+        {
+            if (loading)
+                return;
+
+            loading = true;
+            try
+            {
+                byte[]? logo = await getLogo(CancellationToken.None);
+                if (form.IsDisposed || logo is null || (shown is not null && logo.AsSpan().SequenceEqual(shown)))
+                    return;
+
+                using var stream = new MemoryStream(logo);
+                using var source = Image.FromStream(stream);
+                var old = picture.Image;
+                picture.Image = new Bitmap(source);
+                picture.SizeMode = PictureBoxSizeMode.Zoom;
+                old?.Dispose();
+                shown = logo;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ObjectDisposedException
+                                           or ArgumentException)
+            {
+                // Giữ logo đang hiện khi máy chủ không phản hồi hoặc file ảnh hỏng.
+            }
+            finally
+            {
+                loading = false;
+            }
+        };
+    }
 }

@@ -9,7 +9,7 @@ using Cinema.WinForms.Controls;
 namespace Cinema.WinForms.Features.Administration;
 
 /// <summary>Nhật ký hoạt động (audit log): ai đã làm gì, trên đối tượng nào, lúc nào.</summary>
-internal sealed class AuditLogView : AdminView
+internal sealed partial class AuditLogView : AdminView
 {
     private const int PageSize = 50;
 
@@ -57,6 +57,8 @@ internal sealed class AuditLogView : AdminView
         ("VnpayReconciled", "Đối soát VNPAY"),
         ("LegacyPaymentVerified", "Đơn Web cũ: xác nhận đã thu"),
         ("LegacyPaymentRejected", "Đơn Web cũ: xác nhận chưa thu"),
+        ("StockReceiptCorrected", "Sửa phiếu nhập bắp nước"),
+        ("StockReceiptCancelled", "Hủy dòng nhập bắp nước"),
         ("MemberUpdated", "Sửa hồ sơ thành viên"),
         ("MemberBirthDateUpdated", "Sửa ngày sinh thành viên"),
         ("MemberGenderUpdated", "Sửa giới tính thành viên"),
@@ -72,7 +74,7 @@ internal sealed class AuditLogView : AdminView
         ["Showtime"] = "Suất chiếu", ["Movie"] = "Phim", ["Distributor"] = "Nhà phát hành", ["Auditorium"] = "Phòng chiếu",
         ["UserAccount"] = "Tài khoản", ["Role"] = "Vai trò", ["CinemaSettings"] = "Cấu hình rạp", ["Shift"] = "Ca",
         ["Member"] = "Thành viên", ["Order"] = "Đơn hàng", ["Ticket"] = "Vé", ["VnpayPayment"] = "Giao dịch VNPAY",
-        ["RefundRequest"] = "Khoản hoàn", ["Database"] = "Dữ liệu"
+        ["RefundRequest"] = "Khoản hoàn", ["Database"] = "Dữ liệu", ["StockReceipt"] = "Phiếu nhập"
     };
 
     // Tên các trường trong phần chi tiết của những thao tác không ghi dạng trước/sau.
@@ -88,69 +90,20 @@ internal sealed class AuditLogView : AdminView
         ["closingNote"] = "Ghi chú bàn giao", ["reviewNote"] = "Ghi chú duyệt", ["denomination"] = "Mệnh giá", ["quantity"] = "Số lượng",
         ["releasedSeatHolds"] = "Ghế được nhả", ["cancelledStaleOrders"] = "Đơn treo đã hủy", ["path"] = "Tệp", ["filePath"] = "Tệp",
         ["finishedAt"] = "Sao lưu lúc", ["safetyBackup"] = "Bản sao lưu trước phục hồi", ["licenseStart"] = "Bản quyền từ",
-        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc"
+        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc", ["unitCost"] = "Giá nhập"
     };
 
     private readonly InternalAdminApiClient api;
-    private readonly TextBox user = new() { Width = 190, MaxLength = 100, PlaceholderText = "Tên hoặc tài khoản", Margin = new Padding(0, 6, 8, 0) };
-    private readonly DateTimePicker from = AdminUi.OptionalDate();
-    private readonly DateTimePicker to = AdminUi.OptionalDate();
-    private readonly ComboBox action = ManagerUi.FilterBox(230, ["Mọi hành động", .. KnownActions.Select(a => a.Label)]);
-    private readonly DataGridView grid = AdminUi.Grid(("time", "Giờ", 80), ("actor", "Người dùng", 70),
-        ("action", "Hành động", 90), ("entity", "Đối tượng", 120));
-    private readonly Label pageLabel = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Margin = new Padding(8, 10, 8, 0) };
-    private readonly Button prev = AdminUi.Sized(UiTheme.SecondaryButton("‹"), 40);
-    private readonly Button next = AdminUi.Sized(UiTheme.SecondaryButton("›"), 40);
-    private readonly Label actorValue = Value();
-    private readonly Label actionValue = Value();
-    private readonly Label entityValue = Value();
-    private readonly Label timeValue = Value();
-    private readonly TextBox details = new()
-    {
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Top, Height = 260,
-        Font = UiTheme.Body, BackColor = UiTheme.MainBg, BorderStyle = BorderStyle.None
-    };
-    private readonly Label refreshStatus = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Small, Margin = new Padding(8, 10, 0, 0) };
     private int page = 1;
     private int totalPages = 1;
 
-    internal AuditLogView(InternalAdminApiClient api) : base("Nhật ký hoạt động (Audit log)")
+    internal AuditLogView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
-
-        var list = AdminUi.Card();
-        var toolbar = AdminUi.Toolbar();
-        action.Margin = new Padding(0, 4, 8, 0);
-        var filter = AdminUi.Sized(UiTheme.PrimaryButton("Lọc"), 70);
-        var refresh = AdminUi.Sized(UiTheme.SecondaryButton("Làm mới"), 95);
-        toolbar.Controls.AddRange([action, user, filter, refresh]);
-        var dates = AdminUi.Toolbar();
-        foreach (var picker in new[] { from, to })
-        {
-            picker.Width = 140;
-            picker.Margin = new Padding(0, 6, 12, 0);
-        }
-        dates.Controls.AddRange([DateLabel("Từ ngày"), from, DateLabel("Đến ngày"), to, refreshStatus]);
-        action.MaxDropDownItems = 20;
-        var pager = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 0) };
-        pager.Controls.AddRange([next, pageLabel, prev]);
-        list.Controls.Add(grid);
-        list.Controls.Add(pager);
-        list.Controls.Add(dates);
-        list.Controls.Add(toolbar);
-
-        var detail = AdminUi.Card("Chi tiết thao tác", DockStyle.Right, 340);
-        var fields = AdminUi.FieldStack();
-        AdminUi.AddField(fields, "Người thực hiện", actorValue);
-        AdminUi.AddField(fields, "Hành động", actionValue);
-        AdminUi.AddField(fields, "Đối tượng", entityValue);
-        AdminUi.AddField(fields, "Thời gian", timeValue);
-        AdminUi.AddField(fields, "Dữ liệu chi tiết", details);
-        detail.Controls.Add(fields);
-
-        Body.Controls.Add(list);
-        Body.Controls.Add(AdminUi.Splitter());
-        Body.Controls.Add(detail);
+        AdminUi.DrawBorders(listCard, detailCard);
+        action.Items.AddRange(["Mọi hành động", .. KnownActions.Select(a => a.Label)]);
+        AdminUi.SelectFirst(action);
 
         filter.Click += async (_, _) => { page = 1; await ReloadAsync(); };
         user.KeyDown += async (_, e) =>

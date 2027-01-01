@@ -58,7 +58,10 @@ public sealed class AdminCatalogService(CinemaDbContext db, AuditoriumRepository
                 db.Showtimes.Count(s => s.MovieId == m.MovieId && s.StartsAtUtc > now && s.SalesStatus != "Cancelled"),
                 ManagerMovieStatus.StoppedByManager(m.ReleaseStatus, m.LicenseStatus, m.LicenseEndDate, today)))
             .ToListAsync(ct);
-        return new AdminMoviePage(rows, total, page, size);
+        var fields = await db.Movies.AsNoTracking().Select(m => m.Genre).Distinct().ToListAsync(ct);
+        var genres = fields.SelectMany(AdminMoviePage.SplitGenres)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+        return new AdminMoviePage(rows, total, page, size, genres);
     }
 
     public async Task<AdminMovieDetail> MovieAsync(int id, CancellationToken ct)

@@ -9,24 +9,15 @@ namespace Cinema.WinForms.Features.Administration;
 /// Hệ thống &amp; API ngoài: kiểm tra kết nối CSDL và trạng thái cấu hình các dịch vụ (Gemini, gửi mail, VNPay, Google, Facebook).
 /// Khóa bí mật không được gửi qua mạng tới máy khách nên chỉnh trong appsettings / user-secrets của Cinema.Web.
 /// </summary>
-internal sealed class SystemIntegrationsView : AdminView
+internal sealed partial class SystemIntegrationsView : AdminView
 {
     private readonly InternalAdminApiClient api;
-    private readonly DataGridView grid = AdminUi.Grid(("name", "Dịch vụ", 110), ("state", "Trạng thái", 60), ("detail", "Chi tiết", 220));
-    private readonly Label summary = new() { AutoSize = true, ForeColor = UiTheme.TextMuted, Font = UiTheme.Body };
 
-    internal SystemIntegrationsView(InternalAdminApiClient api) : base("Hệ thống & API ngoài")
+    internal SystemIntegrationsView(InternalAdminApiClient api)
     {
+        InitializeComponent();
         this.api = api;
-
-        var card = AdminUi.Card();
-        var toolbar = AdminUi.Toolbar();
-        var check = AdminUi.Sized(UiTheme.PrimaryButton("Kiểm tra tất cả"), 140);
-        summary.Margin = new Padding(8, 10, 0, 0);
-        toolbar.Controls.AddRange([check, summary]);
-        card.Controls.Add(grid);
-        card.Controls.Add(toolbar);
-        Body.Controls.Add(card);
+        AdminUi.DrawBorders(card);
 
         check.Click += async (_, _) => await ReloadAsync();
         SaveShortcut = check;
@@ -45,7 +36,7 @@ internal sealed class SystemIntegrationsView : AdminView
         foreach (var item in status.Items)
         {
             int index = grid.Rows.Add(item.Name, StateLabel(item.State), item.Detail);
-            grid.Rows[index].Cells["state"].Style.ForeColor = item.State switch
+            grid.Rows[index].Cells[colState.Index].Style.ForeColor = item.State switch
             {
                 "Ok" => UiTheme.Success,
                 "Error" => UiTheme.Danger,

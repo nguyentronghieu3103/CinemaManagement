@@ -11,19 +11,15 @@ namespace Cinema.WinForms.Forms
 {
     /// <summary>
     /// Khung chính của role Admin (tách riêng khỏi ManagementForm của Quản lý), theo mockup BTL:
-    /// sidebar 12 mục chia 5 nhóm, mỗi mục là một UserControl trong Features/Administration.
+    /// sidebar chia 5 nhóm (kéo thả trong Design), mỗi mục mở một UserControl trong Features/Administration.
     /// </summary>
     public partial class AdminForm : Form
     {
-        private sealed record AdminMenuItem(string Text, Func<UserControl> Create);
-
         private readonly InternalAdminApiClient? adminApi;
         private readonly InternalManagerApiClient? managerApi;
         private readonly InternalPosApiClient? posApi;
         private readonly PendingRefundMonitor? refunds;
         private readonly int userId;
-        private readonly Button btnRefunds = MenuButton(RefundMenuText);
-        private readonly List<Button> menuButtons = [];
         private readonly Button btnLogout = new()
         {
             Text = "⏻  Đăng xuất", Size = new Size(124, 34), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
@@ -80,79 +76,50 @@ namespace Cinema.WinForms.Forms
             FormClosed += (_, _) => refunds.Dispose();
             _ = refunds.RefreshAsync();
 
-            var first = BuildMenu();
+            var first = WireMenu();
             lblClock.Text = DateTime.Now.ToString("HH:mm:ss");
             clockTimer.Start();
             // Không dùng PerformClick: form chưa hiện nên nút chưa "CanSelect" và click bị bỏ qua.
-            if (first is { } start)
-                Navigate(start.Button, start.Item);
+            Navigate(first.Button, first.Create);
         }
 
-        /// <summary>Sidebar theo sơ đồ chức năng Admin: Tài khoản · Danh mục · Cấu hình · Giám sát · Cơ sở dữ liệu.</summary>
-        private (string Group, AdminMenuItem[] Items)[] MenuDefinition() =>
+        /// <summary>Nút nào mở màn hình nào. Chữ, màu và vị trí của nút chỉnh trong cửa sổ Design.</summary>
+        private (Button Button, Func<UserControl> Create)[] MenuDefinition() =>
         [
-            ("TÀI KHOẢN",
-            [
-                new("Quản lý tài khoản", () => new AccountManagementView(adminApi!)),
-                new("Phân quyền", () => new RolePermissionsView(adminApi!))
-            ]),
-            ("DANH MỤC",
-            [
-                new("Danh mục phim", () => new MovieCatalogView(adminApi!)),
-                new("Nhà phát hành", () => new DistributorsView(adminApi!)),
-                new("Phòng chiếu", () => new AuditoriumsView(adminApi!, managerApi!))
-            ]),
-            ("CẤU HÌNH",
-            [
-                new("Cấu hình rạp", () =>
-                {
-                    var view = new CinemaSettingsView(adminApi!);
-                    view.BrandingChanged += ApplyBranding;
-                    return view;
-                }),
-                new("Chính sách rạp", () => new CinemaPolicyView(adminApi!)),
-                new("Hệ thống & API", () => new SystemIntegrationsView(adminApi!))
-            ]),
-            ("GIÁM SÁT",
-            [
-                new("Nhật ký lỗi", () => new ErrorLogView(adminApi!)),
-                new("Nhật ký hoạt động", () => new AuditLogView(adminApi!)),
-                new("Duyệt ca", () => new UcShiftApproval(posApi!)),
-                new("Đối soát VNPAY", () => new VnpayReconciliationView(adminApi!)),
-                new("Đối soát đơn Web cũ", () => new VnpayReconciliationView(adminApi!, legacy: true))
-            ]),
-            ("CƠ SỞ DỮ LIỆU",
-            [
-                new("Sao lưu & phục hồi", () => new BackupRestoreView(adminApi!)),
-                new("Bảo trì dữ liệu", () => new DataMaintenanceView(adminApi!))
-            ])
+            // TÀI KHOẢN
+            (btnAccounts, () => new AccountManagementView(adminApi!)),
+            (btnRoles, () => new RolePermissionsView(adminApi!)),
+            // DANH MỤC
+            (btnMovies, () => new MovieCatalogView(adminApi!)),
+            (btnDistributors, () => new DistributorsView(adminApi!)),
+            (btnAuditoriums, () => new AuditoriumsView(adminApi!, managerApi!)),
+            // CẤU HÌNH
+            (btnCinemaSettings, () =>
+            {
+                var view = new CinemaSettingsView(adminApi!);
+                view.BrandingChanged += ApplyBranding;
+                return view;
+            }),
+            (btnPolicy, () => new CinemaPolicyView(adminApi!)),
+            (btnIntegrations, () => new SystemIntegrationsView(adminApi!)),
+            // GIÁM SÁT (btnRefunds mở cửa sổ riêng, xem OpenApprovalQueue)
+            (btnErrorLog, () => new ErrorLogView(adminApi!)),
+            (btnAuditLog, () => new AuditLogView(adminApi!)),
+            (btnShiftApproval, () => new UcShiftApproval(posApi!)),
+            (btnVnpay, () => new VnpayReconciliationView(adminApi!)),
+            (btnVnpayLegacy, () => new VnpayReconciliationView(adminApi!, legacy: true)),
+            // CƠ SỞ DỮ LIỆU
+            (btnBackup, () => new BackupRestoreView(adminApi!)),
+            (btnMaintenance, () => new DataMaintenanceView(adminApi!))
         ];
 
-        private (Button Button, AdminMenuItem Item)? BuildMenu()
+        /// <summary>Gắn sự kiện bấm cho các nút menu, trả về mục mở đầu tiên sau khi đăng nhập.</summary>
+        private (Button Button, Func<UserControl> Create) WireMenu()
         {
-            (Button Button, AdminMenuItem Item)? first = null;
-            menuPanel.SuspendLayout();
-            foreach (var (group, items) in MenuDefinition())
-            {
-                menuPanel.Controls.Add(new Label
-                {
-                    Text = group, AutoSize = false, Size = new Size(250, 30), Margin = Padding.Empty,
-                    Padding = new Padding(18, 10, 0, 0), Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                    ForeColor = UiTheme.TextMuted, BackColor = UiTheme.SidebarBg
-                });
-                foreach (var item in items)
-                {
-                    var button = MenuButton(item.Text);
-                    button.Click += (_, _) => Navigate(button, item);
-                    menuButtons.Add(button);
-                    menuPanel.Controls.Add(button);
-                    first ??= (button, item);
-                }
-                if (group == "GIÁM SÁT")
-                    menuPanel.Controls.Add(btnRefunds);
-            }
-            menuPanel.ResumeLayout();
-            return first;
+            var menu = MenuDefinition();
+            foreach (var (button, create) in menu)
+                button.Click += (_, _) => Navigate(button, create);
+            return menu[0];
         }
 
         /// <summary>Admin là người duyệt thứ hai khi khoản hoàn do chính Quản lý tạo ra.</summary>
@@ -165,33 +132,12 @@ namespace Cinema.WinForms.Forms
             _ = refunds?.RefreshAsync();
         }
 
-        private static Button MenuButton(string text)
-        {
-            var button = new Button
-            {
-                Text = "  " + text.Replace("&", "&&"),
-                Size = new Size(250, 40),
-                Margin = Padding.Empty,
-                Padding = new Padding(18, 0, 0, 0),
-                BackColor = UiTheme.SidebarBg,
-                ForeColor = UiTheme.SidebarText,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10F),
-                Cursor = Cursors.Hand,
-                TextAlign = ContentAlignment.MiddleLeft,
-                UseVisualStyleBackColor = false
-            };
-            button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = UiTheme.SidebarHover;
-            return button;
-        }
-
-        private void Navigate(Button button, AdminMenuItem item)
+        private void Navigate(Button button, Func<UserControl> create)
         {
             if (button == activeMenuBtn)
                 return;
 
-            var view = item.Create();
+            var view = create();
             view.Dock = DockStyle.Fill;
             if (contentHost.Controls.Count > 0)
             {
@@ -200,7 +146,7 @@ namespace Cinema.WinForms.Forms
                 old.Dispose();
             }
             contentHost.Controls.Add(view);
-            lblTitle.Text = item.Text;
+            lblTitle.Text = button.Text.Trim().Replace("&&", "&");
 
             if (activeMenuBtn is not null)
             {
