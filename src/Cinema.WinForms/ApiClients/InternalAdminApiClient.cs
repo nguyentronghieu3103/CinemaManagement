@@ -123,12 +123,6 @@ internal sealed class InternalAdminApiClient(HttpClient http)
     internal Task ResolveVnpayAsync(Guid id, VnpayReviewResolution input, CancellationToken ct) =>
         SendNoContentAsync(HttpMethod.Post, $"{Root}/vnpay/reviews/{id}/resolve", input, ct);
 
-    internal Task<LegacyWebPaymentReview[]> GetLegacyWebPaymentsAsync(CancellationToken ct) =>
-        GetAsync<LegacyWebPaymentReview[]>($"{Root}/legacy-web-payments", ct);
-
-    internal Task ResolveLegacyWebPaymentAsync(int id, LegacyWebPaymentResolution input, CancellationToken ct) =>
-        SendNoContentAsync(HttpMethod.Post, $"{Root}/legacy-web-payments/{id}/resolve", input, ct);
-
     internal Task<AdminErrorLogPage> GetErrorLogsAsync(DateOnly? date, string? level, string? search, int take,
         CancellationToken ct)
     {

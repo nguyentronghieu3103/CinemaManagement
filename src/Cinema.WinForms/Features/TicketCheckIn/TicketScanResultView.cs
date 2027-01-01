@@ -5,6 +5,7 @@ namespace Cinema.WinForms.Features.TicketCheckIn;
 public partial class TicketScanResultView : UserControl
 {
     private readonly Label lblResultDetail;
+    private readonly Label lblAiCoach;
     private readonly System.Windows.Forms.Timer nextTicketTimer = new() { Interval = 2000 };
     private bool canConfirm;
     private readonly FlowLayoutPanel seatChoices = new()
@@ -28,6 +29,19 @@ public partial class TicketScanResultView : UserControl
         lblResultDetail = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
             AutoEllipsis = true, UseMnemonic = false, ForeColor = lblResultSession.ForeColor };
         layoutResult.Controls.Add(lblResultDetail, 0, 4);
+        lblAiCoach = new Label
+        {
+            Dock = DockStyle.Bottom,
+            BackColor = Color.FromArgb(239, 246, 255),
+            ForeColor = Color.FromArgb(30, 64, 175),
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            Padding = new Padding(12, 8, 12, 8),
+            AutoSize = false,
+            Height = 56,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Visible = false
+        };
+        pnlViewport.Controls.Add(lblAiCoach);
         btnUndo.Font = btnBack.Font;
         btnUndo.FlatAppearance.BorderColor = btnUndo.ForeColor;
         btnUndo.Click += (_, _) =>
@@ -94,9 +108,29 @@ public partial class TicketScanResultView : UserControl
         ShowFooter(result.Status == PosTicketScanStatus.Admitted);
         lblResultSession.Text = $"{result.Session.AuditoriumName}  ·  Suất {result.Session.StartsAt:HH:mm}";
         lblResultDetail.Text = result.Detail;
+        string? coach = accepted ? null : GetRejectionCoach(result.Status);
+        lblAiCoach.Text = coach ?? string.Empty;
+        lblAiCoach.Visible = !string.IsNullOrEmpty(coach);
         SetBusy(false);
         pnlViewport.AutoScrollPosition = Point.Empty;
     }
+
+    private static string? GetRejectionCoach(string status) => status switch
+    {
+        PosTicketScanStatus.WrongShowtime =>
+            "✨ Gợi ý ứng xử: Lịch sự báo khách vé thuộc suất chiếu/phòng khác — hướng dẫn kiểm tra giờ chiếu in trên vé hoặc bấm \"Đổi suất\" ở góc trên.",
+        PosTicketScanStatus.AlreadyUsed =>
+            "✨ Gợi ý ứng xử: Thông báo nhẹ nhàng mã vé này đã được quét vào cổng trước đó — mở \"Nhật ký\" (F6) để đối chiếu giờ quét hoặc hỗ trợ kiểm tra vé khác trong nhóm.",
+        PosTicketScanStatus.NotInWindow =>
+            "✨ Gợi ý ứng xử: Mời khách chờ tại sảnh vì cổng soát vé của suất này chưa mở (hoặc đã quá giờ vào rạp) — thông báo giờ mở cổng cụ thể.",
+        PosTicketScanStatus.RefundHeld =>
+            "✨ Gợi ý ứng xử: Vé đang trong hàng chờ duyệt hoàn tiền nên tạm khóa qua cổng — mời khách sang quầy Hóa đơn để kiểm tra trạng thái yêu cầu hoàn.",
+        PosTicketScanStatus.Cancelled =>
+            "✨ Gợi ý ứng xử: Vé này đã bị hủy/hoàn tiền trước đó nên không còn hiệu lực — mời khách kiểm tra lại mã vé mới nhất hoặc đặt vé mới tại quầy.",
+        PosTicketScanStatus.NotFound =>
+            "✨ Gợi ý ứng xử: Không tìm thấy mã vé — kiểm tra xem khách có đang đưa nhầm mã thanh toán/mã đơn thay vì mã QR vé hay không, hoặc nhập thủ công mã vé.",
+        _ => null
+    };
 
     private void ShowSeatChoices(IReadOnlyList<PosGroupSeat> seats)
     {

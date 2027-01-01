@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Cinema.Shared.DTOs;
 
 namespace Cinema.WinForms.ApiClients;
@@ -68,7 +69,26 @@ internal sealed class SessionHandler(HttpMessageHandler inner) : DelegatingHandl
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(request.Options.TryGetValue(TimeoutOption, out var longer) ? longer : RequestTimeout);
-        var response = await base.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        // Khi F5 cả hai dự án, Web có thể vẫn đang khởi tạo SQL trước khi mở cổng.
+        var uri = request.RequestUri!;
+        bool startupRequest = uri.IsLoopback &&
+            ((request.Method == HttpMethod.Get && uri.AbsolutePath == "/api/customer/branding/logo") ||
+             (request.Method == HttpMethod.Post && uri.AbsolutePath == "/api/internal/auth/login"));
+        HttpResponseMessage response;
+        while (true)
+        {
+            try
+            {
+                response = await base.SendAsync(request, timeout.Token).ConfigureAwait(false);
+                break;
+            }
+            catch (HttpRequestException ex) when (startupRequest &&
+                ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+            {
+                // Kết nối bị từ chối trước khi gửi dữ liệu. Dùng chung hạn 15 giây.
+                await Task.Delay(400, timeout.Token).ConfigureAwait(false);
+            }
+        }
         try
         {
             await response.Content.LoadIntoBufferAsync(timeout.Token).ConfigureAwait(false);

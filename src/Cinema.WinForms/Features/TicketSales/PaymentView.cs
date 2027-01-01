@@ -48,10 +48,28 @@ public partial class PaymentView : UserControl
     private readonly Label pointsSummary = new() { AutoSize = true, Margin = new Padding(6, 5, 0, 0) };
     private readonly Button cancelQr = UiTheme.DangerOutlineButton("Hủy mã QR, thu tiền mặt");
     private readonly CheckBox freeTicket = new() { Text = "Dùng quyền vé 2D", AutoSize = true };
+    private readonly Panel pnlAiUpsell = new()
+    {
+        Dock = DockStyle.Bottom,
+        BackColor = Color.FromArgb(239, 246, 255),
+        Padding = new Padding(10, 7, 10, 7),
+        Height = 52,
+        Visible = false
+    };
+    private readonly Label lblAiUpsell = new()
+    {
+        Dock = DockStyle.Fill,
+        Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+        ForeColor = Color.FromArgb(30, 64, 175),
+        TextAlign = ContentAlignment.MiddleLeft
+    };
 
     public PaymentView()
     {
         InitializeComponent();
+        pnlAiUpsell.Paint += (_, e) => ControlPaint.DrawBorder(e.Graphics, pnlAiUpsell.ClientRectangle, Color.FromArgb(191, 219, 254), ButtonBorderStyle.Solid);
+        pnlAiUpsell.Controls.Add(lblAiUpsell);
+        pnlOrder.Controls.Add(pnlAiUpsell);
         gridOrder.DefaultCellStyle.FormatProvider = AuditoriumSeat.MoneyCulture;
         cancelQr.Dock = DockStyle.Top;
         cancelQr.Height = 40;
@@ -116,6 +134,48 @@ public partial class PaymentView : UserControl
         lblQrReference.Text = selection.Hold?.OrderCode ?? "—";
         SelectMethod(qr: false);
         UpdateHoldCountdown();
+        _ = RefreshAiUpsellAsync();
+    }
+
+    private async Task RefreshAiUpsellAsync()
+    {
+        if (api is not { } client || order is not { } current)
+        {
+            pnlAiUpsell.Visible = false;
+            return;
+        }
+
+        try
+        {
+            var seatTypes = current.Selection.Seats.Select(s => s.Type switch
+            {
+                SeatType.Couple => "Sweetbox",
+                SeatType.Vip => "VIP",
+                _ => "Standard"
+            }).ToArray();
+            int concessionCount = current.Selection.Hold?.Concessions?.Sum(c => c.Quantity) ?? 0;
+            var req = new PosAiUpsellRequest(
+                current.Selection.ShowtimeId,
+                current.Selection.Seats.Count,
+                seatTypes,
+                concessionCount,
+                current.Total,
+                member?.Name,
+                member?.Tier,
+                member?.Points ?? 0,
+                freeTicket.Visible);
+
+            var res = await client.SuggestUpsellAiAsync(req, CancellationToken.None);
+            if (IsDisposed || order != current)
+                return;
+            lblAiUpsell.Text = $"✨ Gợi ý thu ngân: {res.Tip}";
+            pnlAiUpsell.Visible = !string.IsNullOrWhiteSpace(res.Tip);
+        }
+        catch
+        {
+            if (!IsDisposed && order == current)
+                pnlAiUpsell.Visible = false;
+        }
     }
 
     internal void ClearDraft()
@@ -135,6 +195,7 @@ public partial class PaymentView : UserControl
         lblTotal.Text = lblCashBalance.Text = lblQrAmount.Text = lblQrReference.Text = "—";
         lblCountdown.Text = "Giữ ghế  —";
         lblCashStatus.Text = "Chưa có đơn hàng";
+        pnlAiUpsell.Visible = false;
         SelectMethod(qr: false);
     }
 
@@ -655,6 +716,7 @@ public partial class PaymentView : UserControl
             lblMemberDetails.Text = $"{result.Code} · {result.Tier} · {result.Points.ToString("N0", AuditoriumSeat.MoneyCulture)} điểm";
             layoutMemberResult.Visible = true;
             lblMemberStatus.Visible = false;
+            _ = RefreshAiUpsellAsync();
         }
         catch (Exception ex) when (IsRequestError(ex))
         {

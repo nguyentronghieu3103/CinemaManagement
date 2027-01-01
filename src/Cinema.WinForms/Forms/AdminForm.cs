@@ -5,13 +5,12 @@ using Cinema.WinForms.ApiClients;
 using Cinema.WinForms.Controls;
 using Cinema.WinForms.Features.Administration;
 using Cinema.WinForms.Features.Refunds;
-using Cinema.WinForms.Features.Shifts;
 
 namespace Cinema.WinForms.Forms
 {
     /// <summary>
     /// Khung chính của role Admin (tách riêng khỏi ManagementForm của Quản lý), theo mockup BTL:
-    /// sidebar chia 5 nhóm (kéo thả trong Design), mỗi mục mở một UserControl trong Features/Administration.
+    /// sidebar chia 4 nhóm (kéo thả trong Design), mỗi mục mở một UserControl trong Features/Administration.
     /// </summary>
     public partial class AdminForm : Form
     {
@@ -35,8 +34,6 @@ namespace Cinema.WinForms.Forms
             InitializeComponent();
             lblTitle.UseMnemonic = false;
             lblBrand.UseMnemonic = false;
-            // Nút Đăng xuất dễ thấy thay cho liên kết chữ nhỏ.
-            lnkLogout.Visible = false;
             btnLogout.FlatAppearance.BorderColor = UiTheme.Danger;
             btnLogout.Left = topbar.ClientSize.Width - btnLogout.Width - 16;
             topbar.Controls.Add(btnLogout);
@@ -66,8 +63,6 @@ namespace Cinema.WinForms.Forms
             adminApi = posApi.CreateAdminClient();
             managerApi = posApi.CreateManagerClient();
             lblUser.Text = $"{user.DisplayName} • ADMIN";
-            lblStatusLeft.Text = $"Tài khoản: {user.DisplayName} (Admin)";
-            lnkLogout.LinkClicked += (_, _) => requestLogout(this);
             btnLogout.Click += (_, _) => requestLogout(this);
             Load += async (_, _) => await LoadBrandingAsync();
             btnRefunds.Click += (_, _) => OpenApprovalQueue();
@@ -84,37 +79,57 @@ namespace Cinema.WinForms.Forms
         }
 
         /// <summary>Nút nào mở màn hình nào. Chữ, màu và vị trí của nút chỉnh trong cửa sổ Design.</summary>
-        private (Button Button, Func<UserControl> Create)[] MenuDefinition() =>
+        private (Button Button, Func<Control> Create)[] MenuDefinition() =>
         [
             // TÀI KHOẢN
-            (btnAccounts, () => new AccountManagementView(adminApi!)),
-            (btnRoles, () => new RolePermissionsView(adminApi!)),
+            (btnAccounts, () => CreateTabs(
+                ("Tài khoản", () => new AccountManagementView(adminApi!)),
+                ("Phân quyền", () => new RolePermissionsView(adminApi!)))),
             // DANH MỤC
             (btnMovies, () => new MovieCatalogView(adminApi!)),
             (btnDistributors, () => new DistributorsView(adminApi!)),
             (btnAuditoriums, () => new AuditoriumsView(adminApi!, managerApi!)),
             // CẤU HÌNH
-            (btnCinemaSettings, () =>
-            {
-                var view = new CinemaSettingsView(adminApi!);
-                view.BrandingChanged += ApplyBranding;
-                return view;
-            }),
-            (btnPolicy, () => new CinemaPolicyView(adminApi!)),
-            (btnIntegrations, () => new SystemIntegrationsView(adminApi!)),
-            // GIÁM SÁT (btnRefunds mở cửa sổ riêng, xem OpenApprovalQueue)
-            (btnErrorLog, () => new ErrorLogView(adminApi!)),
+            (btnCinemaSettings, () => CreateTabs(
+                ("Thông tin rạp", CreateCinemaSettings),
+                ("Chính sách rạp", () => new CinemaPolicyView(adminApi!)))),
+            // GIÁM SÁT (btnRefunds mở cửa sổ riêng)
             (btnAuditLog, () => new AuditLogView(adminApi!)),
-            (btnShiftApproval, () => new UcShiftApproval(posApi!)),
-            (btnVnpay, () => new VnpayReconciliationView(adminApi!)),
-            (btnVnpayLegacy, () => new VnpayReconciliationView(adminApi!, legacy: true)),
-            // CƠ SỞ DỮ LIỆU
-            (btnBackup, () => new BackupRestoreView(adminApi!)),
-            (btnMaintenance, () => new DataMaintenanceView(adminApi!))
+            (btnVnpay, () => new VnpayReconciliationView(adminApi!))
         ];
 
+        private CinemaSettingsView CreateCinemaSettings()
+        {
+            var view = new CinemaSettingsView(adminApi!);
+            view.BrandingChanged += ApplyBranding;
+            return view;
+        }
+
+        private static TabControl CreateTabs(params (string Title, Func<Control> Create)[] pages)
+        {
+            var tabs = new TabControl { Padding = new Point(16, 6) };
+            foreach (var page in pages)
+                tabs.TabPages.Add(page.Title);
+
+            // Chỉ tải khi mở lần đầu và giữ dữ liệu đang nhập khi đổi tab.
+            void ShowSelectedPage()
+            {
+                if (tabs.SelectedTab is not { } page || page.Controls.Count > 0)
+                    return;
+
+                var view = pages[tabs.SelectedIndex].Create();
+                view.Dock = DockStyle.Fill;
+                page.Controls.Add(view);
+            }
+
+            tabs.SelectedIndexChanged += (_, _) => ShowSelectedPage();
+            tabs.SelectedIndex = 0;
+            ShowSelectedPage();
+            return tabs;
+        }
+
         /// <summary>Gắn sự kiện bấm cho các nút menu, trả về mục mở đầu tiên sau khi đăng nhập.</summary>
-        private (Button Button, Func<UserControl> Create) WireMenu()
+        private (Button Button, Func<Control> Create) WireMenu()
         {
             var menu = MenuDefinition();
             foreach (var (button, create) in menu)
@@ -132,7 +147,7 @@ namespace Cinema.WinForms.Forms
             _ = refunds?.RefreshAsync();
         }
 
-        private void Navigate(Button button, Func<UserControl> create)
+        private void Navigate(Button button, Func<Control> create)
         {
             if (button == activeMenuBtn)
                 return;

@@ -46,6 +46,7 @@ public partial class MainForm : Form
         WireMemberEvents();
         WireOrderEvents();
         WireCheckInEvents();
+        WireAiEvents();
     }
 
     internal MainForm(InternalUser user, InternalPosApiClient posApi, Action<Form> requestLogout) : this()
@@ -74,6 +75,8 @@ public partial class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         posLoad?.Cancel();
+        aiRequest?.Cancel();
+        aiChatRequest?.Cancel();
         memberLoad?.Cancel();
         checkInRequest?.Cancel();
         orderLoad?.Cancel();
@@ -188,7 +191,8 @@ public partial class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        return saleCompletionView.HandleShortcut(keyData) || paymentView.HandleShortcut(keyData) ||
+        return HandleAiShortcut(keyData) ||
+            saleCompletionView.HandleShortcut(keyData) || paymentView.HandleShortcut(keyData) ||
             (keyData == Keys.F2 && seatSelectionView.TryContinue()) ||
             memberListView.HandleShortcut(keyData) ||
             ticketScannerView.HandleHistoryShortcut(keyData) || ticketScanResultView.HandleHistoryShortcut(keyData) ||
@@ -215,8 +219,11 @@ public partial class MainForm : Form
         }, showtimeSelectionView.ShowLoadMessage, "Không tải được lịch chiếu. Bấm lại ngày hoặc mục Bán vé để thử lại.");
     }
 
-    private async void ShowtimeSelectionView_ShowtimeSelected(object? sender, ShowtimeSelectedEventArgs e) =>
+    private async void ShowtimeSelectionView_ShowtimeSelected(object? sender, ShowtimeSelectedEventArgs e)
+    {
+        ClearPendingAiConcessions();
         await LoadSeatSelectionAsync(e);
+    }
 
     private async Task LoadSeatSelectionAsync(ShowtimeSelectedEventArgs selection,
         IReadOnlySet<int>? restoreSeats = null, string? notice = null)
@@ -302,6 +309,7 @@ public partial class MainForm : Form
     {
         if (posApi is null || holdBusy)
             return;
+        ClearPendingAiConcessions();
         concessionSelection = SeatSelectionContext.CounterSale;
         concessionSelectionView.ShowFor(concessionSelection);
         ShowTicketSalesView(concessionSelectionView);
@@ -326,6 +334,8 @@ public partial class MainForm : Form
                     posApi.ResolvePosterUri(item.ImageUrl))).ToArray());
             if (changes.Count > 0)
                 notice = $"{string.Join("; ", changes)}. Kiểm tra lại giỏ hàng rồi bấm Tiếp tục.";
+            if (!keepCatalog)
+                notice = ConsumePendingAiConcessions(notice);
             string text = string.Join("\n", new[] { notice, HeldUntil() }.OfType<string>());
             if (text.Length > 0)
                 concessionSelectionView.ShowHoldNotice(text);
@@ -663,6 +673,16 @@ public partial class MainForm : Form
     }
 
     private void lblOperator_Click(object sender, EventArgs e)
+    {
+
+    }
+
+    private void pnlNavigation_Paint(object sender, PaintEventArgs e)
+    {
+
+    }
+
+    private void MainForm_Load(object sender, EventArgs e)
     {
 
     }
