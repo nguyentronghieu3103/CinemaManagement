@@ -106,6 +106,60 @@ internal sealed class InternalPosApiClient(HttpClient http)
             $"{ShowtimesPath}?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}", ct)
         ?? throw new JsonException("Missing POS showtime list.");
 
+    internal async Task<PosAiQuickOrderResult> QuickOrderAiAsync(PosAiQuickOrderRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/quick-order", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiQuickOrderResult>(ct)
+            ?? throw new JsonException("Missing POS AI quick-order response.");
+    }
+
+    internal async Task<PosAiShiftVarianceResult> AnalyzeShiftVarianceAiAsync(PosAiShiftVarianceRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/shift-variance", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiShiftVarianceResult>(ct)
+            ?? throw new JsonException("Missing POS AI shift-variance response.");
+    }
+
+    internal async Task<PosAiUpsellResult> SuggestUpsellAiAsync(PosAiUpsellRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/upsell", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiUpsellResult>(ct)
+            ?? throw new JsonException("Missing POS AI upsell response.");
+    }
+
+    internal async Task<PosAiDraftNoteResult> DraftNoteAiAsync(PosAiDraftNoteRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/draft-note", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiDraftNoteResult>(ct)
+            ?? throw new JsonException("Missing POS AI draft-note response.");
+    }
+
+    internal async Task<PosAiChatResult> ChatAiAsync(PosAiChatRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/chat", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiChatResult>(ct)
+            ?? throw new JsonException("Missing POS AI chat response.");
+    }
+
+    internal async Task<PosAiParseMemberResult> ParseMemberAiAsync(PosAiParseMemberRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/parse-member", request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PosAiParseMemberResult>(ct)
+            ?? throw new JsonException("Missing POS AI parse-member response.");
+    }
+
+    internal async Task SendAiFeedbackAsync(PosAiFeedbackRequest request, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/internal/pos/ai/feedback", request, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     internal async Task<PosShowtimeSeatMap> GetSeatMapAsync(int showtimeId, CancellationToken ct) =>
         await http.GetFromJsonAsync<PosShowtimeSeatMap>($"{ShowtimesPath}/{showtimeId}/seats", ct)
         ?? throw new JsonException("Missing POS seat map.");

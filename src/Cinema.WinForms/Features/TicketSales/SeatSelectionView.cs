@@ -32,6 +32,7 @@ public partial class SeatSelectionView : UserControl
 
     internal event EventHandler? BackRequested;
     internal event Action<SeatSelectionContext>? ContinueRequested;
+    internal ShowtimeSelectedEventArgs? ActiveShowtime => currentShowtime;
 
     internal void ShowFor(ShowtimeSelectedEventArgs selection, PosShowtimeSeatMap? map, string? notice = null,
         IReadOnlySet<int>? restoreSeats = null)

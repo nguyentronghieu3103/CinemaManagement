@@ -7,6 +7,7 @@ namespace Cinema.WinForms.Features.ShiftManagement;
 public partial class ShiftHandoverView : UserControl
 {
     private readonly (int Value, TextBox Input, Label Amount)[] denominations;
+    private readonly Button btnAiVariance;
     private PosShiftDetail? detail;
     private bool busy;
     private bool binding;
@@ -14,6 +15,41 @@ public partial class ShiftHandoverView : UserControl
     public ShiftHandoverView()
     {
         InitializeComponent();
+        btnAiVariance = UiTheme.SecondaryButton("✨ AI Kiểm tra lệch ca");
+        btnAiVariance.ForeColor = UiTheme.Primary;
+        btnAiVariance.FlatAppearance.BorderColor = UiTheme.Primary;
+        btnAiVariance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnAiVariance.Height = 28;
+        btnAiVariance.AutoSize = true;
+        btnAiVariance.Padding = new Padding(8, 0, 8, 0);
+        btnAiVariance.Margin = new Padding(8, 0, 0, 4);
+        btnAiVariance.Click += (_, _) =>
+        {
+            if (detail is { } selected && !busy && ReadCounts() is { } counts)
+            {
+                decimal counted = counts.Sum(c => (decimal)c.Quantity * c.Denomination);
+                AiVarianceRequested?.Invoke(selected.Shift.Id, counted);
+            }
+        };
+
+        var noteHeader = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty
+        };
+        noteHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        noteHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        noteHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layoutHandoverNote.Controls.Remove(lblHandoverNote);
+        lblHandoverNote.Dock = DockStyle.Fill;
+        noteHeader.Controls.Add(lblHandoverNote, 0, 0);
+        noteHeader.Controls.Add(btnAiVariance, 1, 0);
+        if (layoutHandoverNote.RowStyles.Count > 0)
+            layoutHandoverNote.RowStyles[0] = new RowStyle(SizeType.Absolute, Math.Max(layoutHandoverNote.RowStyles[0].Height, LogicalToDeviceUnits(34)));
+        layoutHandoverNote.Controls.Add(noteHeader, 0, 0);
+
         denominations =
         [
             (500000, txtBills500000, lblAmount500000), (200000, txtBills200000, lblAmount200000),
@@ -38,6 +74,24 @@ public partial class ShiftHandoverView : UserControl
 
     internal event EventHandler? BackRequested;
     internal event Action<int, PosShiftHandover>? HandoverSubmitted;
+    internal event Action<int, decimal>? AiVarianceRequested;
+
+    internal void SetAiVarianceBusy(bool isBusy)
+    {
+        btnAiVariance.Enabled = !isBusy && !busy;
+        btnAiVariance.Text = isBusy ? "✨ AI đang soi…" : "✨ AI Kiểm tra lệch ca";
+    }
+
+    internal void ApplyAiVarianceNote(string suggestedNote)
+    {
+        if (!string.IsNullOrWhiteSpace(suggestedNote))
+        {
+            txtHandoverNote.Text = suggestedNote.Length > txtHandoverNote.MaxLength
+                ? suggestedNote[..txtHandoverNote.MaxLength]
+                : suggestedNote;
+            RefreshCounts();
+        }
+    }
 
     internal void ShowFor(PosShiftDetail selected)
     {
