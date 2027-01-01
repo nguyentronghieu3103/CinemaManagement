@@ -6,12 +6,26 @@ namespace Cinema.WinForms.Features.Members;
 public partial class MemberDetailsView : UserControl
 {
     private PosMemberProfile? member;
+    internal PosMemberProfile? ActiveMember => member;
     private bool purchases;
     private int page = 1;
+    private readonly Label lblAiInsight = new()
+    {
+        Dock = DockStyle.Top,
+        BackColor = Color.FromArgb(239, 246, 255),
+        ForeColor = Color.FromArgb(30, 64, 175),
+        Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+        Padding = new Padding(16, 8, 16, 8),
+        AutoSize = false,
+        Height = 44,
+        TextAlign = ContentAlignment.MiddleLeft,
+        Visible = false
+    };
 
     public MemberDetailsView()
     {
         InitializeComponent();
+        Controls.Add(lblAiInsight);
         btnPreviousPage.Click += (_, _) => RequestHistory(page - 1);
         btnNextPage.Click += (_, _) => RequestHistory(page + 1);
         lblPointTableChangeHeader.Text = "Điểm khả dụng";
@@ -66,7 +80,29 @@ public partial class MemberDetailsView : UserControl
         lblProgressValue.Text = $"{percent:0}%";
         lblProgressHint.Text = profile.Tier == "Diamond" ? $"{profile.TierPoints:N0} điểm nâng hạng" :
             $"{profile.TierPoints:N0}/{target:N0} điểm nâng hạng";
+        lblAiInsight.Text = BuildMemberInsight(profile);
+        lblAiInsight.Visible = true;
         pnlViewport.AutoScrollPosition = Point.Empty;
+    }
+
+    private static string BuildMemberInsight(PosMemberProfile profile)
+    {
+        string tierPart = profile.Tier switch
+        {
+            "Diamond" => "Hội viên hạng cao nhất Kim Cương (tích điểm 1,5x).",
+            "Gold" => $"Hạng Vàng (tích 1,2x) — còn thiếu {Math.Max(0, PosMemberPolicy.DiamondThreshold - profile.TierPoints):N0} điểm hạng lên Kim Cương.",
+            _ => $"Hạng Bạc (tích 1x) — còn thiếu {Math.Max(0, PosMemberPolicy.GoldThreshold - profile.TierPoints):N0} điểm hạng lên Vàng (1,2x)."
+        };
+
+        long usablePoints = (profile.SpendablePoints / PosMemberPolicy.PointsPerDiscount) * PosMemberPolicy.PointsPerDiscount;
+        decimal maxDiscount = PosMemberPolicy.GetDiscount(usablePoints);
+        string redeemPart = usablePoints >= 1000
+            ? $"Đang có {profile.SpendablePoints:N0} điểm khả dụng — đủ đổi vé 2D miễn phí hoặc giảm tới {maxDiscount:N0}đ."
+            : usablePoints > 0
+                ? $"Đang có {profile.SpendablePoints:N0} điểm khả dụng — có thể trừ trực tiếp {maxDiscount:N0}đ ở bước Thanh toán."
+                : $"Đang có {profile.SpendablePoints:N0} điểm khả dụng (cần từ {PosMemberPolicy.PointsPerDiscount} điểm để trừ tiền vé).";
+
+        return $"✨ AI Tóm tắt quyền lợi: {tierPart} {redeemPart}";
     }
 
     internal void RequestHistory(int pageNumber = 1)

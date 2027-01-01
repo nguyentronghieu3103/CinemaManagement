@@ -97,6 +97,28 @@ public partial class ConcessionSelectionView : UserControl
         return changes;
     }
 
+    internal void ApplySuggestedProducts(IReadOnlyDictionary<int, int> suggested)
+    {
+        if (suggested.Count == 0 || catalog.Count == 0)
+            return;
+
+        var stock = catalog.ToDictionary(product => product.Id, product => product.AvailableQuantity);
+        bool changed = false;
+        foreach (var (productId, qty) in suggested)
+        {
+            if (qty <= 0 || !stock.TryGetValue(productId, out int available) || available <= 0)
+                continue;
+            quantities[productId] = Math.Min(qty, available);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            RebuildProducts(ProductColumnCount());
+            UpdateOrderSummary();
+        }
+    }
+
     private string[] SelectedChanges(IReadOnlyList<ConcessionProduct> products)
     {
         var latest = products.ToDictionary(product => product.Id);

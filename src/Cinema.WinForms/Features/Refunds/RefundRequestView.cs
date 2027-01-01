@@ -7,7 +7,9 @@ namespace Cinema.WinForms.Features.Refunds;
 public partial class RefundRequestView : UserControl
 {
     private readonly Button refresh = UiTheme.SecondaryButton("Tải lại");
+    private readonly Button btnAiDraft = UiTheme.SecondaryButton("✨ AI Soạn lý do");
     private PosOrderDetail? detail;
+    internal PosOrderDetail? ActiveOrder => detail;
     private bool canSubmit;
     private bool creating;
 
@@ -15,6 +17,26 @@ public partial class RefundRequestView : UserControl
     {
         InitializeComponent();
         cmbReason.SelectedIndex = -1;
+        btnAiDraft.ForeColor = UiTheme.Primary;
+        btnAiDraft.FlatAppearance.BorderColor = UiTheme.Primary;
+        btnAiDraft.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnAiDraft.Height = 28;
+        btnAiDraft.Dock = DockStyle.Top;
+        btnAiDraft.Margin = new Padding(0, 0, 0, 4);
+        btnAiDraft.Click += (_, _) =>
+        {
+            if (detail is { } order && creating)
+            {
+                AiDraftNoteRequested?.Invoke(new PosAiDraftNoteRequest(
+                    "Refund",
+                    txtNote.Text.Trim(),
+                    order.Order.Code,
+                    null,
+                    cmbReason.SelectedItem as string));
+            }
+        };
+        pnlNoteField.Controls.Add(btnAiDraft);
+
         refresh.Anchor = AnchorStyles.Right;
         refresh.Width = 103;
         layoutFooter.Controls.Add(refresh, 1, 0);
@@ -35,6 +57,23 @@ public partial class RefundRequestView : UserControl
     internal event Action<int>? RefreshRequested;
     internal event Action<int, PosRefundInput>? RequestSubmitted;
     internal event Action<int, PosRefundPayout>? PayoutSubmitted;
+    internal event Action<PosAiDraftNoteRequest>? AiDraftNoteRequested;
+
+    internal void SetAiDraftBusy(bool isBusy)
+    {
+        btnAiDraft.Enabled = !isBusy && creating;
+        btnAiDraft.Text = isBusy ? "✨ AI đang soạn…" : "✨ AI Soạn lý do";
+    }
+
+    internal void ApplyAiDraftedNote(string drafted)
+    {
+        if (!string.IsNullOrWhiteSpace(drafted) && creating)
+        {
+            txtNote.Text = drafted.Length > txtNote.MaxLength ? drafted[..txtNote.MaxLength] : drafted;
+            txtNote.Focus();
+            txtNote.SelectionStart = txtNote.TextLength;
+        }
+    }
 
     internal void ShowFor(PosOrderDetail order)
     {
@@ -96,7 +135,10 @@ public partial class RefundRequestView : UserControl
         txtNote.Text = creating || bank || refund is null ? string.Empty
             : string.Join(Environment.NewLine, new[] { refund.Reason, refund.Note, refund.BankReference }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
-        txtNote.PlaceholderText = bank ? "Nhập mã giao dịch đã hoàn cho khách" : "Thông tin bổ sung";
+        txtNote.PlaceholderText = bank ? "Nhập mã giao dịch đã hoàn cho khách" : "Nhập vài từ mô tả ngắn rồi bấm ✨ AI Soạn lý do (tùy chọn)";
+        btnAiDraft.Visible = creating;
+        btnAiDraft.Enabled = creating;
+        btnAiDraft.Text = "✨ AI Soạn lý do";
         btnSubmit.Text = refund?.NeedsPayoutReconciliation == true ? "Ghi nhận đối soát" : approved ? "Xác nhận đã hoàn" : "Gửi yêu cầu hủy";
         btnSubmit.Visible = creating || approved;
         if (creating)
