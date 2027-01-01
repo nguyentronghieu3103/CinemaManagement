@@ -16,7 +16,12 @@ public sealed record AdminMovieRow(int Id, string Title, string Genre, short Dur
     string? DistributorName, DateOnly? LicenseStart, DateOnly? LicenseEnd, string LicenseStatus, string ReleaseStatus,
     int Showtimes, int UpcomingShowtimes, bool StoppedByManager);
 
-public sealed record AdminMoviePage(IReadOnlyList<AdminMovieRow> Items, int Total, int Page, int Size);
+public sealed record AdminMoviePage(IReadOnlyList<AdminMovieRow> Items, int Total, int Page, int Size,
+    IReadOnlyList<string> Genres)
+{
+    public static string[] SplitGenres(string? text) => (text ?? "").Split(
+        [',', ';', '/', '|'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+}
 
 public sealed record AdminMovieDetail(int Id, string Title, string Genre, string? Synopsis, string? CastText,
     short DurationMinutes, string AgeRating, string? PosterUrl, string? TrailerUrl, DateOnly? ReleaseDate,

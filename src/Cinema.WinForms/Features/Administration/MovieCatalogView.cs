@@ -28,6 +28,12 @@ internal sealed partial class MovieCatalogView : AdminView
     private int page = 1;
     private int totalPages = 1;
     private int detailRequest;
+    private IReadOnlyList<string> availableGenres = [];
+    private static readonly string[] DefaultGenres =
+    [
+        "Hành động", "Phiêu lưu", "Hài", "Tình cảm", "Tâm lý", "Kinh dị", "Hoạt hình",
+        "Gia đình", "Giả tưởng", "Khoa học viễn tưởng", "Giật gân", "Hình sự", "Tài liệu"
+    ];
 
     internal MovieCatalogView(InternalAdminApiClient api)
     {
@@ -52,6 +58,13 @@ internal sealed partial class MovieCatalogView : AdminView
         deleteMovie.Click += async (_, _) => await DeleteAsync();
         title.TextChanged += (_, _) => AdminUi.SetError(errTitle, null);
         genre.TextChanged += (_, _) => AdminUi.SetError(errGenre, null);
+        openGenres.Click += (_, _) => ShowGenrePicker();
+        genre.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.F4 && !(e.Alt && e.KeyCode == Keys.Down)) return;
+            e.SuppressKeyPress = true;
+            ShowGenrePicker();
+        };
         posterUrl.TextChanged += (_, _) => ValidateMediaLinks();
         trailerUrl.TextChanged += (_, _) => ValidateMediaLinks();
         releaseDate.ValueChanged += (_, _) =>
@@ -72,6 +85,45 @@ internal sealed partial class MovieCatalogView : AdminView
         AdminUi.SetError(errPosterUrl, posterValid ? null : MovieMediaLinks.PosterError);
         AdminUi.SetError(errTrailerUrl, trailerValid ? null : MovieMediaLinks.TrailerError);
         return posterValid && trailerValid;
+    }
+
+    private void ShowGenrePicker()
+    {
+        var selected = AdminMoviePage.SplitGenres(genre.Text).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var options = selected.Concat(availableGenres).Concat(DefaultGenres)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+        var list = new CheckedListBox
+        {
+            CheckOnClick = true, Font = genre.Font, BorderStyle = BorderStyle.None,
+            AccessibleName = "Thể loại phim", Width = genreField.Width - 4
+        };
+        list.Height = list.ItemHeight * Math.Min(10, options.Length);
+        foreach (var name in options)
+            list.Items.Add(name, selected.Contains(name, StringComparer.OrdinalIgnoreCase));
+
+        var popup = new ToolStripDropDown { Padding = new Padding(1) };
+        popup.Items.Add(new ToolStripControlHost(list) { Margin = Padding.Empty, AutoSize = false, Size = list.Size });
+        list.ItemCheck += (_, e) =>
+        {
+            string name = options[e.Index];
+            if (e.NewValue == CheckState.Checked)
+            {
+                selected.Add(name);
+                if (string.Join(", ", selected).Length > genre.MaxLength)
+                {
+                    selected.Remove(name);
+                    e.NewValue = e.CurrentValue;
+                    AdminUi.SetError(errGenre, "Thể loại tối đa 80 ký tự.");
+                    return;
+                }
+            }
+            else
+                selected.Remove(name);
+            genre.Text = string.Join(", ", selected);
+        };
+        popup.Closed += (_, _) => popup.Dispose();
+        popup.Show(genreField, new Point(0, genreField.Height));
+        list.Focus();
     }
 
     protected override async Task LoadDataAsync()
@@ -99,6 +151,7 @@ internal sealed partial class MovieCatalogView : AdminView
         if (!await RunAsync(async () => result = await api.GetMoviesAsync(search.Text.Trim(), status, null, page, PageSize, CancellationToken.None)) || result is null)
             return;
 
+        availableGenres = result.Genres ?? [];
         totalPages = Math.Max(1, (int)Math.Ceiling(result.Total / (double)PageSize));
         pageLabel.Text = $"Trang {page}/{totalPages} · {result.Total} phim";
         prev.Enabled = page > 1;
