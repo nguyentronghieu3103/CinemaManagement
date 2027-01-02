@@ -7,7 +7,7 @@ using static Cinema.Shared.DTOs.PosTicketScanStatus;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsService settingsService)
+public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsService settingsService, ITicketMailQueue ticketMail)
 {
     private const int HistoryPageSize = 15;
     private const int MaxSubsetSearch = 12;
@@ -170,9 +170,12 @@ public sealed class PosCheckInService(CinemaDbContext db, CustomerSettingsServic
 
         verification = await logQuery.AsNoTracking().SingleAsync(ct);
         await transaction.CommitAsync(ct);
+        long[]? admittedIds = verification.ResultCode == Admitted
+            ? [verificationId, .. admittedScans.Select(log => log.TicketScanLogId)] : null;
+        if (evaluation.Status == Admitted && admittedIds is not null)
+            ticketMail.TicketsCheckedIn(admittedIds);
         session = await FindSessionAsync(showtimeId, ct) ?? session;
-        return ToResult(verification, session.ToDto(settings), ticket, batch, verification.ResultCode == Admitted
-            ? [verificationId, .. admittedScans.Select(log => log.TicketScanLogId)] : null);
+        return ToResult(verification, session.ToDto(settings), ticket, batch, admittedIds);
     }
 
     /// <summary>

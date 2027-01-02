@@ -10,7 +10,7 @@ using static Cinema.Shared.DTOs.PosRefundStatus;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosOrderService(CinemaDbContext db)
+public sealed class PosOrderService(CinemaDbContext db, ITicketMailQueue ticketMail)
 {
     private const int PageSize = 15;
     private const int MaxBatch = 100;
@@ -203,6 +203,8 @@ public sealed class PosOrderService(CinemaDbContext db)
             throw new PosPaymentException("reason_required", "Nhập lý do từ chối yêu cầu.");
 
         DateTime now = DateTime.UtcNow;
+        string status = input.Approve ? Approved : Rejected;
+        var updated = new List<RefundMailLine>();
         // Vé và bắp nước mua thêm trên web được duyệt hoặc từ chối một lần.
         foreach (var item in await RefundPolicy.GroupAsync(db, request, ticketOrderId, orderIds, ct))
         {
@@ -211,13 +213,15 @@ public sealed class PosOrderService(CinemaDbContext db)
             if (input.Approve)
                 await RequireEligibleAsync(await RequireInvoiceAsync(item.OrderId, ct), now, false, ct,
                     alreadyRequested: true, disruption: item.IsDisruption);
-            item.Status = input.Approve ? Approved : Rejected;
+            item.Status = status;
             item.ApprovedOrRejectedByUserId = actor;
             item.ReviewedAtUtc = now;
             item.ReviewNote = note;
+            updated.Add(RefundMailLine.From(item));
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        ticketMail.RefundUpdated(status, updated);
         return id;
     }
 
@@ -334,6 +338,7 @@ public sealed class PosOrderService(CinemaDbContext db)
                 $"Hoàn phần còn lại sau khi đối soát {request.RequestCode}.", request);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            ticketMail.RefundUpdated(Refunded, [RefundMailLine.From(request)]);
             return;
         }
         await db.Orders.Where(order => order.OrderId == id)
@@ -345,6 +350,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         await db.CustomerVouchers.Where(voucher => voucher.UsedByOrderId == id)
             .ExecuteUpdateAsync(set => set.SetProperty(voucher => voucher.UsedByOrderId, (int?)null), ct);
         await transaction.CommitAsync(ct);
+        ticketMail.RefundUpdated(Refunded, [RefundMailLine.From(request)]);
     }
 
     public async Task MarkProductsDeliveredAsync(int id, CancellationToken ct)

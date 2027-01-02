@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cinema.BLL.Services;
 
-public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcessionService concessions)
+public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcessionService concessions, ITicketMailQueue ticketMail)
 {
     private IQueryable<Order> OrderForPos(int orderId) => db.Orders.Where(order =>
         order.OrderId == orderId && order.SalesChannel == "POS");
@@ -70,6 +70,7 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
             useFreeTicket: payment.UseFreeTicket);
         var sale = await ReadSaleAsync(await RequireOrderAsync(orderId, employeeId, ct), ct);
         await transaction.CommitAsync(ct);
+        QueueMemberTicketEmail(order, payment.MemberId);
         return sale;
     }
 
@@ -157,7 +158,14 @@ public sealed partial class PosCheckoutService(CinemaDbContext db, PosConcession
             DemoReference(attemptId), ct, useFreeTicket: attempt.MemberRewardId != null,
             rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount);
         await transaction.CommitAsync(ct);
+        QueueMemberTicketEmail(order, attempt.MemberId);
         return new(attemptId, order.Code, attempt.Amount, "Paid");
+    }
+
+    private void QueueMemberTicketEmail(CheckoutOrder order, int? memberId)
+    {
+        if (order.ShowtimeId is not null && memberId is not null)
+            ticketMail.TicketsIssued(order.Id);
     }
 
     public async Task<PosPaymentStatus> GetStatusAsync(int employeeId, int orderId, CancellationToken ct)
