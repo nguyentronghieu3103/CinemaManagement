@@ -66,11 +66,11 @@ public partial class MemberRegistrationView : UserControl
             errors.SetError(anchor, CustomerPhoneRules.InvalidNumberMessage);
             valid = false;
         }
-        if (email.Length > 0 && !CustomerProfileRules.IsEmailValid(email))
+        if (!CustomerProfileRules.IsEmailValid(email))
         {
             var anchor = FieldAnchor(txtEmail);
             errors.SetIconPadding(anchor, 4);
-            errors.SetError(anchor, CustomerProfileRules.EmailMessage);
+            errors.SetError(anchor, email.Length == 0 ? CustomerProfileRules.EmailRequiredMessage : CustomerProfileRules.EmailMessage);
             valid = false;
         }
         if (!chkConsent.Checked)

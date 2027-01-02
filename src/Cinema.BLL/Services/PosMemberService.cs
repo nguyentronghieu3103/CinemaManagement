@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cinema.BLL.Services;
 
-public sealed class PosMemberService(CinemaDbContext db)
+public sealed class PosMemberService(CinemaDbContext db, ITicketMailQueue ticketMail)
 {
     internal const string InactiveMessage = "Hồ sơ thành viên đang ngừng. Nhờ Quản lý mở lại.";
 
@@ -43,13 +43,17 @@ public sealed class PosMemberService(CinemaDbContext db)
     {
         string name = ValidateName(input.FullName);
         var (phone, email) = ValidateContact(input.Phone, input.Email);
+        if (email is null)
+            throw new PosMemberException("invalid_member", CustomerProfileRules.EmailRequiredMessage);
+        if (!CustomerAuthService.CanReceiveMail(email))
+            throw new PosMemberException("invalid_member", "Vui lòng nhập email có thể nhận thư xác nhận.");
         ValidateBirthDate(input.BirthDate);
         if (input.Gender is not null and not ("Male" or "Female" or "Other"))
             throw new PosMemberException("invalid_member", "Giới tính không hợp lệ.");
         if (!input.AcceptedTerms)
             throw new PosMemberException("invalid_member", "Khách cần đồng ý điều khoản thành viên.");
         var existing = await db.Members.AsNoTracking()
-            .Where(member => member.Phone == phone || (email != null && member.Email == email))
+            .Where(member => member.Phone == phone || member.Email == email)
             .Select(member => new { member.IsActive }).ToListAsync(ct);
         if (existing.Count > 0)
             throw new PosMemberException("duplicate_member", existing.Any(member => !member.IsActive)
@@ -66,6 +70,7 @@ public sealed class PosMemberService(CinemaDbContext db)
         MemberWelcomePoints.Add(member, actor, "Điểm chào mừng hội viên mới đăng ký tại quầy", now);
         db.Members.Add(member);
         await db.SaveChangesAsync(ct);
+        ticketMail.MemberRegistered(email, member.MemberCode, member.FullName);
         await db.Entry(member).ReloadAsync(ct);
         return ToProfile(member);
     }

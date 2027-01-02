@@ -387,9 +387,9 @@ partial class MemberRegistrationView
         // lblEmailSuffix
         //
         lblEmailSuffix.Margin = new Padding(4, 0, 0, 0);
-        lblEmailSuffix.ForeColor = Color.FromArgb(100, 116, 139);
-        lblEmailSuffix.Font = new Font("Segoe UI", 10.5F);
-        lblEmailSuffix.Text = "(tùy chọn)";
+        lblEmailSuffix.ForeColor = Color.FromArgb(185, 28, 28);
+        lblEmailSuffix.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+        lblEmailSuffix.Text = "*";
         lblEmailSuffix.TextAlign = ContentAlignment.MiddleLeft;
         lblEmailSuffix.UseMnemonic = false;
         lblEmailSuffix.AutoSize = true;
@@ -423,7 +423,7 @@ partial class MemberRegistrationView
         txtEmail.Margin = new Padding(0);
         txtEmail.BackColor = Color.White;
         txtEmail.ForeColor = Color.FromArgb(15, 23, 42);
-        txtEmail.AccessibleName = "Email nhận vé, tùy chọn";
+        txtEmail.AccessibleName = "Email nhận vé, bắt buộc";
         txtEmail.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         txtEmail.BorderStyle = BorderStyle.None;
         txtEmail.PlaceholderText = "Nhập email";

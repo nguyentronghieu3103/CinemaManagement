@@ -9,6 +9,7 @@ public static class CustomerProfileRules
     public const int EmailMaxLength = 254;
 
     public const string NameMessage = "Họ tên phải từ 2 đến 120 ký tự.";
+    public const string EmailRequiredMessage = "Vui lòng nhập email của khách hàng.";
     public const string EmailMessage = "Email không đúng định dạng (ví dụ: ten@domain.vn), tối đa 254 ký tự.";
     public const string BirthDateMessage = "Ngày sinh phải từ hôm nay trở về trước và không quá 120 năm.";
 

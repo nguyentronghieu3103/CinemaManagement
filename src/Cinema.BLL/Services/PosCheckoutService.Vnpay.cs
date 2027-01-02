@@ -122,6 +122,7 @@ public sealed partial class PosCheckoutService
         if (notification.Outcome == PosVnpayOutcome.Pending)
             return "99";
 
+        CheckoutOrder? completedOrder = null;
         if (notification.Outcome == PosVnpayOutcome.Paid)
         {
             attempt.GatewayReference = notification.TransactionNo;
@@ -142,6 +143,7 @@ public sealed partial class PosCheckoutService
                         bankReference, ct, bankMethod: "VNPAY", useFreeTicket: attempt.MemberRewardId != null,
                         rewardId: attempt.MemberRewardId, expectedTotal: attempt.Amount, useVnpaySnapshot: true);
                     attempt.State = "Paid";
+                    completedOrder = order;
                 }
                 catch (PosPaymentException)
                 {
@@ -162,6 +164,8 @@ public sealed partial class PosCheckoutService
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (completedOrder is not null)
+            QueueMemberTicketEmail(completedOrder, attempt.MemberId);
         return "00";
     }
 
