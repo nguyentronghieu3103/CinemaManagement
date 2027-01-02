@@ -91,7 +91,7 @@ internal sealed partial class AuditLogView : ManagerView
         ["closingNote"] = "Ghi chú bàn giao", ["reviewNote"] = "Ghi chú duyệt", ["denomination"] = "Mệnh giá", ["quantity"] = "Số lượng",
         ["releasedSeatHolds"] = "Ghế được nhả", ["cancelledStaleOrders"] = "Đơn treo đã hủy", ["path"] = "Tệp", ["filePath"] = "Tệp",
         ["finishedAt"] = "Sao lưu lúc", ["safetyBackup"] = "Bản sao lưu trước phục hồi", ["licenseStart"] = "Bản quyền từ",
-        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc", ["unitCost"] = "Giá nhập"
+        ["licenseEnd"] = "Bản quyền đến", ["checkedInAt"] = "Đã xác nhận lúc", ["unitCost"] = "Giá nhập", ["accountId"] = "Mã tài khoản"
     };
 
     private readonly InternalManagerApiClient api;

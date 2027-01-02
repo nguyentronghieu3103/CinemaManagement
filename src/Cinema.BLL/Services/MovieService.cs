@@ -77,7 +77,7 @@ public sealed class MovieService(MovieRepository movies, CinemaDbContext db)
             throw BusinessRuleException.Invalid("invalid_license", "Thiếu thông tin bản quyền.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{id}", ct);
+        await LockMovieAsync(id, ct);
         var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
         ValidateLinks(info, movie);
         DateTime now = DateTime.UtcNow;
@@ -126,6 +126,8 @@ public sealed class MovieService(MovieRepository movies, CinemaDbContext db)
     /// <summary>Chỉ xóa hẳn được phim chưa từng có suất chiếu; phim đã có suất thì ngừng chiếu.</summary>
     public async Task DeleteAsync(int actor, int id, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockMovieAsync(id, ct);
         var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
         int showtimes = await db.Showtimes.CountAsync(s => s.MovieId == id, ct);
         if (showtimes > 0)
@@ -134,6 +136,7 @@ public sealed class MovieService(MovieRepository movies, CinemaDbContext db)
         db.Movies.Remove(movie);
         Audit(actor, "MovieDeleted", id.ToString(), new { movie.Title });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Ngừng chiếu sớm hoặc cho chiếu lại; còn suất sắp chiếu thì phải hủy các suất đó trước.</summary>
@@ -142,6 +145,8 @@ public sealed class MovieService(MovieRepository movies, CinemaDbContext db)
         if (input is null)
             throw BusinessRuleException.Invalid("invalid_status", "Thiếu thông tin ngừng chiếu.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockMovieAsync(id, ct);
         DateTime now = DateTime.UtcNow;
         var movie = await db.Movies.SingleOrDefaultAsync(m => m.MovieId == id, ct) ?? throw MovieNotFound();
         DateOnly today = CinemaLocalTime.DateOf(now);
@@ -173,9 +178,14 @@ public sealed class MovieService(MovieRepository movies, CinemaDbContext db)
             });
             await db.SaveChangesAsync(ct);
         }
+        await transaction.CommitAsync(ct);
 
         return await movies.RowAsync(id, now, ct) ?? throw MovieNotFound();
     }
+
+    /// <summary>Cùng khóa với lúc tạo suất và mở bán, để không có suất mới chen vào giữa lúc kiểm tra và lúc lưu.</summary>
+    private Task LockMovieAsync(int id, CancellationToken ct) =>
+        PosSeatHoldService.LockResourceAsync(db, $"Cinema.MovieLicense:{id}", ct);
 
     private static void ValidateMovie(ManagerMovieInput? input)
     {

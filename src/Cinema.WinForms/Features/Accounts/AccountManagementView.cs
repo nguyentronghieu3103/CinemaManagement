@@ -20,6 +20,9 @@ internal sealed partial class AccountManagementView : ManagerView
     private List<ManagerAccountRow> rows = [];
     private ManagerAccountRow? selected;
     private bool creating;
+    private bool filling;
+    /// <summary>Nội dung form lúc vừa hiện, để biết có phần chưa lưu không.</summary>
+    private string shownForm = "";
     private int page = 1;
     private int totalPages = 1;
 
@@ -50,8 +53,8 @@ internal sealed partial class AccountManagementView : ManagerView
         initialPassword.TextChanged += (_, _) => FormUi.SetError(errInitialPassword, null);
         prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
         next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
-        add.Click += (_, _) => StartCreate();
-        grid.SelectionChanged += (_, _) => ShowSelected();
+        add.Click += (_, _) => { if (ConfirmDiscard()) StartCreate(); };
+        grid.SelectionChanged += (_, _) => RowSelected();
         save.Click += async (_, _) => await SaveAsync();
         toggleStatus.Click += async (_, _) => await ToggleStatusAsync();
         resetPassword.Click += async (_, _) => await ResetPasswordAsync();
@@ -63,9 +66,55 @@ internal sealed partial class AccountManagementView : ManagerView
     protected override Task LoadDataAsync()
     {
         creating = false; // lần đầu mở: hiện chi tiết tài khoản đầu tiên thay vì form thêm mới
+        shownForm = FormState();
         return ReloadAsync();
     }
 
+    private string FormState() => string.Join('\u001f', login.Text, displayName.Text, email.Text, phone.Text, employeeCode.Text,
+        role.Text, initialPassword.Text);
+
+    private bool HasUnsavedChanges => FormState() != shownForm;
+
+    private bool ConfirmDiscard() => !HasUnsavedChanges || FormUi.Confirm(FindForm(), (creating
+        ? "Tài khoản đang nhập chưa được tạo." : $"Tài khoản {selected?.LoginName} có thay đổi chưa lưu.") + "\n\nBỏ phần đang nhập?");
+
+    /// <summary>Chọn dòng khác khi form có phần chưa lưu thì hỏi trước; không đồng ý thì quay lại dòng đang sửa.</summary>
+    private void RowSelected()
+    {
+        if (filling || grid.SelectedRows.Count == 0 || grid.SelectedRows[0].Tag is not ManagerAccountRow row ||
+            !creating && row.Id == selected?.Id)
+            return;
+        if (!HasUnsavedChanges)
+        {
+            ShowSelected();
+            return;
+        }
+        // Lưới không cho đổi dòng ngay trong sự kiện chọn dòng.
+        filling = true;
+        BeginInvoke(() =>
+        {
+            bool discard = ConfirmDiscard();
+            if (!discard)
+                SelectRow(creating ? null : selected?.Id);
+            filling = false;
+            if (discard)
+                ShowSelected();
+        });
+    }
+
+    /// <summary>Chỉ tô dòng trong lưới, không đổi nội dung form.</summary>
+    private bool SelectRow(int? id)
+    {
+        grid.ClearSelection();
+        var match = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => ((ManagerAccountRow)row.Tag!).Id == id);
+        if (match is null)
+            return false;
+        grid.CurrentCell = match.Cells[0];
+        match.Selected = true;
+        return true;
+    }
+
+    /// <summary>Tải lại danh sách. Không có <paramref name="selectId"/> (tìm, lọc, đổi trang) thì giữ nguyên phần chưa lưu.</summary>
     private async Task ReloadAsync(int? selectId = null)
     {
         string? roleCode = roleFilter.SelectedIndex > 0 ? FormUi.RoleCode(roleFilter.Text) : null;
@@ -80,6 +129,7 @@ internal sealed partial class AccountManagementView : ManagerView
         prev.Enabled = page > 1;
         next.Enabled = page < totalPages;
 
+        filling = true;
         grid.Rows.Clear();
         foreach (var row in rows)
         {
@@ -90,19 +140,20 @@ internal sealed partial class AccountManagementView : ManagerView
         }
 
         // Chọn lại dòng vừa lưu (hoặc dòng đầu) rồi hiện chi tiết; Rows.Add không luôn bắn SelectionChanged.
-        grid.ClearSelection();
-        var target = selectId is { } id
-            ? grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ((ManagerAccountRow)r.Tag!).Id == id)
-            : null;
-        target ??= !creating && grid.Rows.Count > 0 ? grid.Rows[0] : null;
-        if (target is not null)
-        {
-            target.Selected = true;
-            grid.CurrentCell = target.Cells[0];
+        bool keepForm = selectId is null && (creating || HasUnsavedChanges);
+        bool found = SelectRow(keepForm ? creating ? null : selected?.Id : selectId);
+        if (!keepForm && !found && rows.Count > 0)
+            SelectRow(rows[0].Id);
+        filling = false;
+        if (keepForm)
+            return;
+        if (rows.Count > 0)
             ShowSelected();
-        }
-        else if (grid.Rows.Count == 0)
+        else
+        {
             StartCreate();
+            search.Focus();
+        }
     }
 
     private void ClearErrors()
@@ -142,6 +193,8 @@ internal sealed partial class AccountManagementView : ManagerView
         toggleStatus.Visible = true;
         resetPassword.Visible = deleteAccount.Visible = internalRole;
         save.Text = "LƯU THAY ĐỔI (F2)";
+        initialPassword.Clear();
+        shownForm = FormState();
     }
 
     private void StartCreate()
@@ -161,6 +214,7 @@ internal sealed partial class AccountManagementView : ManagerView
         resetPassword.Visible = toggleStatus.Visible = deleteAccount.Visible = false;
         save.Enabled = true;
         save.Text = "TẠO TÀI KHOẢN (F2)";
+        shownForm = FormState();
         login.Focus();
     }
 
@@ -247,6 +301,12 @@ internal sealed partial class AccountManagementView : ManagerView
             return;
         if (!creating && selected is null)
             return;
+        if (selected is { Role: "Manager", IsActive: true } && roleCode != "Manager")
+        {
+            if (await LoadWorkAsync(selected.Id) is not { } work || work.LeavesOneManager &&
+                !FormUi.Confirm(FindForm(), $"Đổi {selected.LoginName} sang {role.Text}?{OneManagerWarning}"))
+                return;
+        }
 
         var input = new ManagerAccountInput(login.Text.Trim(), displayName.Text.Trim(), Blank(email.Text), savedPhone,
             Blank(employeeCode.Text), roleCode!, creating ? initialPassword.Text : null, selected?.DisplayName);
@@ -259,7 +319,8 @@ internal sealed partial class AccountManagementView : ManagerView
             return;
 
         FormUi.Info(FindForm(), creating
-            ? $"Đã tạo tài khoản {saved.LoginName}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu."
+            ? $"Đã tạo tài khoản {saved.LoginName}. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu." +
+              (saved.Role == "Manager" ? "\n\nTài khoản này không duyệt được khoản hoàn tiền do bạn tạo." : "")
             : customer && saved.LoginName != oldLogin
                 ? $"Đã lưu. Từ giờ khách đăng nhập web bằng {saved.LoginName}, mật khẩu giữ nguyên."
                 : $"Đã lưu tài khoản {saved.LoginName}.");
@@ -271,26 +332,29 @@ internal sealed partial class AccountManagementView : ManagerView
     {
         if (selected is not { } row)
             return;
-        if (!FormUi.Confirm(FindForm(), $"Xóa hẳn tài khoản \"{row.LoginName}\" ({row.DisplayName})?\nThao tác này không hoàn tác được. Nếu tài khoản đã phát sinh hóa đơn/ca làm, hãy dùng chức năng Khóa thay thế."))
+        if (await LoadWorkAsync(row.Id) is not { } work)
+            return;
+        string warning = work.LeavesOneManager && row.IsActive ? OneManagerWarning : "";
+        if (!FormUi.Confirm(FindForm(), $"Xóa hẳn tài khoản \"{row.LoginName}\" ({row.DisplayName})?\nThao tác này không hoàn tác được. Nếu tài khoản đã phát sinh hóa đơn/ca làm, hãy dùng chức năng Khóa thay thế.{warning}"))
             return;
         if (await RunAsync(() => api.DeleteAccountAsync(row.Id, CancellationToken.None)))
         {
             FormUi.Info(FindForm(), $"Đã xóa tài khoản {row.LoginName}.");
+            shownForm = FormState();
             await ReloadAsync();
         }
     }
 
     private async Task ToggleStatusAsync()
     {
-        if (selected is not { } row)
+        if (selected is not { } row || !ConfirmDiscard())
             return;
         string verb = row.IsActive ? "khóa" : "mở khóa";
         string effect = row is { Role: "Customer", IsActive: true }
             ? "\nKhách bị đăng xuất khỏi web và không đăng nhập lại được cho đến khi mở khóa. Vé đã mua vẫn còn hiệu lực." : "";
         if (row is { IsActive: true, Role: not "Customer" })
         {
-            ManagerAccountWork? work = null;
-            if (!await RunAsync(async () => work = await api.GetAccountWorkAsync(row.Id, CancellationToken.None)) || work is null)
+            if (await LoadWorkAsync(row.Id) is not { } work)
                 return;
             effect = WorkWarning(work);
         }
@@ -298,6 +362,15 @@ internal sealed partial class AccountManagementView : ManagerView
             return;
         if (await RunAsync(() => api.SetAccountStatusAsync(row.Id, !row.IsActive, CancellationToken.None)))
             await ReloadAsync(row.Id);
+    }
+
+    private const string OneManagerWarning = "\n\n⚠ Rạp sẽ chỉ còn một Quản lý đang hoạt động. Khoản hoàn tiền do người đó tạo " +
+        "(hủy suất, khóa ghế đã bán) sẽ không có ai duyệt.";
+
+    private async Task<ManagerAccountWork?> LoadWorkAsync(int id)
+    {
+        ManagerAccountWork? work = null;
+        return await RunAsync(async () => work = await api.GetAccountWorkAsync(id, CancellationToken.None)) ? work : null;
     }
 
     /// <summary>Khóa giữa ca vẫn được (có khi cần khóa gấp), nhưng phải biết việc gì còn dở.</summary>
@@ -310,6 +383,8 @@ internal sealed partial class AccountManagementView : ManagerView
             text += "\nSau khi khóa, vào mục Ca làm để đóng ca hộ.";
         if (work.HasPendingOrder)
             text += "\n\nNhân viên đang có đơn chờ thanh toán. Khóa ngay thì đơn này bị dừng giữa chừng.";
+        if (work.LeavesOneManager)
+            text += OneManagerWarning;
         return text;
     }
 

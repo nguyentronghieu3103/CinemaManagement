@@ -108,8 +108,9 @@ public sealed class PosOrderService(CinemaDbContext db)
             row.BankReference?.StartsWith("DEMO-", StringComparison.Ordinal) == true, mistakeQuote);
     }
 
-    public async Task<PosRefundQueue> QueueAsync(int page, CancellationToken ct)
+    public async Task<PosRefundQueue> QueueAsync(int page, int actor, CancellationToken ct)
     {
+        var holders = await RefundReviewers.CredentialHoldersAsync(db, actor, ct);
         var requests = Refunds(db.RefundRequests.AsNoTracking().WithoutJoinedAddOns(db))
             .Where(item => item.Request.Status == Pending || item.Request.Status == Approved);
         int count = await requests.CountAsync(ct);
@@ -131,7 +132,8 @@ public sealed class PosOrderService(CinemaDbContext db)
         return new(page, pages, count, rows.Select(row => ToRefund(row) with
         {
             AddOns = addOns[(row.Request.OrderId, row.Request.Status)].Select(item => new PosRefundAddOn(item.OrderCode,
-                string.Join(", ", item.Products.Select(line => $"{line.ProductNameAtSale} ×{line.Quantity}")), item.Amount)).ToArray()
+                string.Join(", ", item.Products.Select(line => $"{line.ProductNameAtSale} ×{line.Quantity}")), item.Amount)).ToArray(),
+            ReviewBlock = RefundReviewers.Block(row.Request.RequestedByUserId, actor, holders)
         }).ToArray());
     }
 
@@ -191,8 +193,9 @@ public sealed class PosOrderService(CinemaDbContext db)
         var request = await FindRequestAsync(id, refundId, ct);
         if (request.Status == Expired)
             throw ClosedRequest(request);
-        if (request.RequestedByUserId == actor)
-            throw new PosPaymentException("self_review", "Bạn đã tạo khoản này, cần Quản lý khác duyệt.");
+        var holders = await RefundReviewers.CredentialHoldersAsync(db, actor, ct);
+        if (RefundReviewers.Block(request.RequestedByUserId, actor, holders) is { } block)
+            throw new PosPaymentException("self_review", block);
         if (request.Status == Rejected && !input.Approve || request.Status == Approved && input.Approve)
             return id;
         if (!input.Approve && request.IsDisruption)
@@ -206,7 +209,7 @@ public sealed class PosOrderService(CinemaDbContext db)
         // Vé và bắp nước mua thêm trên web được duyệt hoặc từ chối một lần.
         foreach (var item in await RefundPolicy.GroupAsync(db, request, ticketOrderId, orderIds, ct))
         {
-            if (item.RequestedByUserId == actor)
+            if (RefundReviewers.Block(item.RequestedByUserId, actor, holders) is not null)
                 continue;
             if (input.Approve)
                 await RequireEligibleAsync(await RequireInvoiceAsync(item.OrderId, ct), now, false, ct,
@@ -221,15 +224,18 @@ public sealed class PosOrderService(CinemaDbContext db)
         return id;
     }
 
-    /// <summary>Mọi khoản do rạp gây ra đang chờ mà <paramref name="actor"/> được duyệt (không gồm khoản tự tạo).</summary>
-    public async Task<PosRefundPick[]> BatchableAsync(int actor, CancellationToken ct) =>
-        await db.RefundRequests.AsNoTracking()
-            .Where(item => item.Status == Pending && item.IsDisruption && item.RequestedByUserId != actor &&
+    /// <summary>Mọi khoản do rạp gây ra đang chờ mà <paramref name="actor"/> được duyệt (không gồm khoản tự tạo hoặc của người nắm đăng nhập tài khoản này).</summary>
+    public async Task<PosRefundPick[]> BatchableAsync(int actor, CancellationToken ct)
+    {
+        int[] blocked = [actor, .. await RefundReviewers.CredentialHoldersAsync(db, actor, ct)];
+        return await db.RefundRequests.AsNoTracking()
+            .Where(item => item.Status == Pending && item.IsDisruption && !blocked.Contains(item.RequestedByUserId) &&
                 !item.Order.PaymentNeedsReview)
             .OrderBy(item => item.RefundRequestId)
             .Select(item => new PosRefundPick(item.RefundRequestId,
                 item.RefundAmount ?? item.PaidOrderAmount - item.RefundFee - item.PriorPaidAmount))
             .ToArrayAsync(ct);
+    }
 
     /// <summary>
     /// Duyệt nhiều khoản do rạp gây ra. Mỗi khoản là một giao dịch riêng, khoản lỗi không làm hỏng các khoản khác.
@@ -269,9 +275,9 @@ public sealed class PosOrderService(CinemaDbContext db)
         return new(approved, failures);
     }
 
-    /// <summary>Còn Quản lý khác đang hoạt động để duyệt khoản hoàn do <paramref name="actor"/> tạo không.</summary>
+    /// <summary>Còn Quản lý khác đang hoạt động được duyệt khoản hoàn do <paramref name="actor"/> tạo không.</summary>
     public Task<bool> HasOtherReviewerAsync(int actor, CancellationToken ct) =>
-        RefundPolicy.HasOtherReviewerAsync(db, actor, ct);
+        RefundReviewers.AnyForAsync(db, actor, ct);
 
     public async Task SettleAsync(int id, int actor, PosRefundPayout input, CancellationToken ct)
     {

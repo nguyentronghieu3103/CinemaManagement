@@ -48,9 +48,7 @@ internal sealed partial class DistributorsView : ManagerView
     {
         string text = search.Text.Trim();
         grid.Rows.Clear();
-        foreach (var row in rows.Where(r => text.Length == 0 ||
-                                            r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase) ||
-                                            (r.ContactName?.Contains(text, StringComparison.CurrentCultureIgnoreCase) ?? false)))
+        foreach (var row in rows.Where(r => Matches(r, text)))
         {
             int index = grid.Rows.Add(row.Name, row.ContactName ?? "", row.Phone ?? "", row.Email ?? "", row.Movies,
                 row.ApprovedMovies, row.LatestLicenseEnd?.ToString("dd/MM/yyyy") ?? "—");
@@ -63,6 +61,10 @@ internal sealed partial class DistributorsView : ManagerView
             match.Selected = true;
         }
     }
+
+    private static bool Matches(ManagerDistributorRow row, string text) =>
+        text.Length == 0 || row.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase) ||
+        (row.ContactName?.Contains(text, StringComparison.CurrentCultureIgnoreCase) ?? false);
 
     private void ClearErrors()
     {
@@ -146,7 +148,10 @@ internal sealed partial class DistributorsView : ManagerView
                 : await api.UpdateDistributorAsync(editing.Id, input, CancellationToken.None)) || saved is null)
             return;
         FormUi.Info(FindForm(), editing is null ? $"Đã thêm nhà phát hành \"{saved.Name}\"." : $"Đã lưu \"{saved.Name}\".");
-        current = null;
+        // Giữ đúng dòng vừa lưu: nếu không, lần lưu kế tiếp sẽ thêm một nhà phát hành mới.
+        current = saved;
+        if (!Matches(saved, search.Text.Trim()))
+            search.Clear();
         await ReloadAsync(saved.Id);
     }
 

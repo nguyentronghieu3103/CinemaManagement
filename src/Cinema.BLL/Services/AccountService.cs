@@ -49,9 +49,12 @@ public sealed class AccountService(CinemaDbContext db, IPasswordHasher<UserAccou
             RoleCode = input.Role, IsActive = true, MustChangePassword = true, CreatedAtUtc = DateTime.UtcNow
         };
         account.PasswordHash = hasher.HashPassword(account, input.InitialPassword!);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.UserAccounts.Add(account);
+        await db.SaveChangesAsync(ct); // nhật ký cần mã tài khoản vừa sinh
         Audit(actor, "AccountCreated", account, [], Snapshot(account));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Row(account);
     }
 
@@ -76,6 +79,8 @@ public sealed class AccountService(CinemaDbContext db, IPasswordHasher<UserAccou
         await EnsureUniqueAsync(input, id, ct);
         if (account.RoleCode != input.Role)
         {
+            if (actor == id)
+                throw BusinessRuleException.Invalid("self_role_change", "Không thể tự đổi vai trò của mình. Nhờ Quản lý khác đổi.");
             if (input.Role != "Manager")
                 await EnsureNotLastManagerAsync(account, "Không thể đổi vai trò của Quản lý cuối cùng đang hoạt động.", ct);
             // Cùng khóa với lúc mở ca, để ca không được mở xen giữa lúc kiểm tra và lúc đổi vai trò.
@@ -121,14 +126,26 @@ public sealed class AccountService(CinemaDbContext db, IPasswordHasher<UserAccou
         Audit(actor, "AccountUpdated", account, before, Snapshot(account));
     }
 
-    /// <summary>Ca và đơn còn dở của một nhân viên. Chỉ để cảnh báo, vì có khi cần khóa tài khoản gấp.</summary>
+    /// <summary>
+    /// Ca và đơn còn dở của người này, và rạp có còn đủ hai Quản lý nếu thiếu họ không.
+    /// Chỉ để cảnh báo, vì có khi cần khóa tài khoản gấp.
+    /// </summary>
     public async Task<ManagerAccountWork> WorkAsync(int id, CancellationToken ct)
     {
         DateTime now = DateTime.UtcNow;
         return new(await UnfinishedShiftsAsync(id, ct), await db.ShowtimeSeats.AnyAsync(seat =>
             seat.HeldByOrderId != null && seat.HoldUntilUtc > now && seat.Order.CreatedByUserId == id &&
             seat.Order.SalesChannel == "POS" && seat.Order.Status == "Draft", ct) ||
-            await db.PendingCounterSales(now).AnyAsync(order => order.CreatedByUserId == id, ct));
+            await db.PendingCounterSales(now).AnyAsync(order => order.CreatedByUserId == id, ct),
+            await LeavesOneManagerAsync(id, ct));
+    }
+
+    /// <summary>Duyệt hoàn tiền cần một Quản lý khác người tạo khoản, nên rạp nên có ít nhất hai Quản lý.</summary>
+    private async Task<bool> LeavesOneManagerAsync(int id, CancellationToken ct)
+    {
+        var managers = await db.UserAccounts.Where(user => user.RoleCode == "Manager" && user.IsActive)
+            .Select(user => user.UserAccountId).ToListAsync(ct);
+        return managers.Count == 2 && managers.Contains(id);
     }
 
     private Task<List<ManagerOpenShift>> UnfinishedShiftsAsync(int employeeId, CancellationToken ct) =>
@@ -166,7 +183,7 @@ public sealed class AccountService(CinemaDbContext db, IPasswordHasher<UserAccou
         account.PasswordHash = hasher.HashPassword(account, input.NewPassword);
         account.MustChangePassword = input.MustChangePassword;
         account.CredentialVersion++;
-        AddLog(actor, "PasswordReset", account, null);
+        AddLog(actor, "PasswordReset", account, AuditDetails.Json(new { accountId = id }));
         await db.SaveChangesAsync(ct);
     }
 
@@ -306,7 +323,10 @@ public sealed class AccountService(CinemaDbContext db, IPasswordHasher<UserAccou
     ];
 
     private void Audit(int actor, string action, UserAccount account, (string, object?)[] before, (string, object?)[] after) =>
-        AddLog(actor, action, account, AuditDetails.Json(new { changes = AuditDetails.Diff(before, after) }));
+        AddLog(actor, action, account, AuditDetails.Json(new
+        {
+            accountId = account.UserAccountId, changes = AuditDetails.Diff(before, after)
+        }));
 
     private void AddLog(int actor, string action, UserAccount account, string? details) => db.AuditLogs.Add(new AuditLog
     {

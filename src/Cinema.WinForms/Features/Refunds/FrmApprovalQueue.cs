@@ -18,7 +18,6 @@ public partial class FrmApprovalQueue : Form
     private readonly Dictionary<int, decimal> picked = [];
     private readonly Label hint = new() { ForeColor = UiTheme.TextMuted, TextAlign = ContentAlignment.MiddleLeft };
     private readonly InternalPosApiClient? api;
-    private readonly int userId;
     private const int BatchSize = 25;
     private CancellationTokenSource? request;
     private bool busy;
@@ -75,10 +74,9 @@ public partial class FrmApprovalQueue : Form
         UpdateButtons();
     }
 
-    internal FrmApprovalQueue(InternalPosApiClient api, int userId) : this()
+    internal FrmApprovalQueue(InternalPosApiClient api) : this()
     {
         this.api = api;
-        this.userId = userId;
     }
 
     protected override async void OnShown(EventArgs e)
@@ -95,9 +93,9 @@ public partial class FrmApprovalQueue : Form
 
     private PosRefundSummary? Selected => gridQueue.CurrentRow?.Tag as PosRefundSummary;
 
-    /// <summary>Chỉ chọn được khoản do rạp gây ra, đang chờ duyệt và không do chính mình tạo.</summary>
+    /// <summary>Chỉ chọn được khoản do rạp gây ra, đang chờ duyệt và mình được duyệt.</summary>
     private bool CanPick(PosRefundSummary refund) =>
-        refund is { IsDisruption: true, Status: PosRefundStatus.Pending } && refund.RequestedBy != userId;
+        refund is { IsDisruption: true, Status: PosRefundStatus.Pending, ReviewBlock: null };
 
     private static bool HasAddOns(PosRefundSummary refund) => refund.AddOns is { Count: > 0 };
 
@@ -200,7 +198,7 @@ public partial class FrmApprovalQueue : Form
         approvePicked.Text = picked.Count > 0 ? $"Duyệt các khoản đã chọn ({picked.Count})" : "Duyệt các khoản đã chọn";
         approvePicked.Enabled = !busy && picked.Count > 0;
         var selected = Selected;
-        bool independentReviewer = selected is not null && selected.RequestedBy != userId;
+        bool independentReviewer = selected is { ReviewBlock: null };
         btnApprove.Enabled = !busy && independentReviewer && selected?.Status == PosRefundStatus.Pending;
         btnReject.Visible = selected is not { IsDisruption: true };
         btnReject.Enabled = !busy && independentReviewer;
@@ -208,7 +206,7 @@ public partial class FrmApprovalQueue : Form
         {
             null => string.Empty,
             { Status: PosRefundStatus.Approved } => "Đã duyệt, đang chờ Nhân viên chi tiền cho khách.",
-            _ when !independentReviewer => "Bạn đã tạo khoản này, cần Quản lý khác duyệt.",
+            { ReviewBlock: { } block } => block,
             { IsDisruption: true } => "Do rạp hủy suất hoặc khóa ghế: khách luôn được hoàn tiền, nên khoản này chỉ duyệt, không từ chối.",
             _ when HasAddOns(selected) => "Gồm vé và bắp nước khách mua thêm. Duyệt hoặc từ chối một lần cho cả hai.",
             { IsCounterMistake: true } => "Quầy bán nhầm: không tính phí cho khách. Bạn có thể duyệt hoặc từ chối.",

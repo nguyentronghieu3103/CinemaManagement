@@ -324,10 +324,18 @@ public sealed class AuditoriumService(AuditoriumRepository rooms, CinemaDbContex
                 ticket.TicketCode, ticket.SeatCodeAtSale, showtime.Movie.Title, showtime.StartsAtUtc,
                 Customer = db.Members.Where(member => member.MemberId == order.MemberId)
                     .Select(member => member.FullName + " · " + member.Phone).FirstOrDefault(),
+                Entered = ticket.CheckedInAtUtc != null,
                 CheckedIn = db.Tickets.Any(other => other.OrderId == order.OrderId && other.CheckedInAtUtc != null),
                 Queued = db.RefundRequests.Any(refund => refund.OrderId == order.OrderId && refund.IsDisruption &&
                     (refund.Status == "Pending" || refund.Status == "Approved"))
             }).ToListAsync(ct);
+        // Hoàn tiền tính theo cả hóa đơn, nên người đi cùng đã vào thì người chưa vào sẽ mất ghế mà không được hoàn.
+        var waiting = tickets.Where(ticket => ticket is { CheckedIn: true, Entered: false, Queued: false }).ToArray();
+        if (waiting.Length > 0)
+            throw new BusinessRuleException("seat_guest_waiting",
+                $"Chưa khóa được ghế {string.Join(", ", waiting.Select(ticket => ticket.SeatCodeAtSale).Distinct())}: khách chưa vào, " +
+                "nhưng người đi cùng hóa đơn đã qua cổng nên không hoàn tiền tự động được. " +
+                "Nhờ Nhân viên hoàn tác lượt soát vé của hóa đơn này rồi khóa lại để hoàn 100%, hoặc chờ suất bắt đầu rồi khóa.");
         var orderIds = tickets.Select(ticket => ticket.OrderId).Distinct().ToArray();
         var addOns = (await (from payment in db.WebVnpayPayments.AsNoTracking()
             join order in db.Orders on payment.AddOnOrderId equals (int?)order.OrderId

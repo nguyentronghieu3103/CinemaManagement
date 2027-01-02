@@ -10,7 +10,7 @@ Chạy `20_Allow_Pos_Vnpay_Retries.sql` trước khi cập nhật API và POS. S
 
 Đặt vé và mua thêm bắp nước trực tuyến dùng VNPAY Sandbox. Cấu hình `Vnpay:TmnCode`, `Vnpay:HashSecret`, `Vnpay:ReturnUrl` và IPN `/payments/vnpay/ipn` với cổng sandbox. IPN xác nhận giao dịch trước khi hệ thống ghi nhận đã trả tiền. Đơn miễn phí có thể hoàn tất ngay. Màn **Đối soát VNPAY** trong WinForms ghi nhận kết quả kiểm tra hoặc khoản hoàn đã thực hiện ngoài ứng dụng.
 
-Hệ thống có ba vai trò: Quản lý (toàn quyền), Nhân viên (theo bảng phân quyền do Quản lý đặt) và Khách hàng. Người tạo khoản hoàn không được tự duyệt, nên rạp cần ít nhất hai Quản lý đang hoạt động. Quản lý tạo thêm Quản lý khác ở **Tài khoản & phân quyền**.
+Hệ thống có ba vai trò: Quản lý (toàn quyền), Nhân viên (theo bảng phân quyền do Quản lý đặt) và Khách hàng. Người tạo khoản hoàn không được tự duyệt, cũng không được duyệt qua tài khoản mà mình đã tạo, đặt lại mật khẩu hoặc đổi email, nên rạp cần ít nhất hai Quản lý đang hoạt động và độc lập với nhau. Quản lý tạo thêm Quản lý khác ở **Tài khoản & phân quyền**.
 
 Khi hủy suất vì sự cố, quản lý nhập lý do trong màn hình lịch chiếu. Hệ thống đóng bán, đóng soát vé và tạo yêu cầu hoàn toàn bộ cho các đơn đã xác minh thanh toán. Một người có quyền duyệt khác xác nhận yêu cầu. Nhân viên ghi nhận tiền mặt hoặc nhập mã giao dịch của khoản hoàn qua ngân hàng đã thực hiện. Báo cáo ghi khoản thu theo ngày thanh toán và khoản hoàn theo ngày thực chi.
 

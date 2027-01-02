@@ -26,7 +26,6 @@ namespace Cinema.WinForms.Forms
         private readonly InternalPosApiClient? posApi;
         private readonly InternalManagerApiClient? managerApi;
         private readonly PendingRefundMonitor? refunds;
-        private readonly int userId;
         private readonly Button logout = new()
         {
             Text = "⏻  Đăng xuất",
@@ -52,7 +51,6 @@ namespace Cinema.WinForms.Forms
             CinemaBranding.RefreshNameOnActivation(this, lblBrand, "Quản lý rạp", posApi);
             CinemaBranding.RefreshLogoOnActivation(this, picBrand, posApi.GetLogoAsync);
             managerApi = posApi.CreateManagerClient();
-            userId = user.UserAccountId;
             lblStatusLeft.Text = $"Tài khoản: {user.DisplayName}";
             logout.Click += (_, _) => requestLogout(this);
             logout.Show();
@@ -253,7 +251,7 @@ namespace Cinema.WinForms.Forms
         {
             if (posApi is null)
                 return;
-            using (var queue = new FrmApprovalQueue(posApi, userId))
+            using (var queue = new FrmApprovalQueue(posApi))
                 queue.ShowDialog(this);
             _ = refunds?.RefreshAsync();
             if (contentHost.Controls.Count > 0 && contentHost.Controls[0] is UcDashboard dashboard)

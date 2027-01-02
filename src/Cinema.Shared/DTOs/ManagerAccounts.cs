@@ -9,7 +9,7 @@ public sealed record ManagerAccountStatusInput(bool IsActive);
 /// <summary>Ca chưa xong: đang mở, hoặc đã bị yêu cầu đếm lại quỹ (NeedsRecount).</summary>
 public sealed record ManagerOpenShift(string Code, string Terminal, string Employee, bool NeedsRecount);
 /// <summary>Việc đang dở của một nhân viên, để cảnh báo trước khi khóa tài khoản.</summary>
-public sealed record ManagerAccountWork(IReadOnlyList<ManagerOpenShift> Shifts, bool HasPendingOrder);
+public sealed record ManagerAccountWork(IReadOnlyList<ManagerOpenShift> Shifts, bool HasPendingOrder, bool LeavesOneManager);
 public sealed record ManagerPasswordResetInput(string CurrentPassword, string NewPassword, bool MustChangePassword = true);
 
 /// <summary>Một thao tác (Xem, Thêm, Sửa) trên một chức năng của Nhân viên.</summary>

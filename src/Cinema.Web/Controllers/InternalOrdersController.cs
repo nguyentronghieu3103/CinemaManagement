@@ -53,7 +53,7 @@ public sealed class InternalOrdersController(PosOrderService orders, VnpayReconc
     [Authorize(Roles = "Manager")]
     [HttpGet("~/api/internal/pos/refunds")]
     public Task<IActionResult> Queue(int page = 1, CancellationToken ct = default) =>
-        RunAsync(async _ => await orders.QueueAsync(page, ct));
+        RunAsync(async actor => await orders.QueueAsync(page, actor, ct));
 
     /// <summary>Số khoản hoàn đang chờ duyệt, cho chuông của Quản lý.</summary>
     [Authorize(Roles = "Manager")]

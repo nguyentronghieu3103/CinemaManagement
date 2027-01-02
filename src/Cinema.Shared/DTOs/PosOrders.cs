@@ -18,13 +18,15 @@ public sealed record PosOrderProduct(string Name, int Quantity, decimal UnitPric
 public sealed record PosRefundQuote(bool Allowed, string Detail, DateTimeOffset? RequestUntil,
     decimal Fee, decimal Amount);
 
+/// <summary>ReviewBlock: lý do người đang xem hàng chờ không được duyệt khoản này, null nếu được duyệt.</summary>
 public sealed record PosRefundSummary(int Id, int OrderId, string Code, string OrderCode, string Status,
     int RequestedBy, string Requester, DateTimeOffset RequestedAt, string Reason, string? Note,
     string? Reviewer, DateTimeOffset? ReviewedAt, string? ReviewNote,
     decimal Paid, decimal Fee, decimal Amount, string? Payment, DateTimeOffset? ShowtimeStartsAt,
     string? Processor, DateTimeOffset? ProcessedAt, string? BankReference,
     bool NeedsPayoutReconciliation = false, int? PriorRefundId = null, decimal PriorPaidAmount = 0,
-    bool IsDisruption = false, bool IsCounterMistake = false, IReadOnlyList<PosRefundAddOn>? AddOns = null);
+    bool IsDisruption = false, bool IsCounterMistake = false, IReadOnlyList<PosRefundAddOn>? AddOns = null,
+    string? ReviewBlock = null);
 
 /// <summary>Bắp nước mua thêm trên web, được duyệt hoặc từ chối cùng khoản hoàn vé.</summary>
 public sealed record PosRefundAddOn(string OrderCode, string Products, decimal Amount);

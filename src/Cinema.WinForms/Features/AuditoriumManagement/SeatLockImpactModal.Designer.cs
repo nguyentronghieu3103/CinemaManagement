@@ -162,7 +162,7 @@ partial class SeatLockImpactModal
         warning.Padding = new Padding(10, 4, 10, 4);
         warning.Size = new Size(880, 44);
         warning.TabIndex = 4;
-        warning.Text = "⚠ Không còn Quản lý nào khác đang hoạt động để duyệt khoản hoàn. Hãy tạo hoặc mở khóa một tài khoản Quản lý khác để duyệt.";
+        warning.Text = "⚠ Chưa có Quản lý nào khác được duyệt khoản hoàn này. Tài khoản do chính bạn tạo hoặc đặt lại mật khẩu không duyệt được. Hãy mở khóa một Quản lý khác.";
         warning.TextAlign = ContentAlignment.MiddleLeft;
         warning.Visible = false;
         // 

@@ -37,6 +37,8 @@ internal sealed partial class MovieCatalogView : ManagerView
     private int page = 1;
     private int totalPages = 1;
     private int detailRequest;
+    /// <summary>Nội dung form lúc vừa hiện, để biết có phần chưa lưu không.</summary>
+    private string shownForm = "";
     private IReadOnlyList<string> availableGenres = [];
     private static readonly string[] DefaultGenres =
     [
@@ -55,10 +57,10 @@ internal sealed partial class MovieCatalogView : ManagerView
         FormUi.SelectFirst(filter, ageRating);
 
         // ---- Sự kiện ----
-        FormUi.OnTypingPaused(search, async () => { page = 1; await ReloadAsync(); });
-        filter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadAsync(); };
-        prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadAsync(); } };
-        next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadAsync(); } };
+        FormUi.OnTypingPaused(search, async () => { page = 1; await ReloadListAsync(); });
+        filter.SelectedIndexChanged += async (_, _) => { page = 1; await ReloadListAsync(); };
+        prev.Click += async (_, _) => { if (page > 1) { page--; await ReloadListAsync(); } };
+        next.Click += async (_, _) => { if (page < totalPages) { page++; await ReloadListAsync(); } };
         add.Click += (_, _) => StartCreate();
         grid.CellClick += async (_, e) => { if (e.RowIndex >= 0) await ShowSelectedAsync(); };
         grid.KeyUp += async (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) await ShowSelectedAsync(); };
@@ -154,6 +156,32 @@ internal sealed partial class MovieCatalogView : ManagerView
         }
     }
 
+    /// <summary>
+    /// Tìm, lọc hoặc đổi trang. Phim đang xem không còn trong danh sách thì chuyển sang phim đầu tiên,
+    /// trừ khi có phần chưa lưu hoặc đang thêm phim mới.
+    /// </summary>
+    private async Task ReloadListAsync()
+    {
+        int? shown = current?.Id;
+        await ReloadAsync(shown);
+        if (shown is null || current?.Id != shown || FormState() != shownForm ||
+            grid.Rows.Cast<DataGridViewRow>().Any(row => ((ManagerMovieRow)row.Tag!).Id == shown))
+            return;
+        if (grid.Rows.Count == 0)
+        {
+            StartCreate();
+            search.Focus();
+            return;
+        }
+        grid.CurrentCell = grid.Rows[0].Cells[0];
+        grid.Rows[0].Selected = true;
+        await ShowSelectedAsync();
+    }
+
+    private string FormState() => string.Join('\u001f', title.Text, genre.Text, duration.Value, ageRating.Text,
+        FormUi.DateValue(releaseDate), posterUrl.Text, trailerUrl.Text, castText.Text, synopsis.Text, distributor.Text,
+        contractNumber.Text, FormUi.DateValue(licenseStart), FormUi.DateValue(licenseEnd), licenseStatus.Text);
+
     private async Task ReloadAsync(int? selectId = null, bool selectFirst = false)
     {
         var (_, status, license) = Filters[Math.Max(0, filter.SelectedIndex)];
@@ -228,6 +256,7 @@ internal sealed partial class MovieCatalogView : ManagerView
         ClearErrors();
         SetCreating(false);
         ShowState(m);
+        shownForm = FormState();
     }
 
     /// <summary>Trạng thái chiếu và các nút phụ thuộc vào nó; không đụng tới phần đang nhập.</summary>

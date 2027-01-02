@@ -83,10 +83,6 @@ internal static class RefundPolicy
     internal static IQueryable<RefundRequest> Active(this IQueryable<RefundRequest> refunds) =>
         refunds.Where(r => !r.IsRecordedInstallment && r.Status != "Rejected" && r.Status != "Expired");
 
-    /// <summary>Người tạo khoản hoàn không được tự duyệt: còn Quản lý nào khác ngoài <paramref name="actor"/> đang hoạt động không.</summary>
-    internal static Task<bool> HasOtherReviewerAsync(CinemaDbContext db, int actor, CancellationToken ct) =>
-        db.UserAccounts.AnyAsync(user => user.UserAccountId != actor && user.IsActive && user.RoleCode == "Manager", ct);
-
     /// <summary>
     /// Rạp hủy suất hoặc khóa ghế: mỗi hóa đơn có đúng một khoản hoàn 100%. Khoản khách tự gửi còn chờ duyệt được thay thế;
     /// khoản đã duyệt được giữ lại để đối soát. Nơi gọi phải giữ khóa hoàn tiền của từng hóa đơn.
