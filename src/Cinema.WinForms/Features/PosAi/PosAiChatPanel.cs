@@ -19,21 +19,27 @@ internal sealed class PosAiChatPanel : UserControl
     private bool busy;
     private bool expanded;
 
-    // Resize state (drag left edge, top edge, or top-left corner)
+    // Resize & Drag state (drag header to move freely; drag left/top/top-left to resize)
     private const int ResizeGrip = 7;
     private bool resizingLeft;
     private bool resizingTop;
+    private bool dragging;
+    private Point dragStartScreen;
+    private Point dragStartLocation;
     private Point resizeStartScreen;
     private Rectangle resizeStartBounds;
 
     internal event Action<string, IReadOnlyList<PosAiChatHistoryItem>>? MessageSubmitted;
     internal event Action<PosAiActionDto>? ActionClicked;
-    internal event Action<bool, string, string, string>? FeedbackSubmitted;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<bool, string, string, string, Task<bool>>? FeedbackHandler { get; set; }
     internal event EventHandler? CloseRequested;
     internal event EventHandler<bool>? ExpandToggled;
     internal event EventHandler? UserResized;
 
     internal bool HasCustomSize { get; private set; }
+    internal bool HasCustomPosition { get; private set; }
 
     internal PosAiChatPanel()
     {
@@ -71,22 +77,32 @@ internal sealed class PosAiChatPanel : UserControl
         };
         titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
         titleStack.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        titleStack.Controls.Add(new Label
+        var lblTitle = new Label
         {
             Text = "🍿 Bé Bắp POS",
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 0);
-        titleStack.Controls.Add(new Label
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor = Cursors.SizeAll
+        };
+        var lblSubtitle = new Label
         {
-            Text = "Trợ lý quầy · Kéo viền để chỉnh cỡ",
+            Text = "Kéo tiêu đề để di chuyển · Kéo viền chỉnh cỡ",
             ForeColor = UiTheme.SidebarText,
             Font = UiTheme.Small,
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 1);
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor = Cursors.SizeAll
+        };
+        titleStack.Controls.Add(lblTitle, 0, 0);
+        titleStack.Controls.Add(lblSubtitle, 0, 1);
+
+        // Allow dragging the entire chatbox by its header or title labels
+        WireDragHandle(header);
+        WireDragHandle(titleStack);
+        WireDragHandle(lblTitle);
+        WireDragHandle(lblSubtitle);
 
         var btnReset = CreateHeaderIconButton("↺", "Cuộc trò chuyện mới");
         btnReset.Click += (_, _) => ResetConversation();
@@ -96,6 +112,7 @@ internal sealed class PosAiChatPanel : UserControl
         {
             expanded = !expanded;
             HasCustomSize = false;
+            HasCustomPosition = false;
             btnToggleExpand.Text = expanded ? "⤡" : "⤢";
             ExpandToggled?.Invoke(this, expanded);
         };
@@ -161,6 +178,7 @@ internal sealed class PosAiChatPanel : UserControl
         {
             Dock = DockStyle.Fill,
             Font = new Font("Segoe UI", 9.5F),
+            MaxLength = 400,
             PlaceholderText = "Hỏi suất chiếu, SĐT hội viên, mã đơn...",
             Margin = new Padding(0, 3, 8, 0)
         };
@@ -207,6 +225,36 @@ internal sealed class PosAiChatPanel : UserControl
     }
 
     internal void FocusInput() => txtInput.Focus();
+
+    private void WireDragHandle(Control handle)
+    {
+        handle.Cursor = Cursors.SizeAll;
+        handle.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            dragging = true;
+            dragStartScreen = Cursor.Position;
+            dragStartLocation = Location;
+            BringToFront();
+        };
+        handle.MouseMove += (_, _) =>
+        {
+            if (!dragging || Parent is null) return;
+            Point cur = Cursor.Position;
+            int dx = cur.X - dragStartScreen.X;
+            int dy = cur.Y - dragStartScreen.Y;
+            int maxLeft = Math.Max(0, Parent.ClientSize.Width - Width - 4);
+            int maxTop = Math.Max(0, Parent.ClientSize.Height - Height - 4);
+            Location = new Point(
+                Math.Clamp(dragStartLocation.X + dx, 4, maxLeft),
+                Math.Clamp(dragStartLocation.Y + dy, 4, maxTop));
+            HasCustomPosition = true;
+        };
+        handle.MouseUp += (_, _) =>
+        {
+            dragging = false;
+        };
+    }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -306,6 +354,10 @@ internal sealed class PosAiChatPanel : UserControl
 
     internal void AppendError(string errorMessage)
     {
+        // Roll back the failed user turn from history so it doesn't pollute future AI context
+        if (history.Count > 0 && history[^1].Role == "user")
+            history.RemoveAt(history.Count - 1);
+
         AddBotCard(errorMessage, "Hệ thống", [], allowFeedback: false);
         SetBusy(false);
         txtInput.Focus();
@@ -315,7 +367,14 @@ internal sealed class PosAiChatPanel : UserControl
     {
         if (busy) return;
         history.Clear();
-        feed.Controls.Clear();
+        feed.SuspendLayout();
+        while (feed.Controls.Count > 0)
+        {
+            var old = feed.Controls[0];
+            feed.Controls.RemoveAt(0);
+            old.Dispose();
+        }
+        feed.ResumeLayout();
         AddWelcomeMessage();
     }
 
@@ -481,14 +540,30 @@ internal sealed class PosAiChatPanel : UserControl
             string capturedReply = text;
             string capturedModel = poweredBy;
 
-            void HandleVote(bool helpful)
+            async void HandleVote(bool helpful)
             {
                 btnUp.Enabled = btnDown.Enabled = false;
-                (helpful ? btnUp : btnDown).BackColor = Color.FromArgb(219, 234, 254);
-                lblThanks.Text = helpful ? "Cảm ơn!" : "Đã ghi nhận";
-                lblThanks.ForeColor = helpful ? UiTheme.Success : UiTheme.TextMuted;
+                lblThanks.Text = "Đang gửi…";
+                lblThanks.ForeColor = UiTheme.TextMuted;
                 lblThanks.Visible = true;
-                FeedbackSubmitted?.Invoke(helpful, capturedPrompt, capturedReply, capturedModel);
+
+                bool ok = true;
+                if (FeedbackHandler is not null)
+                    ok = await FeedbackHandler(helpful, capturedPrompt, capturedReply, capturedModel);
+
+                if (IsDisposed) return;
+                if (ok)
+                {
+                    (helpful ? btnUp : btnDown).BackColor = Color.FromArgb(219, 234, 254);
+                    lblThanks.Text = helpful ? "Cảm ơn!" : "Đã ghi nhận";
+                    lblThanks.ForeColor = helpful ? UiTheme.Success : UiTheme.TextMuted;
+                }
+                else
+                {
+                    btnUp.Enabled = btnDown.Enabled = true;
+                    lblThanks.Text = "Chưa gửi được";
+                    lblThanks.ForeColor = UiTheme.Danger;
+                }
             }
 
             btnUp.Click += (_, _) => HandleVote(true);
@@ -508,8 +583,36 @@ internal sealed class PosAiChatPanel : UserControl
     private void ResizeBubbles()
     {
         int cardWidth = BubbleContainerWidth;
-        foreach (Control c in feed.Controls)
-            c.Width = cardWidth;
+        feed.SuspendLayout();
+        try
+        {
+            foreach (Control c in feed.Controls)
+            {
+                c.Width = cardWidth;
+                if (c.Controls.Count == 1 && c.Controls[0] is Label userBubble)
+                {
+                    userBubble.MaximumSize = new Size(Math.Max(140, cardWidth - 40), 0);
+                    userBubble.Location = new Point(Math.Max(0, cardWidth - userBubble.PreferredWidth), 0);
+                    c.Height = userBubble.PreferredHeight;
+                }
+                else if (c.Controls.Count == 1 && c.Controls[0] is FlowLayoutPanel stack)
+                {
+                    int innerW = Math.Max(160, cardWidth - 24);
+                    stack.Width = cardWidth - 20;
+                    foreach (Control child in stack.Controls)
+                    {
+                        if (child is Label lbl)
+                            lbl.MaximumSize = new Size(innerW, 0);
+                        else if (child is FlowLayoutPanel subFlow)
+                            subFlow.MaximumSize = new Size(innerW, 0);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            feed.ResumeLayout(true);
+        }
     }
 
     private void ScrollToBottom()

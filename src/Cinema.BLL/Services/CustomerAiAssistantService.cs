@@ -242,7 +242,7 @@ public sealed partial class CustomerAiAssistantService(
             {
                 var first = g.First();
                 var localFirst = ToLocal(first.StartsAtUtc);
-                var slots = g.Select(x => ToLocal(x.StartsAtUtc).ToString("HH:mm")).Distinct().Take(5).ToArray();
+                var slots = g.Select(x => $"{ToLocal(x.StartsAtUtc):HH:mm dd/MM} ({CleanRoomName(x.Room)} · {x.FormatCode})").Distinct().Take(6).ToArray();
                 var formats = string.Join("/", g.Select(x => x.FormatCode).Distinct());
                 var dto = new CustomerChatMovieSuggestionDto(
                     first.MovieId,
@@ -524,7 +524,14 @@ public sealed partial class CustomerAiAssistantService(
         List<CustomerChatMovieSuggestionDto> all,
         string qLower)
     {
-        var byTitle = all.Where(m => qLower.Contains(m.Title.ToLowerInvariant())).ToList();
+        var byTitle = all.Where(m =>
+        {
+            string t = m.Title.ToLowerInvariant();
+            if (qLower.Contains(t)) return true;
+            var words = t.Split([' ', ':', '-', '·', ','], StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length >= 4 && w is not ("phim" or "ngay" or "ngày" or "gioi" or "giới" or "phan" or "phần"));
+            return words.Any(w => qLower.Contains(w));
+        }).ToList();
         if (byTitle.Count > 0) return byTitle;
 
         if (qLower.Contains("gia đình") || qLower.Contains("trẻ em") || qLower.Contains("hoạt hình") || qLower.Contains("family") || qLower.Contains("kids"))
@@ -596,7 +603,7 @@ public sealed partial class CustomerAiAssistantService(
     {
         string moviesBlock = movies.Count > 0
             ? string.Join("\n", movies.Select(m =>
-                $"• {m.Dto.Title} ({m.Dto.Genre}, {m.DurationMinutes} phút, nhãn {m.Dto.Age}, định dạng {m.Dto.Format}, giờ chiếu: {m.Slots}, {m.Dto.Room})" +
+                $"• {m.Dto.Title} ({m.Dto.Genre}, {m.DurationMinutes} phút, nhãn {m.Dto.Age}, định dạng {m.Dto.Format}, các suất: {m.Slots})" +
                 (string.IsNullOrEmpty(m.Synopsis) ? "" : $"\n  Nội dung: {m.Synopsis}") +
                 (string.IsNullOrEmpty(m.Cast) ? "" : $"\n  Diễn viên: {m.Cast}")))
             : "(Không có suất chiếu còn mở bán trong khoảng thời gian này)";
@@ -736,7 +743,7 @@ public sealed partial class CustomerAiAssistantService(
                 foreach (var m in picked)
                 {
                     string slotText = detailById.TryGetValue(m.MovieId, out var d) ? d.Slots : (m.NextTime ?? "");
-                    sb.Append($"\n• {m.Title} ({m.Genre} · {m.Age} · {m.Format} · Giờ chiếu: {slotText} · {m.Room})");
+                    sb.Append($"\n• {m.Title} ({m.Genre} · {m.Age} · {m.Format} · Suất chiếu: {slotText})");
                 }
                 parts.Insert(0, sb.ToString());
             }

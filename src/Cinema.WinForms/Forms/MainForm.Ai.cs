@@ -39,8 +39,7 @@ public partial class MainForm
         aiChatPanel.Size = new Size(375, 520);
         aiChatPanel.MessageSubmitted += async (msg, hist) => await RunAiChatAsync(msg, hist);
         aiChatPanel.ActionClicked += async action => await ExecuteAiActionAsync(action);
-        aiChatPanel.FeedbackSubmitted += async (helpful, prompt, reply, model) =>
-            await SendAiFeedbackAsync(helpful, prompt, reply, model);
+        aiChatPanel.FeedbackHandler = SendAiFeedbackAsync;
         aiChatPanel.CloseRequested += (_, _) => ToggleAiChat(false);
         aiChatPanel.ExpandToggled += (_, expanded) => PositionAiOverlay(expanded);
         pnlWorkspace.Controls.Add(aiChatPanel);
@@ -75,7 +74,7 @@ public partial class MainForm
             return;
 
         int marginRight = LogicalToDeviceUnits(22);
-        int marginBottom = LogicalToDeviceUnits(20);
+        int marginBottom = LogicalToDeviceUnits(78);
         int bubbleSize = LogicalToDeviceUnits(56);
         aiBubbleButton.Size = new Size(bubbleSize, bubbleSize);
         aiBubbleButton.Location = new Point(
@@ -104,9 +103,20 @@ public partial class MainForm
         }
 
         aiChatPanel.Size = new Size(panelW, panelH);
-        aiChatPanel.Location = new Point(
-            pnlWorkspace.ClientSize.Width - panelW - marginRight,
-            aiBubbleButton.Top - panelH - LogicalToDeviceUnits(10));
+        if (aiChatPanel.HasCustomPosition && expanded is null)
+        {
+            int maxLeft = Math.Max(4, pnlWorkspace.ClientSize.Width - panelW - 4);
+            int maxTop = Math.Max(4, pnlWorkspace.ClientSize.Height - panelH - 4);
+            aiChatPanel.Location = new Point(
+                Math.Clamp(aiChatPanel.Left, 4, maxLeft),
+                Math.Clamp(aiChatPanel.Top, 4, maxTop));
+        }
+        else
+        {
+            aiChatPanel.Location = new Point(
+                pnlWorkspace.ClientSize.Width - panelW - marginRight,
+                Math.Max(8, aiBubbleButton.Top - panelH - LogicalToDeviceUnits(10)));
+        }
 
         aiBubbleButton.BringToFront();
         if (aiChatPanel.Visible)
@@ -454,18 +464,57 @@ public partial class MainForm
         return new PosAiScreenContext("Bán vé / Chọn suất chiếu");
     }
 
-    private async Task SendAiFeedbackAsync(bool isHelpful, string userPrompt, string assistantReply, string poweredBy)
+    private async Task<bool> SendAiFeedbackAsync(bool isHelpful, string userPrompt, string assistantReply, string poweredBy)
     {
         if (posApi is null)
-            return;
+            return false;
         try
         {
             var ctx = GetCurrentScreenContext();
             await posApi.SendAiFeedbackAsync(
                 new PosAiFeedbackRequest(isHelpful, userPrompt, assistantReply, poweredBy, ctx.ScreenName),
                 CancellationToken.None);
+            return true;
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task ApplyQuickOrderResultAsync(PosAiQuickOrderResult result)
+    {
+        if (posApi is null || !result.Success || result.ShowtimeId is not int showtimeId || result.StartsAt is not DateTimeOffset startsAt)
+            return;
+
+        if (result.SuggestedProducts is { Count: > 0 } suggested)
+        {
+            pendingAiProducts = suggested.ToDictionary(p => p.ProductId, p => p.Quantity);
+            pendingAiProductsNote = $"✨ AI đã tự chọn sẵn bắp nước: {string.Join(", ", suggested.Select(p => $"{p.Quantity}x {p.Name}"))}. Kiểm tra lại trước khi bấm Tiếp tục.";
+        }
+        else
+        {
+            pendingAiProducts = null;
+            pendingAiProductsNote = null;
+        }
+
+        var selection = new ShowtimeSelectedEventArgs(
+            result.MovieId.GetValueOrDefault(),
+            result.MovieTitle ?? "Suất chiếu",
+            new ShowtimeOption(
+                showtimeId,
+                startsAt.DateTime,
+                result.AuditoriumName ?? string.Empty,
+                result.FormatCode ?? "2D",
+                result.SeatsRemaining,
+                result.TotalSeats),
+            posApi.ResolvePosterUri(result.PosterUrl));
+
+        var seatIds = result.SelectedSeatIds is { Count: > 0 } ids ? ids.ToHashSet() : null;
+        await LoadSeatSelectionAsync(
+            selection,
+            restoreSeats: seatIds,
+            notice: $"✨ AI ({result.PoweredBy}): {result.Message}");
     }
 
     private async Task ExecuteAiActionAsync(PosAiActionDto action)
@@ -475,6 +524,46 @@ public partial class MainForm
 
         switch (action.ActionType)
         {
+            case "ApplyQuickOrder":
+                if (!string.IsNullOrWhiteSpace(action.Payload))
+                {
+                    navTicketSales.PerformClick();
+                    try
+                    {
+                        var preResolved = JsonSerializer.Deserialize<PosAiQuickOrderResult>(action.Payload);
+                        if (preResolved is { Success: true, ShowtimeId: not null })
+                        {
+                            await ApplyQuickOrderResultAsync(preResolved);
+                            return;
+                        }
+                    }
+                    catch { }
+                    await RunAiQuickOrderAsync(action.Payload);
+                }
+                break;
+            case "ApplyMemberFill":
+                if (!string.IsNullOrWhiteSpace(action.Payload))
+                {
+                    navMembers.PerformClick();
+                    memberRegistrationView.ResetDraft();
+                    memberListView.Hide();
+                    memberDetailsView.Hide();
+                    memberEditView.Hide();
+                    memberRegistrationView.Show();
+                    KeepAiBubbleOnTop();
+                    try
+                    {
+                        var preParsed = JsonSerializer.Deserialize<PosAiParseMemberResult>(action.Payload);
+                        if (preParsed is { Success: true })
+                        {
+                            memberRegistrationView.ApplyAiParsedMember(preParsed);
+                            return;
+                        }
+                    }
+                    catch { }
+                    await RunAiParseMemberAsync(action.Payload);
+                }
+                break;
             case "OpenTicketSales":
                 navTicketSales.PerformClick();
                 break;
@@ -482,10 +571,36 @@ public partial class MainForm
                 navTicketCheck.PerformClick();
                 break;
             case "OpenMembers":
-                navMembers.PerformClick();
+                ShowMemberList();
+                if (posApi is not null && !string.IsNullOrWhiteSpace(action.Payload))
+                {
+                    try
+                    {
+                        var page = await posApi.GetMembersAsync(action.Payload.Trim(), null, null, 1, 5, CancellationToken.None);
+                        var matched = page.Entries.FirstOrDefault(m =>
+                            m.Phone.Equals(action.Payload.Trim(), StringComparison.OrdinalIgnoreCase))
+                            ?? page.Entries.FirstOrDefault();
+                        if (matched is not null && !IsDisposed)
+                            ShowMemberDetails(matched);
+                    }
+                    catch { }
+                }
                 break;
             case "OpenOrders":
-                navInvoices.PerformClick();
+                await ShowOrderListAsync();
+                if (posApi is not null && !string.IsNullOrWhiteSpace(action.Payload))
+                {
+                    try
+                    {
+                        var page = await posApi.ListOrdersAsync(new PosOrderQuery(Search: action.Payload.Trim()), CancellationToken.None);
+                        var matched = page.Orders.FirstOrDefault(o =>
+                            o.Code.Equals(action.Payload.Trim(), StringComparison.OrdinalIgnoreCase))
+                            ?? page.Orders.FirstOrDefault();
+                        if (matched is not null && !IsDisposed)
+                            await ReadOrderAsync(matched.Id, false);
+                    }
+                    catch { }
+                }
                 break;
             case "OpenShifts":
                 navShifts.PerformClick();
